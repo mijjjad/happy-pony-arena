@@ -125,6 +125,43 @@ CREATE TABLE IF NOT EXISTS behavior_flags (
 );
 CREATE INDEX IF NOT EXISTS idx_behavior_flags_user ON behavior_flags(user_id, reviewed);
 
+-- Pony Shop: cosmetic only. Nothing here may affect a rating, a match or a tier.
+-- kind is the slot (avatar-frame / title / background / glow); key is the item.
+-- (Never use backticks in this template literal: they would close it.)
+CREATE TABLE IF NOT EXISTS cosmetic_items (
+  key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  blurb TEXT,
+  price INTEGER NOT NULL,
+  rarity TEXT NOT NULL DEFAULT 'common',
+  preview TEXT,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS cosmetic_owned (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_key TEXT NOT NULL REFERENCES cosmetic_items(key) ON DELETE CASCADE,
+  price_paid INTEGER NOT NULL,
+  acquired_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, item_key)
+);
+
+-- 一次库里每一笔商店消费只有一条流水。主键之外的这条唯一索引让"同一件物品
+-- 扣两次"在数据库层就不可能发生，不依赖应用层先查后插的时间窗。
+CREATE UNIQUE INDEX IF NOT EXISTS idx_coin_shop_once
+  ON coin_ledger(user_id, ref_type, ref_id)
+  WHERE reason = 'shop-purchase';
+
+CREATE TABLE IF NOT EXISTS cosmetic_worn (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  avatar_frame TEXT,
+  title TEXT,
+  background TEXT,
+  glow TEXT,
+  updated_at TEXT NOT NULL
+);
+
 -- Per-player watermark and last trophy snapshot, so history is never scored twice.
 CREATE TABLE IF NOT EXISTS tourney_sync_state (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

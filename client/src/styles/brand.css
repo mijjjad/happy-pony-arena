@@ -3329,3 +3329,364 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
   .release-facts { margin-left: 0; }
   .release-card { padding: 18px; }
 }
+
+/* =========================================================
+   PONY SHOP
+   Cosmetic only. The shop must look clearly different from the ladder:
+   gold for currency, violet for ownership, no urgency theatrics.
+   ========================================================= */
+
+.shop-head {
+  position: relative;
+}
+
+.shop-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding: 14px 18px;
+  border: 1px solid rgba(244, 201, 77, 0.32);
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(244, 201, 77, 0.12), rgba(244, 201, 77, 0.02));
+  width: fit-content;
+}
+
+.shop-balance-label {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.shop-balance-value {
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--gold);
+  line-height: 1;
+}
+
+.shop-balance-unit {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.shop-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding-left: 14px;
+  border-left: 1px solid rgba(245, 242, 234, 0.14);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--dim);
+}
+
+.shop-slot { margin-bottom: 44px; }
+
+.shop-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.shop-slot-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--soft);
+}
+
+.shop-slot-hint {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--violet-bright);
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(31, 35, 51, 0.9), rgba(17, 18, 27, 0.96));
+  transition: transform 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.shop-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+}
+
+.shop-card.rarity-rare { border-color: rgba(143, 92, 240, 0.34); }
+.shop-card.rarity-epic { border-color: rgba(244, 201, 77, 0.36); }
+
+.shop-card.is-worn {
+  box-shadow: 0 0 0 1px var(--violet-bright), 0 18px 42px rgba(113, 59, 206, 0.3);
+}
+
+.shop-card.is-worn::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--violet-bright), var(--gold));
+}
+
+/* Preview stage: dark, small, and it shows the actual item instead of a
+   full-bleed colour block (which read as a broken image). */
+.shop-swatch {
+  position: relative;
+  height: 112px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse 80% 90% at 50% 0%, rgba(143, 92, 240, 0.12), transparent 70%), var(--space);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.shop-swatch::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(245, 242, 234, 0.07) 1px, transparent 1.2px);
+  background-size: 14px 14px;
+  opacity: 0.45;
+}
+
+.shop-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+/* avatar frame: a real framed portrait */
+.shop-preview-avatar_frame {
+  width: 52px;
+  height: 52px;
+  padding: 3px;
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  box-shadow: 0 0 18px currentColor;
+}
+
+.shop-preview-avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(160deg, rgba(245, 242, 234, 0.16), rgba(17, 18, 27, 0.9));
+  color: var(--soft);
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 800;
+}
+
+/* profile background: a miniature card */
+.shop-preview-background {
+  width: 132px;
+  height: 62px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* name glow: the effect, on a sample name */
+.shop-preview-glow {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 18px currentColor;
+}
+
+.shop-preview-title {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 77, 0.45);
+  background: rgba(244, 201, 77, 0.10);
+}
+
+.shop-swatch-title {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--gold);
+}
+
+.shop-price {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.shop-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  flex: 1;
+}
+
+.shop-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shop-card-top h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--soft);
+}
+
+.shop-card-body p {
+  margin: 0;
+  flex: 1;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.rarity-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--body);
+  font-size: 8.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.rarity-tag.rarity-rare {
+  border-color: rgba(143, 92, 240, 0.5);
+  background: rgba(143, 92, 240, 0.12);
+  color: var(--violet-bright);
+}
+
+.rarity-tag.rarity-epic {
+  border-color: rgba(244, 201, 77, 0.5);
+  background: rgba(244, 201, 77, 0.12);
+  color: var(--gold);
+}
+
+.shop-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.shop-card-actions .btn { flex: 1; justify-content: center; }
+
+@media (max-width: 620px) {
+  .shop-balance-value { font-size: 24px; }
+  .shop-rule { margin-left: 0; padding-left: 0; border-left: 0; }
+}
+
+/* ---------- worn cosmetics on profiles and the ladder ---------- */
+
+.avatar-frame {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+}
+
+.avatar-frame .avatar { border-radius: 10px; display: block; }
+
+/* Gold ring: warm steady outline. */
+.frame-gold-ring {
+  padding: 3px;
+  background: linear-gradient(135deg, var(--gold), var(--gold-deep));
+  box-shadow: 0 0 18px rgba(244, 201, 77, 0.28);
+}
+
+/* Violet pulse: slow breathing, honours reduced-motion via the global rule. */
+.frame-violet-pulse {
+  padding: 3px;
+  background: linear-gradient(135deg, var(--violet-bright), var(--violet));
+  animation: frame-breathe 3.6s ease-in-out infinite;
+}
+
+/* Pixel halo: stepped ring, deliberately chunky. */
+.frame-pixel-halo {
+  padding: 4px;
+  background:
+    conic-gradient(from 0deg, var(--gold) 0 25%, var(--violet-bright) 0 50%, var(--cool) 0 75%, var(--gold) 0);
+  border-radius: 8px;
+}
+
+@keyframes frame-breathe {
+  0%, 100% { box-shadow: 0 0 10px rgba(143, 92, 240, 0.35); }
+  50% { box-shadow: 0 0 26px rgba(143, 92, 240, 0.7); }
+}
+
+.profile-title-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 77, 0.45);
+  background: rgba(244, 201, 77, 0.10);
+  color: var(--gold);
+  font-family: var(--body);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
+.glow-soft-gold { text-shadow: 0 0 18px rgba(244, 201, 77, 0.7); }
+.glow-violet-arc { text-shadow: 0 0 16px rgba(143, 92, 240, 0.85), 0 0 30px rgba(113, 59, 206, 0.5); }
+
+/* ---------- profile hero with a purchased backdrop ---------- */
+
+/* When a player owns a background, the art sits behind a scrim so the name,
+   tier and stats stay readable. Without one, the tier-tinted hero is used. */
+.profile-hero.has-cosmetic-bg {
+  position: relative;
+  background-size: cover;
+  background-position: center;
+}
+
+.profile-hero.has-cosmetic-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(17, 18, 27, 0.55) 0%, rgba(17, 18, 27, 0.86) 62%, var(--space) 100%),
+    radial-gradient(ellipse 60% 90% at 22% 0%, rgba(113, 59, 206, 0.28), transparent 62%);
+  pointer-events: none;
+}
+
+.profile-hero.has-cosmetic-bg .wrap { position: relative; z-index: 1; }
+
+/* The frame wraps the voxel avatar; keep the tier label under it aligned. */
+.profile-avatar-block .avatar-frame { margin: 0 auto; }
+
+/* Title chip next to the nickname must not inherit the h1 size. */
+.profile-name .profile-title-chip { font-size: 10.5px; }

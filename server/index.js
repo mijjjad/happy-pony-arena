@@ -10,6 +10,7 @@ import adminRoutes from './routes/admin.js';
 import publicRoutes from './routes/public.js';
 import tourneyRoutes from './routes/tourney.js';
 import clientRoutes from './routes/client.js';
+import shopRoutes, { seedCatalog } from './routes/shop.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -26,6 +27,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/tourney', tourneyRoutes);
 app.use('/api/client', clientRoutes);
+app.use('/api/shop', shopRoutes);
 app.use('/api/matches', matchRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api', publicRoutes);
@@ -107,6 +109,8 @@ app.use((error, req, res, next) => {
 });
 
 const seeded = ensureSeeded();
+// 装饰目录每次启动同步一次：价格与文案由服务端说了算。
+seedCatalog();
 const PORT = Number(process.env.PORT) || (process.argv.includes('--dev') ? 4000 : 27311);
 app.listen(PORT, () => {
   console.log(`Happy Pony Arena API listening on http://localhost:${PORT}${seeded ? ' (founding season seeded)' : ''}`);

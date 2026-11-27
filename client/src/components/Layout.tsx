@@ -10,6 +10,7 @@ import { BrandMark, VoxelAvatar } from './Voxel';
 const NAV = [
   { to: '/arena', key: 'nav.arena' },
   { to: '/ladder', key: 'nav.ladder' },
+  { to: '/shop', key: 'nav.shop' },
   { to: '/client', key: 'nav.client' },
   { to: '/rules', key: 'nav.rules' }
 ];

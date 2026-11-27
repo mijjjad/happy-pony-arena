@@ -9,6 +9,13 @@ import { formatDate, pct, streakLabel } from '../format';
 import { EloChart } from '../components/EloChart';
 import { ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { TierBar, VoxelAvatar, VoxelBadge } from '../components/Voxel';
+import {
+  EMPTY_WORN,
+  backgroundStyle,
+  frameClass,
+  glowClass,
+  useWornCosmetics
+} from '../components/Cosmetics';
 import { useLang } from '../i18n';
 
 const TABS = [
@@ -38,6 +45,8 @@ export function Profile() {
     username ? `/api/tourney/player/${encodeURIComponent(username)}` : null
   );
   const [tab, setTab] = useState<TabKey>('overview');
+  // 装饰是纯展示：读取失败就当没戴，绝不影响资料页其它内容。
+  const worn = useWornCosmetics(username) || EMPTY_WORN;
   const [editing, setEditing] = useState(false);
   const [country, setCountry] = useState('');
   const [bio, setBio] = useState('');
@@ -124,11 +133,16 @@ export function Profile() {
 
   return (
     <>
-      <section className="profile-hero" style={{ '--tier-color': tier.color } as CSSProperties}>
+      <section
+        className={`profile-hero ${worn.background ? 'has-cosmetic-bg' : ''}`}
+        style={{ '--tier-color': tier.color, ...backgroundStyle(worn) } as CSSProperties}
+      >
         <div className="wrap">
           <div className="profile-hero-inner">
             <div className="profile-avatar-block">
-              <VoxelAvatar username={player.username} size={104} />
+              <span className={`avatar-frame ${frameClass(worn)}`}>
+                <VoxelAvatar username={player.username} size={104} />
+              </span>
               <span className="profile-avatar-tier mono" style={{ color: tier.color }}>
                 {tier.name}
               </span>
@@ -136,9 +150,10 @@ export function Profile() {
 
             <div className="profile-id">
               <div className="eyebrow">{t('profile.eyebrow')}</div>
-              <h1 className="profile-name">
+              <h1 className={`profile-name ${glowClass(worn)}`}>
                 {player.username}
                 {player.role === 'admin' ? <span className="profile-admin-tag">{t('profile.admin')}</span> : null}
+                {worn.title ? <span className="profile-title-chip">{worn.title.name}</span> : null}
               </h1>
               <div className="profile-sub mono">
                 <span>{player.country || t('profile.global')}</span>
