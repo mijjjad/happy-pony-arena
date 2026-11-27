@@ -1,0 +1,90 @@
+# Distribution and release
+
+Read this before touching a download button, a version number, or `server/downloads/`.
+
+## The state of `server/downloads/` on the production machine
+
+As of 2026-11-27, the production machine holds:
+
+| File | Size | Note |
+|---|---|---|
+| `Happy-Pony-Arena-Setup-0.2.1.exe` | 119.4 MB | **the file the live download button points at** |
+| `Happy-Pony-Arena-Setup-0.2.0.exe` | 119.4 MB | previous build |
+| `Happy-Pony-Arena-Setup-0.2.0.exe.blockmap` | 0.1 MB | electron-builder artifact |
+| `Happy-Pony-Arena-Setup-0.1.0.exe` | 119.3 MB | first Happy-Pony build |
+| `PG3D-Competitive-Client-Setup-0.1.0.exe` | 119.0 MB | installer from before the rename; safe to delete |
+
+> **This directory looks empty in a fresh clone, and that is correct.**
+> `.gitignore` excludes `server/downloads/*.exe`. Installers are 119 MB binaries and do not belong in git history. A clone therefore contains only `server/downloads/README.md` — no `.exe`.
+>
+> Consequence: **never conclude "there is no installer" from a clone.** Check the production machine's directory, or ask the owner. This exact question has already been asked once and it wasted a round trip.
+
+## Where the download button gets its file
+
+`client/src/pages/ClientPage.tsx` holds two constants:
+
+```ts
+const CLIENT_FILE = '/downloads/Happy-Pony-Arena-Setup-0.2.1.exe';
+const CLIENT_VERSION = '0.2.1';
+```
+
+The server mounts `server/downloads` at `/downloads` and adds an attachment header for `.exe`. Nothing else decides the download; there is no database row, no manifest table.
+
+**Three values must agree, or the button 404s:**
+
+1. `desktop-client/package.json` → `version`
+2. `CLIENT_VERSION` in `ClientPage.tsx`
+3. the actual filename in `server/downloads/`
+
+The artifact name pattern is fixed by `artifactName: "Happy-Pony-Arena-Setup-${version}.${ext}"` in `desktop-client/package.json`, so the filename follows the version automatically.
+
+## The shell is thin — most changes need no reinstall
+
+The Electron app loads the **remote** site (address in `desktop-client/default-server.txt`). It contains no bundled frontend.
+
+| You changed | What a player has to do |
+|---|---|
+| `client/` only | Nothing. `npm run build`, then reload the page. |
+| `server/` only | Nothing. Restart the process. |
+| `desktop-client/` (any file) | **Download the installer again.** |
+
+So "the site is updated" and "there is a new installer" are different events. Only the third row produces a new `.exe`.
+
+Files that force a rebuild when touched:
+
+`main.cjs`, `preload.cjs`, `read-registry.ps1`, `settings.html`, `error.html`, `default-server.txt`, `package.json`, `build/icon.png`.
+
+## Rebuild procedure
+
+```powershell
+cd desktop-client
+npm run dist          # → release\Happy-Pony-Arena-Setup-<version>.exe
+```
+
+Then verify — do not skip these two checks:
+
+1. `release\win-unpacked\resources\app.asar.unpacked\read-registry.ps1` exists. If the reader is still inside `app.asar`, it cannot be executed and the client cannot read the registry.
+2. Launch `release\win-unpacked\Happy Pony Arena.exe`, confirm it opens the site, and confirm the registry read returns `ok=true`.
+
+Then publish:
+
+1. Bump `desktop-client/package.json` `version` (0.2.1 → 0.3.0 for a real shell change).
+2. Rebuild so the artifact name matches.
+3. Copy the new `.exe` into `server/downloads/`.
+4. Update `CLIENT_FILE` and `CLIENT_VERSION` in `ClientPage.tsx`.
+5. `npm run build` in `client/`.
+6. Restart the server process.
+
+Do **not** leave an old installer as the button target after a shell change: returning players would keep the broken shell forever, because the shell never self-updates.
+
+## Fresh clone, first boot
+
+A clone has no `server/data/`. On first start the server creates the tournament schema; it does **not** create content. Expect an empty ladder, no accounts, and a landing page full of zeros. That is correct behaviour, not a bug — do not "fix" it by inventing seed data into the production path.
+
+`npm run seed` resets the database and creates demo accounts with the password `admin1234`. Never run it on production.
+
+## What a release is not
+
+- A release is not a database migration. Schema changes need `node scripts/backup-db.js` first.
+- A release is not a git tag. There is no tag discipline yet; the version lives in `desktop-client/package.json` and `ClientPage.tsx`.
+- A new installer is not proof that anything works. Run `scripts/test-tourney.mjs` and `scripts/test-tourney-api.mjs`, then verify the shell by hand as described above.

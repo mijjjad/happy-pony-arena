@@ -14,6 +14,9 @@ Read this file first. It exists because several agents have already wasted time 
 4. `docs/TOURNAMENT-PIPELINE.md` — the registry payload and detection rules (the core of the product)
 5. `docs/SCORING.md` — the math
 6. `docs/TRAPS.md` — failure modes already paid for
+7. `docs/DISTRIBUTION.md` — before touching installers, download buttons or version numbers
+
+**Never infer production state from a clone.** `server/downloads/*.exe`, `server/data/*.db` and `.jwt-secret` are gitignored on purpose. A clone that shows an empty `server/downloads/` tells you nothing about whether the running site has an installer. `docs/DISTRIBUTION.md` records what the production machine actually holds.
 
 Do not start editing before 1–4. Most wrong patches in this repo came from reading a single file.
 

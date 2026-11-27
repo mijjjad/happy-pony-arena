@@ -120,6 +120,7 @@ Placement is judged on **performance, not win count**: a weighted index of kills
 | [`docs/TOURNAMENT-PIPELINE.md`](docs/TOURNAMENT-PIPELINE.md) | The registry payload, field semantics, detection rules, watermark logic |
 | [`docs/SCORING.md`](docs/SCORING.md) | Placement index, per-tier deltas, coins, behavior flags |
 | [`docs/TRAPS.md`](docs/TRAPS.md) | Failure modes already paid for — read before "fixing" anything |
+| [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | Installers, the download button, version alignment, when a rebuild is required |
 
 ---
 
