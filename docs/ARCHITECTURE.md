@@ -1,0 +1,125 @@
+# Architecture
+
+## Two processes, one machine (or one host)
+
+```
+Desktop client (Electron)  ──POST /api/tourney/ingest──▶  Express API (Node 22)
+        │                                                        │
+        │ reads HKCU\Software\Pixel Gun Team\Pixel Gun 3D        │
+        │ (own rows only)                                        ▼
+        │                                                  SQLite (WAL)
+        ▼                                                        │
+   renders the remote site  ◀──GET/static────────────────────────┘
+```
+
+The API process serves the built React app (`client/dist`) and the downloadable installer (`/downloads`). There is no separate static server and no CDN.
+
+The Electron shell loads the **remote** site. Consequence: frontend and server changes take effect on restart, without re-downloading the installer. Only changes to the shell itself or the registry reader require a new build.
+
+---
+
+## Ports and environment variables
+
+| Thing | Default | Notes |
+|---|---|---|
+| HTTP port | `27311` | `--dev` flag switches to `4000` |
+| Test instance | `27312` | Same code, `server/data/test-3v3.db` |
+| `PORT` | — | Overrides the port |
+| `DB_PATH` | `server/data/pg3d.db` | Point tests at a separate file |
+| `ALLOW_DEMO_LOGIN` | off | Test instance only; lets demo accounts sign in without a password |
+
+The database path is resolved from `DB_PATH`, and the production file is **`server/data/pg3d.db`**. A wrong `DB_PATH` produces `SQLITE_CANTOPEN` at startup — that is a path problem, not a permissions problem.
+
+---
+
+## Server layout
+
+`server/index.js` is the only entry point. Middleware order matters:
+
+1. `express.json({ limit: '10mb' })` — the registry payload can be large
+2. `cookieParser()` — auth rides in an httpOnly cookie
+3. `/api/health`
+4. `/api/auth`, `/api/tourney`, `/api/matches`, `/api/admin`, and public `/api` routes
+5. API 404 fallback (`{"error": "Unknown API route."}`)
+6. `/downloads` static (`.exe` gets an attachment header)
+7. `client/dist` static + SPA fallback; if `dist` is missing, a plain-text hint is returned
+
+Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashes. There is no server-side session store.
+
+### Endpoint map
+
+**Tournament (current product path)**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/tourney/config` | none | Tiers, scoring table, coins, detection mode |
+| GET | `/api/tourney/overview` | none | Homepage aggregates: players, rated players, scored matches, coins, top 3, recent feed |
+| GET | `/api/tourney/leaderboard` | none | Paged ladder with search |
+| GET | `/api/tourney/player/:username` | optional | Public profile + match list + ELO history; game UID only for the owner |
+| GET | `/api/tourney/me` | required | Own profile, linked account, matches, history, behavior summary |
+| POST | `/api/tourney/ingest` | required | The "Start scoring" payload |
+
+**Auth**
+
+`POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me`, `POST /api/auth/change-password` (requires the current password, minimum 8 characters, and re-issues the session cookie).
+
+**Legacy (old 3v3 mode, not the current product path)**
+
+`/api/overview`, `/api/leaderboard`, `/api/players*`, `/api/seasons*`, `/api/matches*`, `/api/tiers` — these read `matches`, `ratings`, `seasons`, `achievements`, which contain data from the retired mode. `POST /api/matches` and `/api/matches/:id/confirm` still exist and still work.
+
+**Admin**
+
+`/api/admin/*`: overview, users, user patch (role/ban), match review, season close/start, fixture simulation, audit log.
+
+> Treat the legacy block as frozen. Do not build new features on it, and do not assume its tables describe the current ladder. If you must touch it, say so explicitly in your change description.
+
+---
+
+## Data model (current path)
+
+| Table | Role |
+|---|---|
+| `users` | Platform accounts (username, email, bcrypt hash, country, bio, role, status, `is_demo`) |
+| `user_game_accounts` | One row per linked game account: `user_id`, `game_uid`, `player_name`, `linked_at` |
+| `tourney_matches` | Settled and held match rows: `played_ts`, `won`, `kills`, `score`, `mode_id`, `detect_method`, `elo_before/after/delta`, `coins_awarded`, `is_placement`, `flag` |
+| `tourney_ratings` | One row per player: `elo`, `peak_elo`, `matches`, `wins`, `total_kills`, `streak`, `best_streak`, `placement_count`, `placement_done` |
+| `tourney_elo_history` | Rating curve points |
+| `tourney_sync_state` | Per-player `last_seen_ts` (the watermark) and last note |
+| `coin_ledger` | Append-only coin entries: `amount`, `balance_after`, `reason`, `ref_type`, `ref_id` |
+| `behavior_flags` | Accumulated low-output signals, `reviewed` flag |
+| `client_tokens` | Reserved for client authentication; currently unused |
+| `audit_log` | Server-side action log |
+
+`game_uid` is a uniqueness constraint: one game account can only be linked to one platform profile. A second claim returns `409 UID_TAKEN`.
+
+---
+
+## Frontend layout
+
+- `client/src/App.tsx` — routes. `/arena`, `/ladder`, `/players/:username`, `/rules`, `/client`, `/login`, `/register`, plus legacy `/seasons`, `/matches`, `/admin`. `/submit` redirects to `/arena`.
+- `client/src/i18n.tsx` — language provider. English is the default; Chinese is stored in `localStorage` under `hpa_lang`; `Ctrl+Shift+L` toggles it. All user-visible copy goes through `t(key, vars)`.
+- `client/src/pages/Arena.tsx` — the "Start scoring" surface and result rendering.
+- `client/src/components/Layout.tsx` — navigation, the header rating chip (reads `/api/tourney/me`, shows `Unranked` until placement completes), footer.
+
+Adding a string: put the key in **both** dictionaries in `i18n.tsx` (English and Chinese), then call `t()`. A key that exists only in one dictionary silently falls back to the key name at runtime, which is easy to miss in review.
+
+Legacy pages (`Seasons`, `SeasonDetail`, `Matches`, `MatchDetail`, `SubmitMatch`, `Admin`) are not localized and are no longer linked from navigation. They are kept for the admin/audit path only.
+
+---
+
+## Desktop client
+
+- `desktop-client/main.cjs` — Electron main; loads the remote site from `desktop-client/default-server.txt`
+- `desktop-client/read-registry.ps1` — the registry reader. Must ship **outside** `app.asar` (`asarUnpack`) because it is executed as a script file; the path is rewritten from `app.asar` to `app.asar.unpacked` at runtime
+- `desktop-client/release/` — build output, gitignored; the installer is copied to `server/downloads/` for distribution
+
+The reader is deliberately narrow: it looks up keys by prefix, parses the binary match-history blob as UTF-8 JSON, extracts the player's own row from each match, and returns a compact payload. See `docs/TOURNAMENT-PIPELINE.md` for the payload contract.
+
+---
+
+## Trust boundaries
+
+- The client is **not** trusted. It can send anything. Detection and settlement happen server-side.
+- Detection is server-side precisely so it can be tightened without shipping a new installer.
+- The client drops other players' rows before sending. The server never receives another player's name or UID.
+- Public profile endpoints must never expose `game_uid` of anyone but the requesting owner.

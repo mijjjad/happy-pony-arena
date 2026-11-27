@@ -1,0 +1,21 @@
+node_modules/
+dist/
+server/data/
+server/downloads/*.exe
+desktop-client/node_modules/
+desktop-client/release/
+tools/
+*.log
+*.blockmap
+.env
+.DS_Store
+
+# internal working notes, not project documentation
+HANDOVER.md
+
+# large binary archives kept locally only
+brand-source/
+captures/
+screenshots/
+*.zip
+

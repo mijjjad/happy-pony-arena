@@ -1,0 +1,462 @@
+import { useEffect, useState } from 'react';
+
+export type TierBase = {
+  key: string;
+  name: string;
+  min: number;
+  max: number | null;
+  color: string;
+};
+
+export type TierSummary = TierBase & {
+  progress: number;
+  toNext: number;
+  nextName: string | null;
+};
+
+export type SeasonStatus = 'active' | 'ended' | 'upcoming';
+
+export type Season = {
+  id: number;
+  number: number;
+  name: string;
+  status: SeasonStatus;
+  startAt: string;
+  endAt: string;
+  description: string | null;
+  ruleset?: string;
+  isPublic?: boolean;
+  championUserId: number | null;
+};
+
+export type SeasonListItem = Season & {
+  matches: number;
+  players: number;
+  champion: { username: string; elo: number | null } | null;
+};
+
+export type User = {
+  id: number;
+  username: string;
+  email: string | null;
+  role: 'player' | 'admin';
+  country: string | null;
+  bio: string | null;
+  isDemo: boolean;
+  createdAt: string;
+};
+
+export type PlayerSummary = {
+  id: number;
+  username: string;
+  country: string | null;
+  elo: number;
+  peakElo: number;
+  wins: number;
+  losses: number;
+  matches: number;
+  winRate: number;
+  streak: number;
+  bestStreak: number;
+  placementsLeft: number;
+  tier: TierSummary;
+  rank: number | null;
+  seasonId: number | null;
+  seasonName: string | null;
+};
+
+export type LeaderRow = {
+  rank: number;
+  id: number;
+  username: string;
+  country: string | null;
+  elo: number;
+  peakElo: number;
+  wins: number;
+  losses: number;
+  matches: number;
+  winRate: number;
+  streak: number;
+  bestStreak: number;
+  placementsLeft: number;
+  movement: number;
+  tier: TierBase;
+};
+
+export type MatchPlayer = {
+  userId: number;
+  username: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  score: number;
+  mvp: boolean;
+  eloBefore: number | null;
+  eloAfter: number | null;
+  eloDelta: number | null;
+};
+
+export type Match = {
+  id: number;
+  mode: string;
+  teamAName: string;
+  teamBName: string;
+  scoreA: number;
+  scoreB: number;
+  winner: 'A' | 'B';
+  status: 'pending' | 'verified' | 'rejected';
+  source: string;
+  playedAt: string;
+  createdAt: string;
+  seasonId: number;
+  seasonNumber: number | null;
+  seasonName: string | null;
+  submittedBy: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  notes: string | null;
+  proofUrl: string | null;
+  proofImageUrl: string | null;
+  confirmABy: number | null;
+  confirmAAt: string | null;
+  confirmBBy: number | null;
+  confirmBAt: string | null;
+  disputedAt: string | null;
+  disputeReason: string | null;
+  autoVerified: boolean;
+  rejectReason: string | null;
+  teamA: MatchPlayer[];
+  teamB: MatchPlayer[];
+  mvp: string | null;
+};
+
+export type Overview = {
+  season: Season | null;
+  stats: {
+    players: number;
+    verifiedMatches: number;
+    pendingMatches: number;
+    seasons: number;
+    matchesThisSeason: number;
+  };
+  top: LeaderRow[];
+  feed: Match[];
+  seasons: SeasonListItem[];
+  tiers: TierBase[];
+};
+
+export type Achievement = {
+  id: number;
+  kind: string;
+  label: string;
+  detail: string | null;
+  seasonNumber: number | null;
+  earnedAt: string;
+};
+
+export type ProfileSeason = {
+  seasonId: number;
+  number: number;
+  name: string;
+  status: SeasonStatus;
+  startAt: string;
+  endAt: string;
+  elo: number;
+  peakElo: number;
+  wins: number;
+  losses: number;
+  rank: number | null;
+  tier: TierBase;
+};
+
+export type ProfileResponse = {
+  player: {
+    id: number;
+    username: string;
+    country: string | null;
+    bio: string | null;
+    role: string;
+    status: string;
+    createdAt: string;
+    isDemo: boolean;
+  };
+  season: Season | null;
+  summary: PlayerSummary;
+  career: {
+    matches: number;
+    wins: number;
+    losses: number;
+    winRate: number;
+    kills: number;
+    deaths: number;
+    assists: number;
+    kd: number;
+    avgKills: number;
+    mvps: number;
+  };
+  history: { at: string; elo: number }[];
+  achievements: Achievement[];
+  seasons: ProfileSeason[];
+  matches: Match[];
+};
+
+export type LeaderboardResponse = {
+  season: Season | null;
+  rows: LeaderRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type SeasonsResponse = { seasons: SeasonListItem[] };
+
+export type SeasonDetailResponse = {
+  season: Season;
+  champion: { username: string; elo: number | null } | null;
+  standings: LeaderRow[];
+  awards: { kind: string; label: string; detail: string | null; username: string; user_id: number }[];
+  matches: Match[];
+  matchesTotal: number;
+};
+
+export type MatchesResponse = {
+  matches: Match[];
+  total: number;
+  page: number;
+  pageSize: number;
+  season: Season | null;
+};
+
+export type MeResponse = {
+  user: User | null;
+  rating: PlayerSummary | null;
+  season: Season | null;
+};
+
+/* ---------- 官方锦标赛竞技层 ---------- */
+
+export type TourneyProfile = {
+  linked: boolean;
+  gameUid: string | null;
+  playerName: string | null;
+  placementDone: boolean;
+  placementCount: number;
+  placementTotal: number;
+  elo: number;
+  peakElo: number;
+  matches: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  totalKills: number;
+  totalScore?: number;
+  avgKills: number;
+  streak: number;
+  bestStreak: number;
+  coins: number;
+  tier: TierSummary | null;
+  rank: number | null;
+};
+
+export type TourneyMatch = {
+  id: number;
+  playedAt: string;
+  won: boolean;
+  kills: number;
+  score: number;
+  modeId: number | null;
+  detectMethod: string;
+  isPlacement: boolean;
+  eloBefore: number | null;
+  eloAfter: number | null;
+  eloDelta: number | null;
+  coins: number;
+  flag: string | null;
+};
+
+export type TourneyHistoryPoint = { elo: number; delta: number; reason: string | null; at: string };
+
+/** 首页总览：只含聚合数字与公开用户名，不含任何游戏 UID。 */
+export type TourneyOverview = {
+  stats: {
+    players: number;
+    ratedPlayers: number;
+    scoredMatches: number;
+    coinsAwarded: number;
+  };
+  top: LeaderRow[];
+  feed: {
+    id: number;
+    username: string;
+    userId: number;
+    playedAt: string;
+    won: boolean;
+    kills: number;
+    score: number;
+    isPlacement: boolean;
+    eloDelta: number | null;
+  }[];
+};
+
+export type TourneyMeResponse = {
+  profile: TourneyProfile;
+  account: { gameUid: string; playerName: string | null; linkedAt: string } | null;
+  matches: TourneyMatch[];
+  history: TourneyHistoryPoint[];
+  behavior: { signals: { kind: string; w: number; n: number }[]; total: number; needsReview: boolean };
+};
+
+export type SettledMatch = {
+  id: number;
+  playedAt: string;
+  won: boolean;
+  kills: number;
+  score: number;
+  isPlacement: boolean;
+  eloBefore: number | null;
+  eloAfter: number | null;
+  eloDelta: number;
+  coins: number;
+  breakdown: { base: number; killTerm: number; scoreTerm: number; raw: number; clamped: boolean } | null;
+  placement: { rating: number; tier: string; avgIndex: number } | null;
+};
+
+export type IngestResponse = {
+  ok: boolean;
+  firstSync: boolean;
+  result: string;
+  message: string | null;
+  baselineMatches?: number;
+  newMatches?: number;
+  trophyDelta?: number;
+  trophyChanged?: { key: string; before: number; after: number }[];
+  settled: SettledMatch[];
+  skipped: { playedAt: string; kills: number; score: number; flag: string }[];
+  rating: TourneyProfile;
+};
+
+export type TourneyConfig = {
+  placementCount: number;
+  placementMax: number;
+  tiers: TierBase[];
+  detectMode: 'mode-id' | 'trophy-delta';
+  coins: { perMatch: number; winBonus: number; placementBonus: number };
+};
+
+export type TourneyLeaderRow = {
+  rank: number;
+  id: number;
+  username: string;
+  country: string | null;
+  elo: number;
+  peakElo: number;
+  matches: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  avgKills: number;
+  streak: number;
+  tier: TierSummary;
+};
+
+export type TourneyLeaderboardResponse = {
+  rows: TourneyLeaderRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type AdminOverview = {
+  season: Season | null;
+  counts: {
+    users: number;
+    admins: number;
+    matches: number;
+    pending: number;
+    rejected: number;
+    seasons: number;
+  };
+  pending: Match[];
+  audit: AuditEntry[];
+};
+
+export type AuditEntry = {
+  id: number;
+  actor: string;
+  action: string;
+  detail: string | null;
+  createdAt: string;
+};
+
+export type AdminUser = {
+  id: number;
+  username: string;
+  email: string | null;
+  role: 'player' | 'admin';
+  status: 'active' | 'banned';
+  country: string | null;
+  isDemo: boolean;
+  createdAt: string;
+  elo: number | null;
+  wins: number;
+  losses: number;
+  placementsLeft: number | null;
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    credentials: 'same-origin',
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers || {})
+    }
+  });
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  return data as T;
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>(path),
+  post: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+  patch: <T>(path: string, body?: unknown) =>
+    request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) })
+};
+
+export function useApi<T>(path: string | null) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(Boolean(path));
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!path) {
+      setData(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api
+      .get<T>(path)
+      .then((result) => {
+        if (!alive) return;
+        setData(result);
+        setLoading(false);
+      })
+      .catch((err: Error) => {
+        if (!alive) return;
+        setError(err.message);
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [path, tick]);
+
+  return { data, error, loading, reload: () => setTick((value) => value + 1) };
+}

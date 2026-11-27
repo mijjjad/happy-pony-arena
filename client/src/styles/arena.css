@@ -1,0 +1,554 @@
+/* ============================================================
+   竞技中心（官方锦标赛竞技层）
+   独立文件，避免改动 98KB 的 app.css。
+   ============================================================ */
+
+.arena-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.arena-gate p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+  margin: 10px 0 16px;
+}
+
+.arena-gate-warn {
+  border-color: rgba(255, 176, 46, 0.28);
+}
+
+.arena-gate-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.arena-main .panel-head,
+.arena-side .panel-head {
+  margin-bottom: 14px;
+}
+
+/* ---------- 定级进度 ---------- */
+
+.arena-placement-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.arena-placement-title {
+  font-family: var(--display);
+  font-size: 17px;
+  letter-spacing: 0.02em;
+  color: var(--paper);
+}
+
+.arena-placement-count {
+  font-size: 15px;
+  color: var(--amber);
+}
+
+.arena-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(237, 239, 244, 0.07);
+  overflow: hidden;
+  margin: 11px 0 12px;
+}
+
+.arena-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--signal), var(--amber));
+  transition: width 0.5s var(--ease);
+}
+
+/* ---------- 分数 ---------- */
+
+.arena-score {
+  padding: 6px 0 4px;
+}
+
+.arena-score-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.arena-elo {
+  font-size: 54px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.arena-tier {
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 5px 11px;
+  border-radius: 5px;
+  font-weight: 700;
+}
+
+.arena-score-sub {
+  margin-top: 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- 主按钮 ---------- */
+
+.arena-start {
+  width: 100%;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.arena-start:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.arena-hint {
+  margin: 11px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--dim);
+}
+
+.arena-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.arena-note strong,
+.arena-hint strong,
+.arena-gate p strong {
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.spin {
+  animation: arena-spin 0.9s linear infinite;
+}
+
+@keyframes arena-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation: none; }
+}
+
+/* ---------- 提示与结果 ---------- */
+
+.arena-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 77, 106, 0.3);
+  background: rgba(255, 77, 106, 0.08);
+  color: #ffb3c0;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.arena-result {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.arena-result-head {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 10px;
+}
+
+.arena-settled {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--paper);
+}
+
+.arena-settled-elo {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.arena-settled-place {
+  font-size: 12px;
+  color: var(--amber);
+}
+
+.arena-breakdown {
+  font-size: 11px;
+  color: var(--dim);
+  padding: 6px 0 0;
+}
+
+.arena-wl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 21px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.arena-wl.is-win {
+  background: rgba(78, 214, 139, 0.15);
+  color: var(--good);
+}
+
+.arena-wl.is-loss {
+  background: rgba(255, 77, 106, 0.13);
+  color: var(--bad);
+}
+
+.arena-delta.is-up { color: var(--good); }
+.arena-delta.is-down { color: var(--bad); }
+.arena-delta.is-flat { color: var(--dim); }
+
+.arena-coins {
+  color: var(--amber);
+  font-size: 12px;
+}
+
+/* ---------- 侧栏 ---------- */
+
+.arena-bind-name {
+  font-family: var(--display);
+  font-size: 19px;
+  color: var(--paper);
+}
+
+.arena-bind-uid {
+  font-size: 11.5px;
+  color: var(--dim);
+  margin-top: 3px;
+}
+
+.arena-coin-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 176, 46, 0.24);
+  background: rgba(255, 176, 46, 0.07);
+  color: var(--amber);
+}
+
+.arena-coin-box span {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.arena-coin-box small {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+/* ---------- 战绩表 ---------- */
+
+.arena-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.arena-row {
+  display: grid;
+  grid-template-columns: 108px 52px 62px 78px minmax(0, 1fr) 78px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--paper);
+}
+
+.arena-row-head {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+  border-bottom-color: var(--line-strong);
+}
+
+.arena-tag-place {
+  font-size: 11.5px;
+  color: var(--amber);
+}
+
+.arena-tag-hold {
+  font-size: 11.5px;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: 4px;
+  padding: 1px 7px;
+  cursor: help;
+}
+
+.arena-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--signal);
+}
+
+/* ---------- 规则 ---------- */
+
+.arena-rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.arena-rule-list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.arena-rule-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--signal);
+}
+
+.arena-rule-list strong {
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.arena-detect {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* ---------- 语言切换按钮 ---------- */
+
+.lang-toggle {
+  font-family: var(--mono, monospace);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.lang-toggle:hover {
+  color: var(--paper);
+  border-color: var(--paper);
+}
+
+/* ---------- 顶栏未定级态 ---------- */
+
+.user-chip-elo.is-unranked {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+/* ---------- 改密码区块 ---------- */
+
+.pw-section {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pw-section-title {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pw-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- 表单错误里的引导链接 ---------- */
+
+.form-error-link {
+  color: var(--paper);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.form-error-link:hover {
+  color: var(--amber);
+}
+
+/* ---------- 规则页：段位参数表与段位阶梯 ---------- */
+
+.rule-table-wrap {
+  margin-top: 18px;
+  overflow-x: auto;
+}
+
+.rule-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.rule-table th {
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--dim);
+  font-weight: 500;
+  padding: 0 12px 9px 0;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+
+.rule-table td {
+  padding: 9px 12px 9px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--paper);
+  white-space: nowrap;
+}
+
+.rule-tier-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.rule-tiers {
+  display: grid;
+  gap: 8px;
+}
+
+.rule-tier {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rule-tier-bar {
+  height: 20px;
+  border-radius: 2px;
+}
+
+.rule-tier-name {
+  font-family: var(--display);
+  font-size: 15px;
+  color: var(--paper);
+  letter-spacing: 0.02em;
+}
+
+.rule-tier-range {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ---------- 响应式 ---------- */
+
+@media (max-width: 940px) {
+  .arena-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arena-elo {
+    font-size: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .arena-row {
+    grid-template-columns: 84px 40px 48px 62px minmax(0, 1fr);
+    font-size: 12px;
+  }
+
+  .arena-row > span:last-child {
+    display: none;
+  }
+}
+/* ---- landing badges ---- */
+.board-tier {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #98a1b0);
+}
+
+.record-step {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted, #98a1b0);
+  margin-bottom: 2px;
+}
+
+.record-card-accent {
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.record-card .hero-actions {
+  margin-top: 14px;
+}

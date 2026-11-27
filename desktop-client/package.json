@@ -1,0 +1,60 @@
+{
+  "name": "happy-pony-arena-client",
+  "productName": "Happy Pony Arena",
+  "version": "0.2.1",
+  "private": true,
+  "description": "Desktop client for the Happy Pony Arena community ladder.",
+  "main": "main.cjs",
+  "author": "Pony",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.happypony.arena.client",
+    "productName": "Happy Pony Arena",
+    "directories": {
+      "output": "release"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "electronVersion": "45.5.0",
+    "asarUnpack": [
+      "read-registry.ps1"
+    ],
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "read-registry.ps1",
+      "settings.html",
+      "error.html",
+      "default-server.txt",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Happy-Pony-Arena-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "guid": "5d23193a-359a-5b2a-8d4a-68a571225fc8",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Happy Pony Arena",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

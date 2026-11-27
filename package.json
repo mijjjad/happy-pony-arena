@@ -1,0 +1,25 @@
+{
+  "name": "happy-pony-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB -c yellow,cyan \"node server/index.js --dev\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "node server/index.js",
+    "seed": "node server/seed.js --reset"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "better-sqlite3": "^12.0.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

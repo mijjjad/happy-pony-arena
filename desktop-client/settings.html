@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Connection settings · Happy Pony Arena</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background-color: #fff7e4;
+      background-image: radial-gradient(rgba(30,36,50,.06) 1px, transparent 1.2px);
+      background-size: 20px 20px;
+      color: #1e2432;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      font-size: 14px;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0 0 auto;
+      height: 6px;
+      background: linear-gradient(90deg,#ff6b5b,#ffb340,#ffe45e,#69c977,#79d4e6,#a98bf0);
+    }
+    .shell { padding: 26px 28px 22px; }
+    .eyebrow {
+      margin: 0 0 7px;
+      color: #ff6555;
+      font: 800 10px/1.2 "Trebuchet MS", "Segoe UI", sans-serif;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0 0 5px;
+      font-size: 27px;
+      line-height: 1.05;
+      font-weight: 800;
+      letter-spacing: -.02em;
+    }
+    .lede { margin: 0 0 18px; color: #5c6475; line-height: 1.5; }
+    label {
+      display: block;
+      margin-bottom: 7px;
+      color: #1e2432;
+      font: 800 10px/1.2 "Trebuchet MS", "Segoe UI", sans-serif;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 3px solid #1e2432;
+      border-radius: 9px;
+      outline: none;
+      background: #fffdf6;
+      color: #1e2432;
+      font: 13px/1.3 "Trebuchet MS", "Segoe UI", sans-serif;
+      box-shadow: 3px 3px 0 rgba(30,36,50,.14);
+    }
+    input:focus { border-color: #ff6555; box-shadow: 3px 3px 0 #ff6555; }
+    .hint { margin: 9px 0 0; color: #798394; font-size: 11.5px; line-height: 1.45; }
+    .error { min-height: 17px; margin: 8px 0 0; color: #c73535; font-size: 12px; font-weight: 700; }
+    .actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 15px; }
+    button {
+      min-width: 92px;
+      padding: 9px 14px;
+      border: 3px solid #1e2432;
+      border-radius: 9px;
+      background: #fffdf6;
+      color: #1e2432;
+      font: 800 12px/1.2 "Trebuchet MS", "Segoe UI", sans-serif;
+      cursor: pointer;
+      box-shadow: 3px 3px 0 #1e2432;
+    }
+    button:hover { transform: translate(1px,1px); box-shadow: 2px 2px 0 #1e2432; }
+    button.primary { border-color: #1e2432; background: #ff6555; color: #fff; }
+    button.primary:hover { background: #ff7d6f; }
+    .version {
+      margin-top: 14px;
+      color: #798394;
+      font: 800 9px/1.2 "Trebuchet MS", "Segoe UI", sans-serif;
+      letter-spacing: .06em;
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <p class="eyebrow">Happy Pony Arena · Client</p>
+    <h1>Connection settings</h1>
+    <p class="lede">Point the client at the arena. Same account, same ladder, same herd.</p>
+
+    <form id="form">
+      <label for="server">Arena address</label>
+      <input id="server" name="server" type="text" spellcheck="false" autocomplete="off" placeholder="https://your-arena-domain.com" />
+      <p class="hint">The client does not run its own database. Accounts, ratings, seasons and matches stay on the server.</p>
+      <p class="error" id="error" role="alert"></p>
+
+      <div class="actions">
+        <button type="button" id="cancel">Cancel</button>
+        <button type="submit" class="primary" id="save">Save and connect</button>
+      </div>
+    </form>
+
+    <p class="version" id="version"></p>
+  </main>
+
+  <script>
+    const api = window.happyPonyDesktop;
+    const form = document.getElementById('form');
+    const input = document.getElementById('server');
+    const error = document.getElementById('error');
+    const version = document.getElementById('version');
+
+    if (!api) {
+      error.textContent = 'Desktop bridge unavailable. Start the client through the installed app.';
+      form.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+    } else {
+      api.getSettings().then((settings) => {
+        input.value = settings.serverUrl || '';
+        version.textContent = 'CLIENT ' + settings.version + ' · LOCAL SETTINGS';
+        input.focus();
+        input.select();
+      }).catch((err) => {
+        error.textContent = err.message || 'Could not read settings.';
+      });
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      error.textContent = '';
+      const save = document.getElementById('save');
+      save.disabled = true;
+      save.textContent = 'Connecting…';
+      try {
+        const result = await api.saveSettings(input.value);
+        if (!result || !result.ok) throw new Error('Could not connect to that address.');
+      } catch (err) {
+        error.textContent = err.message || 'Could not save that address.';
+        save.disabled = false;
+        save.textContent = 'Save and connect';
+      }
+    });
+
+    document.getElementById('cancel').addEventListener('click', () => {
+      if (api) api.closeSettings();
+    });
+  </script>
+</body>
+</html>
