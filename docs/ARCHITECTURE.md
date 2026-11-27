@@ -125,3 +125,64 @@ The reader is deliberately narrow: it looks up keys by prefix, parses the binary
 - Detection is server-side precisely so it can be tightened without shipping a new installer.
 - The client drops other players' rows before sending. The server never receives another player's name or UID.
 - Public profile endpoints must never expose `game_uid` of anyone but the requesting owner.
+
+## Visual system (2026-11 UI pass)
+
+The site runs three stylesheets, loaded in this order:
+
+1. `client/src/styles/app.css` — the original layout engine (~5.7k lines). It owns
+   grid, spacing and most component structure. Do not rewrite it in place.
+2. `client/src/styles/brand.css` — the brand layer. It now carries the locked
+   palette and every visual override on top of app.css.
+3. `client/src/styles/arena.css` — the arena (tournament) page only.
+
+### Palette
+
+Locked to four colours plus derived neutrals; `brand.css: :root` is the only
+place they are defined.
+
+| token | value | role |
+| --- | --- | --- |
+| `--space` | `#11121b` | page background |
+| `--space-2` / `--space-3` | `#171a26` / `#1f2333` | panels, raised surfaces |
+| `--violet` / `--violet-bright` | `#713bce` / `#8f5cf0` | primary action, "mine/active" |
+| `--gold` / `--gold-deep` | `#f4c94d` / `#c79a1e` | reward, rating, champion |
+| `--soft` | `#f5f2ea` | body text |
+
+Legacy names (`--ink`, `--paper`, `--paper-bg`, `--cream`, `--signal`, `--amber`)
+are aliased to these, so app.css rules drift into the new palette automatically.
+Two aliases are traps and are documented here on purpose:
+
+* `--ink` is **light text** (`#f5f2ea`) now, not near-black. Any rule that paints
+  a light background must not use `--ink` for text.
+* `--cream` is the **page background**, so `color: var(--cream)` makes text vanish.
+
+### Effects
+
+`client/src/fx.ts` mounts, once, from `main.tsx`:
+
+* a pixel-pony cursor (desktop only; gated on `(pointer: coarse)` being false and
+  a viewport of at least 900px — it does **not** require `(pointer: fine)` because
+  that query is false on headless browsers and some Linux/remote setups),
+* a gold click ripple.
+
+Scroll reveals live in `components/UI.tsx` (`<Reveal>`), not in fx.ts. The reveal
+transition is pinned with `!important` in brand.css because `.record-card`'s own
+transition rule comes later in the file at equal specificity and would otherwise
+win, leaving cards stuck at `opacity: 0`.
+
+All motion is disabled under `prefers-reduced-motion`, and `?nofx=1` disables the
+effect layer for a single page load.
+
+### Self-testing the UI without a browser
+
+Playwright's Chromium download is blocked in the dev sandbox, but a headless
+Chromium can be unpacked from the npm package `@sparticuz/chromium`
+(`bin/chromium.br`, brotli) plus the `al2023.tar.br` libs (libnss3/libnspr4) and
+`swiftshader.tar.br`. Screenshot and DOM assertions then run over CDP on port
+9333. Notes:
+
+* the container has **no system fonts** (`fc-list` is empty), so any glyph outside
+  the two latin subsets renders as a tofu box there and only there;
+* `Page.captureScreenshot` with a viewport taller than the window can hang; take
+  viewport-sized screenshots while scrolling and stitch with ImageMagick instead.

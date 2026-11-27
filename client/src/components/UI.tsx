@@ -66,6 +66,16 @@ export function Reveal({
       setShown(true);
       return;
     }
+
+    // Anything already inside the viewport at mount must not start hidden:
+    // a threshold of 0.12 can fail to fire for short cards near the fold, and
+    // the section then looks empty. Check the rect first, observe only the rest.
+    const rect = element.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) {
+      setShown(true);
+      return;
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -75,7 +85,7 @@ export function Reveal({
           }
         });
       },
-      { threshold: 0.12 }
+      { threshold: 0.05, rootMargin: '0px 0px -6% 0px' }
     );
     observer.observe(element);
     return () => observer.disconnect();
