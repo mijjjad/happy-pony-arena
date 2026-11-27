@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureTourneySchema } from './schema-tourney.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(here, 'data');
@@ -137,3 +138,9 @@ CREATE INDEX IF NOT EXISTS idx_match_players_user ON match_players(user_id);
 CREATE INDEX IF NOT EXISTS idx_elo_history_user ON elo_history(user_id, season_id, at);
 CREATE INDEX IF NOT EXISTS idx_achievements_user ON achievements(user_id);
 `);
+
+// The tournament layer used to be created only by scripts/migrate-to-tourney.js.
+// A fresh deployment therefore booted with no tourney_* tables and every
+// /api/tourney/* route answered 500 until someone ran the script by hand.
+// Schema is owned by the process that uses it. Idempotent, additive only.
+ensureTourneySchema(db);

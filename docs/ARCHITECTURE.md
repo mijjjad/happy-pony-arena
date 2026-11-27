@@ -90,6 +90,8 @@ Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashe
 | `client_tokens` | Reserved for client authentication; currently unused |
 | `audit_log` | Server-side action log |
 
+The `tourney_*` tables are created by `server/schema-tourney.js`, which `server/db.js` runs on every start. It is idempotent and additive — an existing database is never altered or dropped. `scripts/migrate-to-tourney.js` applies the same DDL and additionally reports what it created, so the two must be kept in sync.
+
 `game_uid` is a uniqueness constraint: one game account can only be linked to one platform profile. A second claim returns `409 UID_TAKEN`.
 
 ---
