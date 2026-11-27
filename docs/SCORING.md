@@ -28,9 +28,9 @@ Everything below mirrors those files. If they disagree, the files win — and th
 Per-match performance index:
 
 ```
-index = 0.60 × (kills / 30)
-      + 0.25 × (score / 1800)
-      + 0.15 × (won ? 1 : 0)
+index = 0.50 × (kills / 30)
+      + 0.20 × (score / 1800)
+      + 0.30 × (won ? 1 : 0)
 ```
 
 - Clamped to `[0, 2.0]`
@@ -45,7 +45,7 @@ rating = 850 + avgIndex × 325
 |---|---|
 | Floor | 850 |
 | Ceiling | 1500 (Diamond) — `850 + 2.0 × 325` |
-| Win weight | 15% only |
+| Win weight | 30% — a tie-breaker with real weight, never the driver |
 
 Placement **never** produces Master or Legend. Those bands have to be climbed afterwards.
 
@@ -53,11 +53,17 @@ Worked examples (all five matches identical):
 
 | Line | Rating |
 |---|---|
-| 0 wins, 40 kills / 1800 score each | ~1183 (low Gold) |
-| 5 wins, 0 kills | 898 |
-| 5 wins, 65 kills each | 1500 (capped) |
+| 0 wins, 40 kills / 1800 score each | ~1132 (Silver) |
+| 0 wins, 45 kills / 2700 score each | ~1191 (Gold) |
+| 0 wins, 65 kills / 4000 score each | ~1347 (Platinum) |
+| 5 wins, 0 kills | 948 |
+| 5 wins, 40 kills / 2400 score each | ~1251 (Gold) |
+| 5 wins, 65 kills each | ~1444 (Platinum) |
+| 5 wins, 65 kills *and* 4000 score | 1500 (capped) |
 
 The design intent is explicit in the code comments: going 0–5 with strong numbers must still place respectably.
+
+Why the win weight is 0.30 and not 0.15: with 0.15 the entire gap between 0–5 and 5–0 at identical numbers was **49 points**, and an 0–5 line could place into Diamond. Placement is the first number a player sees, so it must not read as "you won games you did not win". 0.30 widens that gap to ~98 points while still leaving a hard-carry loss in a respectable band. **This is placement only.** The per-match curve below deliberately keeps the result as an anchor, not the decision.
 
 ---
 
