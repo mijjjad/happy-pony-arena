@@ -4,6 +4,7 @@ import { requireAuth, currentUser } from '../auth.js';
 import { audit } from '../lib.js';
 import { TIERS } from '../ranks.js';
 import { SCORING, PLACEMENT_REF, PLACEMENT_COUNT } from '../scoring.js';
+import { writeSnapshots, careerTimeline, careerTotals, periodKey as periodKeyOf } from '../career.js';
 import {
   ingest,
   getTourneyProfile,
@@ -46,7 +47,9 @@ router.get('/me', requireAuth, (req, res) => {
       : null,
     matches: getTourneyMatches(req.user.id, 20),
     history: getTourneyHistory(req.user.id, 60),
-    behavior: behaviorSummary(req.user.id)
+    behavior: behaviorSummary(req.user.id),
+    career: careerTimeline(req.user.id),
+    careerTotals: careerTotals(req.user.id)
   });
 });
 
@@ -60,6 +63,13 @@ router.post('/ingest', requireAuth, (req, res) => {
     const result = ingest(req.user.id, req.body);
     if (result.settled.length) {
       audit(req.user.id, 'tourney-ingest', `scored ${result.settled.length} match(es), trophy delta ${result.trophyDelta}`);
+      // Refresh this player's career row for the current month. Pure side
+      // ledger: a failure here must never fail the ingest the player waited for.
+      try {
+        writeSnapshots(undefined, { onlyPlaced: true });
+      } catch (snapshotError) {
+        console.error('career snapshot failed', snapshotError);
+      }
     }
     res.json(result);
   } catch (error) {
@@ -120,7 +130,26 @@ router.get('/player/:username', (req, res) => {
     player: { id: user.id, username: user.username, country: user.country, bio: user.bio, createdAt: user.created_at },
     profile: { ...profile, gameUid: isSelf ? profile.gameUid : null },
     matches: getTourneyMatches(user.id, 20),
-    history: getTourneyHistory(user.id, 60)
+    history: getTourneyHistory(user.id, 60),
+    career: careerTimeline(user.id),
+    careerTotals: careerTotals(user.id)
+  });
+});
+
+/**
+ * Career timeline on its own, for the profile chart and for the future
+ * "my month in review" view. Public, same visibility rules as the profile.
+ */
+router.get('/career/:username', (req, res) => {
+  const user = db
+    .prepare("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE AND status = 'active'")
+    .get(req.params.username);
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+  res.json({
+    username: user.username,
+    period: periodKeyOf(new Date()),
+    timeline: careerTimeline(user.id),
+    totals: careerTotals(user.id)
   });
 });
 

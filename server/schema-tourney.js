@@ -162,6 +162,38 @@ CREATE TABLE IF NOT EXISTS cosmetic_worn (
   updated_at TEXT NOT NULL
 );
 
+/*
+ * Career snapshots: one row per player per period.
+ *
+ * WHY THIS EXISTS
+ * tourney_ratings is one row per player with no season_id, so the live ELO is a
+ * lifetime total and there is no way to answer "did I improve since last month".
+ * Adding season_id would re-baseline every player's ELO (a scoring change the
+ * owner has not approved). Instead we keep an append-only ledger of the rating
+ * as it stood at the end of each period. Nothing here feeds back into scoring;
+ * it is a read-only record. When a real season_id is added later, these rows are
+ * the migration bridge.
+ *
+ * period is 'YYYY-MM' (UTC). The row is written when the player's rating changes
+ * and again by scripts/snapshot-career.mjs so an inactive month is not lost.
+ */
+CREATE TABLE IF NOT EXISTS career_snapshots (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  captured_at TEXT NOT NULL,
+  elo INTEGER NOT NULL,
+  peak_elo INTEGER NOT NULL,
+  rank INTEGER,
+  matches INTEGER NOT NULL DEFAULT 0,
+  wins INTEGER NOT NULL DEFAULT 0,
+  losses INTEGER NOT NULL DEFAULT 0,
+  total_kills INTEGER NOT NULL DEFAULT 0,
+  best_streak INTEGER NOT NULL DEFAULT 0,
+  placement_done INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, period)
+);
+CREATE INDEX IF NOT EXISTS idx_career_snapshots_period ON career_snapshots(period, elo DESC);
+
 -- Per-player watermark and last trophy snapshot, so history is never scored twice.
 CREATE TABLE IF NOT EXISTS tourney_sync_state (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
