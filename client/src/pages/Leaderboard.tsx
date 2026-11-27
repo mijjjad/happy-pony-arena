@@ -5,7 +5,7 @@ import { useApi } from '../api';
 import type { TourneyLeaderboardResponse } from '../api';
 import { pct, streakLabel } from '../format';
 import { useLang } from '../i18n';
-import { EmptyState, ErrorState, Skeleton } from '../components/UI';
+import { EmptyState, ErrorState, Reveal, Skeleton } from '../components/UI';
 import { TierPill, VoxelAvatar } from '../components/Voxel';
 
 function useDebounced(value: string, delay = 260) {
@@ -73,9 +73,9 @@ export function Leaderboard() {
 
           {showPodium ? (
             <div className="podium">
-              {[podium[1], podium[0], podium[2]].map((row) => (
+              {[podium[1], podium[0], podium[2]].map((row, index) => (
+                <Reveal key={row.id} delay={index * 90} className="podium-slot">
                 <Link
-                  key={row.id}
                   to={`/players/${row.username}`}
                   className={`podium-card podium-rank-${row.rank}`}
                   style={{ '--tier-color': row.tier.color } as React.CSSProperties}
@@ -91,6 +91,7 @@ export function Leaderboard() {
                     {row.wins}W – {row.losses}L · {pct(row.winRate)}
                   </span>
                 </Link>
+                </Reveal>
               ))}
             </div>
           ) : null}
@@ -102,7 +103,7 @@ export function Leaderboard() {
               ))}
             </div>
           ) : rows.length ? (
-            <div className="table-wrap">
+            <Reveal className="table-wrap">
               <table className="ladder-table">
                 <thead>
                   <tr>
@@ -157,7 +158,7 @@ export function Leaderboard() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </Reveal>
           ) : (
             <EmptyState title={t('ladder.emptyTitle')} text={t('ladder.emptyText')} />
           )}

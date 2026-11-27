@@ -25,6 +25,14 @@ export function Rules() {
   const scoring = (data as unknown as { scoring?: Record<string, ScoreRow> })?.scoring || {};
   const placementMax = data?.placementMax ?? 1500;
   const placementCount = data?.placementCount ?? 5;
+  // Read the placement formula from the server instead of restating it here.
+  // These two numbers drifted apart once already; the API is the source of truth.
+  const pref = data?.placementRef;
+  const fmt = (n: number) => String(Number(n.toFixed(2))).replace(/^0\./, '.');
+  const placementFormula = pref
+    ? `${fmt(pref.weights.kills)} × (kills / ${pref.kills}) + ${fmt(pref.weights.score)} × (score / ${pref.score}) + ${fmt(pref.weights.win)} × win`
+    : '.50 × (kills / 30) + .20 × (score / 1800) + .30 × win';
+  const placementFormulaSub = pref ? `rating = ${pref.floor} + avgIndex × ${pref.span}` : 'rating = 850 + avgIndex × 325';
 
   return (
     <>
@@ -104,16 +112,16 @@ export function Rules() {
                   {t('rules.placementAfter', { count: placementCount })}
                 </p>
                 <div className="rule-formula">
-                  <span className="mono">index = 0.6 × (kills / 30) + 0.25 × (score / 1800) + 0.15 × win</span>
+                  <span className="mono">index = {placementFormula}</span>
                   <span className="rule-formula-note">{t('rules.formulaNote')}</span>
-                  <span className="mono rule-formula-sub">rating = 850 + avgIndex × 325</span>
+                  <span className="mono rule-formula-sub">{placementFormulaSub}</span>
                 </div>
                 <div className="rule-split">
                   <div>
                     <span className="rule-subtitle">{t('rules.boundariesTitle')}</span>
                     <ul className="rule-list">
                       <li>
-                        {t('rules.boundFloor')} <span className="mono">850</span>
+                        {t('rules.boundFloor')} <span className="mono">{pref?.floor ?? 850}</span>
                       </li>
                       <li>
                         {t('rules.boundCeilBefore')} <span className="mono">{placementMax}</span>

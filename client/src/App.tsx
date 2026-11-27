@@ -13,6 +13,7 @@ import { MatchDetail } from './pages/MatchDetail';
 import { Profile } from './pages/Profile';
 import { Rules } from './pages/Rules';
 import { ClientPage } from './pages/ClientPage';
+import { Shop } from './pages/Shop';
 import { Arena } from './pages/Arena';
 import { Admin } from './pages/Admin';
 import { AuthPage } from './pages/AuthPage';
@@ -81,6 +82,7 @@ export function App() {
               <Route path="/players/:username" element={<Profile />} />
               <Route path="/rules" element={<Rules />} />
               <Route path="/client" element={<ClientPage />} />
+              <Route path="/shop" element={<Shop />} />
               {/* 手动提交战队战绩已被官方锦标赛自动计分取代。旧路由保留重定向，避免书签 404。 */}
               <Route path="/submit" element={<Navigate to="/arena" replace />} />
               <Route

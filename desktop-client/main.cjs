@@ -89,7 +89,7 @@ function createMainWindow() {
     minWidth: 1024,
     minHeight: 700,
     title: APP_NAME,
-    backgroundColor: '#fff7e4',
+    backgroundColor: '#11121b',
     autoHideMenuBar: true,
     show: true,
     webPreferences: {
@@ -144,7 +144,7 @@ function openSettingsWindow() {
     minimizable: false,
     maximizable: false,
     title: 'Connection settings',
-    backgroundColor: '#fff7e4',
+    backgroundColor: '#11121b',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

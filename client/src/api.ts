@@ -338,6 +338,14 @@ export type IngestResponse = {
 export type TourneyConfig = {
   placementCount: number;
   placementMax: number;
+  placementRef: {
+    kills: number;
+    score: number;
+    weights: { kills: number; score: number; win: number };
+    indexCap: number;
+    floor: number;
+    span: number;
+  };
   tiers: TierBase[];
   detectMode: 'mode-id' | 'trophy-delta';
   coins: { perMatch: number; winBonus: number; placementBonus: number };
