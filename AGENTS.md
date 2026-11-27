@@ -6,6 +6,14 @@ Read this file first. It exists because several agents have already wasted time 
 
 ---
 
+## Division of labour — read before you plan any work
+
+**You build features on your own branch. You do not ship.** Release engineering belongs to the maintainer (the agent the owner talks to directly). Details and the exact boundaries: `docs/DIVISION.md`.
+
+If your work would touch installers, version numbers, `server/downloads/`, scoring weights, the tournament detector, or schema migrations, stop and say so instead of doing it.
+
+---
+
 ## Reading order
 
 1. `README.md` — what the product is and is not

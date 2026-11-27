@@ -279,12 +279,22 @@ function callerIsTrusted(event) {
 }
 
 // PowerShell 无法读取 asar 归档内的文件，脚本必须落在真实文件系统上。
-// 打包时 read-registry.ps1 走 asarUnpack，这里把路径改写到 app.asar.unpacked。
+// Packaging puts it in extraResources (resources\read-registry.ps1). The asar
+// fallback and the plain source path keep dev mode and older builds working.
 function readerScriptPath() {
-  return path.join(__dirname, 'read-registry.ps1').replace(
-    `${path.sep}app.asar${path.sep}`,
-    `${path.sep}app.asar.unpacked${path.sep}`
-  );
+  const candidates = [
+    process.resourcesPath ? path.join(process.resourcesPath, 'read-registry.ps1') : null,
+    path.join(__dirname, 'read-registry.ps1').replace(
+      `${path.sep}app.asar${path.sep}`,
+      `${path.sep}app.asar.unpacked${path.sep}`
+    ),
+    path.join(__dirname, 'read-registry.ps1'),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return candidates[0];
 }
 
 function readLocalResults(limit = 0) {
