@@ -3,10 +3,18 @@ import type { CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Settings } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { ProfileResponse, TourneyHistoryPoint, TourneyMatch, TourneyProfile } from '../api';
+import type {
+  CareerPoint,
+  CareerTotals,
+  ProfileResponse,
+  TourneyHistoryPoint,
+  TourneyMatch,
+  TourneyProfile
+} from '../api';
 import { useAuth } from '../auth';
 import { formatDate, pct, streakLabel } from '../format';
 import { EloChart } from '../components/EloChart';
+import { CareerChart } from '../components/CareerChart';
 import { ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { TierBar, VoxelAvatar, VoxelBadge } from '../components/Voxel';
 import {
@@ -20,7 +28,8 @@ import { useLang } from '../i18n';
 
 const TABS = [
   { key: 'overview', labelKey: 'profile.tabOverview' },
-  { key: 'matches', labelKey: 'profile.tabMatches' }
+  { key: 'matches', labelKey: 'profile.tabMatches' },
+  { key: 'career', labelKey: 'profile.tabCareer' }
 ] as const;
 
 type TabKey = (typeof TABS)[number]['key'];
@@ -30,6 +39,8 @@ type TourneyPlayerResponse = {
   profile: TourneyProfile;
   matches: TourneyMatch[];
   history: TourneyHistoryPoint[];
+  career?: CareerPoint[];
+  careerTotals?: CareerTotals;
 };
 
 export function Profile() {
@@ -123,6 +134,8 @@ export function Profile() {
   const tp = tourney.data?.profile;
   const tMatches = tourney.data?.matches || [];
   const history = tourney.data?.history || [];
+  const career = tourney.data?.career || [];
+  const careerTotals = tourney.data?.careerTotals;
   const ranked = Boolean(tp?.placementDone);
   const tier = tp?.tier ?? {
     key: 'unranked', name: t('common.unranked'), min: 0, max: null, color: '#98a1b0',
@@ -320,6 +333,114 @@ export function Profile() {
                 </div>
               </div>
             </div>
+          ) : null}
+
+          {tab === 'career' ? (
+            !ranked ? (
+              <div className="career-empty">
+                <span className="panel-label">{t('career.title')}</span>
+                <p>{t('career.unranked')}</p>
+              </div>
+            ) : career.length === 0 ? (
+              <div className="career-empty">
+                <span className="panel-label">{t('career.title')}</span>
+                <p>{t('career.noData')}</p>
+              </div>
+            ) : (
+              <div className="career-wrap">
+                <div className="chart-card">
+                  <div className="chart-head">
+                    <div>
+                      <span className="panel-label">{t('career.title')}</span>
+                      <span className="chart-head-sub">{t('career.subtitle')}</span>
+                    </div>
+                  </div>
+                  <CareerChart points={career} color={tier.color} />
+                </div>
+
+                <div className="career-side">
+                  {(() => {
+                    const last = career[career.length - 1];
+                    const prev = career.length > 1 ? career[career.length - 2] : null;
+                    const eloDelta = last.eloDelta;
+                    const rankDelta = last.rankDelta;
+                    return (
+                      <div className="side-stat career-now">
+                        <span className="side-stat-label">{last.period}</span>
+                        <span className="side-stat-value mono" style={{ color: tier.color }}>{last.elo}</span>
+                        {eloDelta === null ? (
+                          <span className="side-stat-sub">{t('career.firstMonth')}</span>
+                        ) : (
+                          <span className={`career-delta mono ${eloDelta > 0 ? 'is-up' : eloDelta < 0 ? 'is-down' : ''}`}>
+                            {eloDelta > 0 ? '+' : ''}{eloDelta} {t('career.vsLast')}
+                          </span>
+                        )}
+                        {prev && last.rank ? (
+                          <span className="career-rank-move mono">
+                            {t('career.rankNow', { rank: last.rank })}
+                            {rankDelta !== null && rankDelta !== 0 ? (
+                              <>
+                                {' '}
+                                <span className={rankDelta > 0 ? 'is-up' : 'is-down'}>
+                                  {rankDelta > 0 ? `↑${rankDelta}` : `↓${Math.abs(rankDelta)}`}
+                                </span>
+                              </>
+                            ) : null}
+                          </span>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
+
+                  {(() => {
+                    const best = career.reduce((a, b) => (b.elo > a.elo ? b : a), career[0]);
+                    const worst = career.reduce((a, b) => (b.elo < a.elo ? b : a), career[0]);
+                    const span = career[career.length - 1].elo - career[0].elo;
+                    return (
+                      <>
+                        <div className="side-stat">
+                          <span className="side-stat-label">{t('career.best')}</span>
+                          <span className="side-stat-value mono">{best.elo}</span>
+                          <span className="side-stat-sub mono">{best.period}</span>
+                        </div>
+
+                        <div className="side-stat">
+                          <span className="side-stat-label">{t('career.worst')}</span>
+                          <span className="side-stat-value mono">{worst.elo}</span>
+                          <span className="side-stat-sub mono">{worst.period}</span>
+                        </div>
+
+                        {/* Overall span gets its own line. Attaching it to "best month"
+                            made it read as if the best month had dropped by that much. */}
+                        {career.length > 1 ? (
+                          <div className="career-span">
+                            <span className="mono">
+                              {t('career.months', { n: career.length })}
+                            </span>
+                            <span className={`mono ${span > 0 ? 'is-up' : span < 0 ? 'is-down' : 'is-flat'}`}>
+                              {span > 0 ? '+' : ''}{span} {t('career.overSpan')}
+                            </span>
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                  })()}
+
+                  <div className="career-months">
+                    {[...career].reverse().map((point) => (
+                      <div key={point.period} className="career-month-row">
+                        <span className="mono">{point.period}</span>
+                        <span className="mono" style={{ color: tier.color }}>{point.elo}</span>
+                        <span className={`mono ${(point.eloDelta ?? 0) > 0 ? 'is-up' : (point.eloDelta ?? 0) < 0 ? 'is-down' : 'is-flat'}`}>
+                          {point.eloDelta === null ? '—' : `${point.eloDelta > 0 ? '+' : ''}${point.eloDelta}`}
+                        </span>
+                        <span className="mono career-month-rank">{point.rank ? `#${point.rank}` : '—'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )
           ) : null}
 
           {tab === 'matches' ? (

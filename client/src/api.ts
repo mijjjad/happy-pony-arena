@@ -276,6 +276,34 @@ export type TourneyMatch = {
 
 export type TourneyHistoryPoint = { elo: number; delta: number; reason: string | null; at: string };
 
+/**
+ * One row of the monthly career ledger (server/career.js).
+ * Deltas are null on the first month because there is nothing to compare to.
+ */
+export type CareerPoint = {
+  period: string;
+  capturedAt: string;
+  elo: number;
+  peakElo: number;
+  rank: number | null;
+  matches: number;
+  wins: number;
+  losses: number;
+  totalKills: number;
+  bestStreak: number;
+  placementDone: boolean;
+  eloDelta: number | null;
+  rankDelta: number | null;
+};
+
+export type CareerTotals = {
+  peakElo: number;
+  bestStreak: number;
+  lowestSnapshotElo: number | null;
+  highestSnapshotElo: number | null;
+  monthsTracked: number;
+};
+
 /** 首页总览：只含聚合数字与公开用户名，不含任何游戏 UID。 */
 export type TourneyOverview = {
   stats: {
@@ -304,6 +332,8 @@ export type TourneyMeResponse = {
   matches: TourneyMatch[];
   history: TourneyHistoryPoint[];
   behavior: { signals: { kind: string; w: number; n: number }[]; total: number; needsReview: boolean };
+  career: CareerPoint[];
+  careerTotals: CareerTotals;
 };
 
 export type SettledMatch = {

@@ -3607,35 +3607,51 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
 
 /* ---------- worn cosmetics on profiles and the ladder ---------- */
 
+/*
+ * Avatar + frame geometry.
+ *
+ * The avatar's own radius is 10px at a 1px border. A frame with padding N
+ * must therefore use radius (10 + N) on the outside and let the avatar keep
+ * 10 on the inside -- otherwise the avatar's corners poke through the frame's
+ * rounded corners and the whole thing reads as "crooked", which is exactly
+ * what the owner reported.
+ *
+ * The avatar's 1px border is removed inside a frame: the frame itself is the
+ * outline, so the 1px would otherwise eat into a 3px padding and leave only
+ * 2px of visible colour.
+ */
 .avatar-frame {
   position: relative;
   display: inline-grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 13px;
+  padding: 3px;
 }
 
-.avatar-frame .avatar { border-radius: 10px; display: block; }
+.avatar-frame .avatar {
+  border-radius: 10px;
+  border: 0;
+  display: block;
+}
 
 /* Gold ring: warm steady outline. */
 .frame-gold-ring {
-  padding: 3px;
   background: linear-gradient(135deg, var(--gold), var(--gold-deep));
   box-shadow: 0 0 18px rgba(244, 201, 77, 0.28);
 }
 
 /* Violet pulse: slow breathing, honours reduced-motion via the global rule. */
 .frame-violet-pulse {
-  padding: 3px;
   background: linear-gradient(135deg, var(--violet-bright), var(--violet));
   animation: frame-breathe 3.6s ease-in-out infinite;
 }
 
-/* Pixel halo: stepped ring, deliberately chunky. */
+/* Pixel halo: stepped ring, deliberately chunky. 4px padding -> 14px outside. */
 .frame-pixel-halo {
   padding: 4px;
+  border-radius: 14px;
   background:
     conic-gradient(from 0deg, var(--gold) 0 25%, var(--violet-bright) 0 50%, var(--cool) 0 75%, var(--gold) 0);
-  border-radius: 8px;
 }
 
 @keyframes frame-breathe {
@@ -3690,3 +3706,147 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
 
 /* Title chip next to the nickname must not inherit the h1 size. */
 .profile-name .profile-title-chip { font-size: 10.5px; }
+
+/* =========================================================
+   Career ledger (docs/ROADMAP.md stage 2)
+   One point per month instead of one per match. The chart is
+   intentionally sparse: a handful of points, larger dots, and
+   month labels underneath. Colours come from the tier so the
+   line matches the player's rank without a second palette.
+   ========================================================= */
+
+.career-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px;
+  align-items: start;
+}
+
+.career-chart { margin-top: 6px; }
+
+.career-chart .chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.career-grid { stroke: rgba(245, 242, 234, 0.07); stroke-width: 1; }
+.career-axis { stroke: rgba(245, 242, 234, 0.16); stroke-width: 1; }
+
+.career-dot { filter: drop-shadow(0 0 6px currentColor); }
+
+.career-value {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.career-month {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  fill: rgba(245, 242, 234, 0.5);
+}
+
+.career-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.career-summary-label {
+  font-size: 12px;
+  color: rgba(245, 242, 234, 0.55);
+}
+
+.career-summary-delta {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(245, 242, 234, 0.7);
+}
+.career-summary-delta.is-up { color: var(--ok, #5fd68c); }
+.career-summary-delta.is-down { color: var(--bad, #ff6478); }
+
+.career-first-month {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: rgba(245, 242, 234, 0.55);
+}
+
+.career-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.career-now .side-stat-value { font-size: 30px; }
+
+.career-delta {
+  font-size: 12px;
+  margin-top: 2px;
+  display: block;
+}
+.career-delta.is-up { color: var(--ok, #5fd68c); }
+.career-delta.is-down { color: var(--bad, #ff6478); }
+
+.career-rank-move {
+  font-size: 11.5px;
+  margin-top: 4px;
+  display: block;
+  color: rgba(245, 242, 234, 0.5);
+}
+
+.career-months {
+  border-top: 1px solid rgba(245, 242, 234, 0.1);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.career-month-row {
+  display: grid;
+  grid-template-columns: 1fr auto 54px 34px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: rgba(245, 242, 234, 0.62);
+}
+
+.career-month-row .is-up { color: var(--ok, #5fd68c); }
+.career-month-row .is-down { color: var(--bad, #ff6478); }
+.career-month-row .is-flat { color: rgba(245, 242, 234, 0.35); }
+.career-month-rank { color: rgba(245, 242, 234, 0.4); text-align: right; }
+
+.career-empty {
+  border: 1px dashed rgba(245, 242, 234, 0.18);
+  border-radius: 14px;
+  padding: 26px 22px;
+  text-align: center;
+  color: rgba(245, 242, 234, 0.6);
+}
+.career-empty p { margin: 8px 0 0; font-size: 13.5px; }
+
+@media (max-width: 900px) {
+  .career-wrap { grid-template-columns: minmax(0, 1fr); }
+  .career-months { max-height: none; }
+}
+
+/* Overall career span, on its own row under best/worst month. */
+.career-span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(245, 242, 234, 0.1);
+  border-radius: 10px;
+  font-size: 11.5px;
+  color: rgba(245, 242, 234, 0.55);
+}
+.career-span .is-up { color: var(--ok, #5fd68c); }
+.career-span .is-down { color: var(--bad, #ff6478); }
+.career-span .is-flat { color: rgba(245, 242, 234, 0.35); }
