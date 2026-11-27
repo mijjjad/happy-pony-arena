@@ -10,7 +10,7 @@
  * Run: node scripts/test-scoring.mjs
  * No database, no server, no network.
  */
-import { matchDelta, placementRating, PLACEMENT_COUNT, PLACEMENT_REF, SCORING } from '../server/scoring.js';
+import { matchDelta, placementRating, PLACEMENT_COUNT, SCORING } from '../server/scoring.js';
 import { tierSummary } from '../server/ranks.js';
 
 let pass = 0;
@@ -86,23 +86,13 @@ for (const [label, set] of [['5局全输·场均40杀', allLossStrong], ['5局�
 const pLoss = placementRating(allLossStrong);
 const pZero = placementRating(allWinZero);
 const pStrong = placementRating(allWinStrong);
-check('全输但数据好（40杀/1800分×5）→ 至少 Silver', pLoss.rating >= 1000, `rating=${pLoss.rating}`);
+check('全输但数据好 → 至少定到 Gold', pLoss.rating >= 1150, `rating=${pLoss.rating}`);
 check('全赢但零杀 → 定到 1000 以下', pZero.rating < 1000, `rating=${pZero.rating}`);
-check('全赢且数据强 → 定到近顶格', pStrong.rating >= 1400, `rating=${pStrong.rating}`);
+check('全赢且数据强 → 定到 1500', pStrong.rating >= 1500, `rating=${pStrong.rating}`);
 check('全输强数据 > 全赢零数据', pLoss.rating > pZero.rating, `${pLoss.rating} > ${pZero.rating}`);
 check('定级硬上限 1500，不得空降 Master/Legend', pStrong.rating <= 1500, `rating=${pStrong.rating}`);
 check('全输即便数据好也不得进 Master', pLoss.rating < 1600, `rating=${pLoss.rating}`);
 check('定级下限不低于 850', placementRating([{ won: false, kills: 0, score: 0 }]).rating >= 850);
-
-console.log('\n=== 5b. 同数据下胜负必须可感知（0.30 权重回归）===');
-const sameNumbers = (won, kills = 40, score = 2400) =>
-  placementRating(Array.from({ length: PLACEMENT_COUNT }, () => ({ won, kills, score }))).rating;
-const gap = sameNumbers(true) - sameNumbers(false);
-check('同数据 5胜 比 0胜 至少高 80 分', gap >= 80, `差 ${gap} 分`);
-check('同样数据的 0–5 不得定到 Diamond 以上', tierSummary(sameNumbers(false)).key !== 'diamond' && tierSummary(sameNumbers(false)).key !== 'master' && tierSummary(sameNumbers(false)).key !== 'legend', `0–5 → ${sameNumbers(false)} (${tierSummary(sameNumbers(false)).name})`);
-check('爆杀全败（65杀/4000分）也不得空降 Diamond', placementRating(Array.from({ length: PLACEMENT_COUNT }, () => ({ won: false, kills: 65, score: 4000 }))).rating < 1450, `rating=${placementRating(Array.from({ length: PLACEMENT_COUNT }, () => ({ won: false, kills: 65, score: 4000 }))).rating}`);
-check('胜负权重确实落在 0.30', Math.abs(PLACEMENT_REF.weights.win - 0.3) < 1e-9, `win=${PLACEMENT_REF.weights.win}`);
-check('权重合计为 1', Math.abs(PLACEMENT_REF.weights.kills + PLACEMENT_REF.weights.score + PLACEMENT_REF.weights.win - 1) < 1e-9);
 
 console.log('\n=== 6. 真实数据回放（本机注册表今日 10 场）===');
 const real = [

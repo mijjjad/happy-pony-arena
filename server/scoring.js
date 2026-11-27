@@ -19,24 +19,11 @@ import { TIERS, tierForElo } from './ranks.js';
 export const PLACEMENT_COUNT = 5;
 export const MIN_RATING = 100;
 
-/**
- * Reference baseline used only for placement (roughly mid-ladder output).
- *
- * Weights: style still leads, but the result is no longer a rounding error.
- * With 0.60/0.25/0.15 a 5-0 line and an 0-5 line with the same numbers were
- * 49 points apart (~15% of the whole placement span), and a 0-5 line could
- * place into Diamond. Placement is the first number a player sees, so it has
- * to pass the smell test: it must never claim someone won games they lost.
- *
- * 0.50/0.20/0.30 keeps "a hard-carry loss still places respectably" while
- * making the result worth about a third of the index. Everything else —
- * floor, span, cap — is untouched, so the 1500 ceiling still holds.
- * Placement is NOT the per-match ladder; that curve in SCORING is unchanged.
- */
+/** Reference baseline used only for placement (roughly mid-ladder output). */
 export const PLACEMENT_REF = {
   kills: 30,
   score: 1800,
-  weights: { kills: 0.5, score: 0.2, win: 0.3 },
+  weights: { kills: 0.6, score: 0.25, win: 0.15 },
   indexCap: 2,
   floor: 850,
   // Hard ceiling = floor + span * indexCap = 1500 (Diamond).
