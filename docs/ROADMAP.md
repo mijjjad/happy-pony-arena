@@ -115,6 +115,18 @@
 | `test-shop` | ✅ 40/40 |
 | `npm run build` | ✅ 通过 |
 
+### 截图（提交在仓库里，不用翻聊天记录）
+
+`docs/screenshots/` 下：
+
+| 文件 | 状态 |
+|---|---|
+| `career-4-months.png` | 4 个月连续上升，1180 → 1452 |
+| `career-gap.png` | 缺了 10 月，11 月是孤立点（没有假连线） |
+| `career-first-month.png` | 只有一个月，显示"下个月这里会出现对比" |
+| `career-unranked.png` | 未定级，不显示图表 |
+| `avatar-frame-zoom.png` | 头像框放大 5 倍，四边内衬等宽 |
+
 ### 踩到的坑（记下来，免得重犯）
 
 1. 第一版图表头部右侧放了一个裸数字 `4`，没有标签 —— 删掉了
