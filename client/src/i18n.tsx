@@ -207,6 +207,21 @@ const dict: Record<Lang, Record<string, string>> = {
     'client.noticeText':
       'Windows SmartScreen may warn because this prototype is not code-signed. Only run the installer if you downloaded it from this page. The browser version still works for browsing the ladder and profiles — it just cannot read local results, so it cannot score matches.',
     'client.fileLine': 'FILE: {file}',
+    'client.version': 'VERSION {v}',
+    'client.readyBadge': 'BUILD AVAILABLE',
+    'client.pendingBadge': 'BUILD IN PREP',
+    'client.readyMeta': 'WINDOWS 10/11 · 64-BIT · V{v} · UNSIGNED PROTOTYPE',
+    'client.pendingMeta': 'WINDOWS 10/11 · 64-BIT · UNSIGNED PROTOTYPE',
+    'client.pendingTitle': 'The installer is not published yet.',
+    'client.pendingBody':
+      'The next build is being packaged. While it is missing this page will not pretend to have a download: every mirror link is checked against the release manifest before it is shown.',
+    'client.pendingCta': 'Read what it will do',
+    'client.checksum': 'SHA-256',
+    'client.copyChecksum': 'Copy checksum',
+    'client.copied': 'Copied',
+    'client.older': 'Earlier builds',
+    'client.released': 'Published {date}',
+    'client.sizeMb': '{mb} MB',
 
     /* ---------- 榜单 ---------- */
     'ladder.eyebrow': 'Global ladder',
@@ -652,6 +667,21 @@ const dict: Record<Lang, Record<string, string>> = {
     'client.noticeText':
       '因为这个测试版没有代码签名，Windows SmartScreen 可能会报警。只运行从本页下载的安装包。网页版照样能浏览榜单和档案——只是读不到本地战绩，因此无法计分。',
     'client.fileLine': '文件：{file}',
+    'client.version': '版本 {v}',
+    'client.readyBadge': '可以下载',
+    'client.pendingBadge': '打包中',
+    'client.readyMeta': 'WINDOWS 10/11 · 64 位 · V{v} · 未签名测试版',
+    'client.pendingMeta': 'WINDOWS 10/11 · 64 位 · 未签名测试版',
+    'client.pendingTitle': '安装包还没上传。',
+    'client.pendingBody':
+      '新版本正在打包。文件没就位之前，这个页面不会摆一个假的下载按钮：每个链接都先对着发布清单核对过才显示。',
+    'client.pendingCta': '先看它能做什么',
+    'client.checksum': 'SHA-256',
+    'client.copyChecksum': '复制校验值',
+    'client.copied': '已复制',
+    'client.older': '更早的版本',
+    'client.released': '发布于 {date}',
+    'client.sizeMb': '{mb} MB',
 
     'ladder.eyebrow': '总榜',
     'ladder.title': '每一分，都有记录。',
