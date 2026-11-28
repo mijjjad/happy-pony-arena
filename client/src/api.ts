@@ -35,11 +35,17 @@ export type SeasonListItem = Season & {
   champion: { username: string; elo: number | null } | null;
 };
 
+export type UserRole = 'player' | 'admin' | 'dev';
+
 export type User = {
   id: number;
   username: string;
   email: string | null;
-  role: 'player' | 'admin';
+  role: UserRole;
+  /** 服务端算好的能力位，前端不再自己比较 role，避免出现两套判断。 */
+  isDev?: boolean;
+  isStaff?: boolean;
+  deviceLocked?: boolean;
   country: string | null;
   bio: string | null;
   isDemo: boolean;
@@ -154,6 +160,18 @@ export type Achievement = {
   earnedAt: string;
 };
 
+/** 徽章墙的一项：门禁、进度、是否已获得。未获得的也要下发，用来讲「还差什么」。 */
+export type Badge = {
+  kind: string;
+  label: string;
+  detail: string;
+  tier: 'bronze' | 'steel' | 'gold' | 'violet' | 'platinum';
+  earned: boolean;
+  earnedAt: string | null;
+  progress: number;
+  goal: number | null;
+};
+
 export type ProfileSeason = {
   seasonId: number;
   number: number;
@@ -196,6 +214,7 @@ export type ProfileResponse = {
   };
   history: { at: string; elo: number }[];
   achievements: Achievement[];
+  badges: Badge[];
   seasons: ProfileSeason[];
   matches: Match[];
 };
@@ -276,6 +295,34 @@ export type TourneyMatch = {
 
 export type TourneyHistoryPoint = { elo: number; delta: number; reason: string | null; at: string };
 
+/**
+ * One row of the monthly career ledger (server/career.js).
+ * Deltas are null on the first month because there is nothing to compare to.
+ */
+export type CareerPoint = {
+  period: string;
+  capturedAt: string;
+  elo: number;
+  peakElo: number;
+  rank: number | null;
+  matches: number;
+  wins: number;
+  losses: number;
+  totalKills: number;
+  bestStreak: number;
+  placementDone: boolean;
+  eloDelta: number | null;
+  rankDelta: number | null;
+};
+
+export type CareerTotals = {
+  peakElo: number;
+  bestStreak: number;
+  lowestSnapshotElo: number | null;
+  highestSnapshotElo: number | null;
+  monthsTracked: number;
+};
+
 /** 首页总览：只含聚合数字与公开用户名，不含任何游戏 UID。 */
 export type TourneyOverview = {
   stats: {
@@ -304,6 +351,8 @@ export type TourneyMeResponse = {
   matches: TourneyMatch[];
   history: TourneyHistoryPoint[];
   behavior: { signals: { kind: string; w: number; n: number }[]; total: number; needsReview: boolean };
+  career: CareerPoint[];
+  careerTotals: CareerTotals;
 };
 
 export type SettledMatch = {
@@ -363,15 +412,32 @@ export type TourneyLeaderRow = {
   losses: number;
   winRate: number;
   avgKills: number;
+  avgScore: number;
   streak: number;
+  bestStreak: number;
   tier: TierSummary;
+  title: WornItem | null;
+  glow: WornItem | null;
 };
+
+export type WornItem = { key: string; name: string; rarity: string };
+
+export type LeaderSortKey =
+  | 'elo'
+  | 'peak'
+  | 'winRate'
+  | 'matches'
+  | 'kills'
+  | 'score'
+  | 'streak'
+  | 'bestStreak';
 
 export type TourneyLeaderboardResponse = {
   rows: TourneyLeaderRow[];
   total: number;
   page: number;
   pageSize: number;
+  sort: LeaderSortKey;
 };
 
 export type AdminOverview = {
@@ -400,7 +466,7 @@ export type AdminUser = {
   id: number;
   username: string;
   email: string | null;
-  role: 'player' | 'admin';
+  role: UserRole;
   status: 'active' | 'banned';
   country: string | null;
   isDemo: boolean;
@@ -425,12 +491,177 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/* ------------------------------------------------------------------ */
+/* Forum（阶段 7）                                                      */
+/* ------------------------------------------------------------------ */
+
+export type CosmeticsBadge = { key: string; name: string; rarity: string } | null;
+
+export type ForumAuthor = {
+  id: number | null;
+  username: string;
+  country: string | null;
+  role: string;
+  isAdmin: boolean;
+  isDev?: boolean;
+  title: CosmeticsBadge;
+  glow: CosmeticsBadge;
+};
+
+export type ForumCategory = { key: string; name: string; zh: string };
+
+export type ForumThread = {
+  id: number;
+  category: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  locked: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  edited: boolean;
+  replies: number;
+  lastActivityAt: string;
+  author: ForumAuthor;
+  /* 详情页才有 */
+  deleted?: boolean;
+  hidden?: boolean;
+  hiddenReason?: string | null;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canPin?: boolean;
+  canReply?: boolean;
+};
+
+export type ForumPost = {
+  id: number;
+  threadId: number;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  edited: boolean;
+  deleted: boolean;
+  hidden: boolean;
+  hiddenReason: string | null;
+  author: ForumAuthor;
+  canEdit: boolean;
+  canDelete: boolean;
+};
+
+export type ForumMeta = {
+  categories: ForumCategory[];
+  adminOnlyCategories: string[];
+  counts: Record<string, number>;
+  total: number;
+  limits: { titleMax: number; bodyMax: number; noteMax: number; threadLimit: number; postLimit: number };
+  reasons: string[];
+  viewer: {
+    id: number;
+    isAdmin: boolean;
+    newAccount: { isNew: boolean; allowedCategory?: string };
+    newAccountCategory: string;
+    threadQuota: { used: number; limit: number; remaining: number };
+    replyQuota: { used: number; limit: number; remaining: number };
+  } | null;
+};
+
+export type ForumThreadList = {
+  threads: ForumThread[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type ForumThreadDetail = {
+  thread: ForumThread;
+  posts: ForumPost[];
+  blockedCount: number;
+};
+
+export type ForumBlock = {
+  id: number;
+  username: string;
+  country: string | null;
+  blockedAt: string;
+  title: CosmeticsBadge;
+  glow: CosmeticsBadge;
+};
+
+export type ForumReport = {
+  id: number;
+  targetType: 'thread' | 'post';
+  targetId: number;
+  reason: string;
+  note: string | null;
+  status: string;
+  action: string | null;
+  createdAt: string;
+  reporter: string;
+  handledBy: string | null;
+  handledAt: string | null;
+  target: {
+    kind: string;
+    id: number;
+    title?: string;
+    threadTitle?: string | null;
+    excerpt: string;
+    author: string;
+    removed: boolean;
+  } | null;
+};
+
+export type ForumReportList = { reports: ForumReport[]; total: number; page: number; pageSize: number; status: string };
+
+export type ForumModeration = {
+  open: number;
+  hidden: Array<{ id: number; title: string; category: string; reason: string | null; hiddenAt: string; author: string }>;
+  blocked: Array<{ id: number; username: string; blockedBy: number }>;
+};
+
+/* ------------------------------------------------------------------ */
+/* 开发者控制台（阶段 7.5）                                             */
+/* ------------------------------------------------------------------ */
+
+export type DevAccount = {
+  id: number;
+  username: string;
+  email: string | null;
+  role: UserRole;
+  status: 'active' | 'banned';
+  country: string | null;
+  isDemo: boolean;
+  deviceLocked: boolean;
+  deviceId: string | null;
+  coins: number;
+  elo: number | null;
+  matches: number;
+  createdAt: string;
+};
+
+export type DevOverview = {
+  accounts: number;
+  active: number;
+  banned: number;
+  demo: number;
+  devs: number;
+  admins: number;
+  players: number;
+  coins: number;
+};
+
+export type DevAccountsResponse = {
+  overview: DevOverview;
+  roles: UserRole[];
+  accounts: DevAccount[];
+};
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) })
+    request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
+  del: <T>(path: string) => request<T>(path, { method: 'DELETE' })
 };
 
 export function useApi<T>(path: string | null) {

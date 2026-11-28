@@ -3607,35 +3607,51 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
 
 /* ---------- worn cosmetics on profiles and the ladder ---------- */
 
+/*
+ * Avatar + frame geometry.
+ *
+ * The avatar's own radius is 10px at a 1px border. A frame with padding N
+ * must therefore use radius (10 + N) on the outside and let the avatar keep
+ * 10 on the inside -- otherwise the avatar's corners poke through the frame's
+ * rounded corners and the whole thing reads as "crooked", which is exactly
+ * what the owner reported.
+ *
+ * The avatar's 1px border is removed inside a frame: the frame itself is the
+ * outline, so the 1px would otherwise eat into a 3px padding and leave only
+ * 2px of visible colour.
+ */
 .avatar-frame {
   position: relative;
   display: inline-grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 13px;
+  padding: 3px;
 }
 
-.avatar-frame .avatar { border-radius: 10px; display: block; }
+.avatar-frame .avatar {
+  border-radius: 10px;
+  border: 0;
+  display: block;
+}
 
 /* Gold ring: warm steady outline. */
 .frame-gold-ring {
-  padding: 3px;
   background: linear-gradient(135deg, var(--gold), var(--gold-deep));
   box-shadow: 0 0 18px rgba(244, 201, 77, 0.28);
 }
 
 /* Violet pulse: slow breathing, honours reduced-motion via the global rule. */
 .frame-violet-pulse {
-  padding: 3px;
   background: linear-gradient(135deg, var(--violet-bright), var(--violet));
   animation: frame-breathe 3.6s ease-in-out infinite;
 }
 
-/* Pixel halo: stepped ring, deliberately chunky. */
+/* Pixel halo: stepped ring, deliberately chunky. 4px padding -> 14px outside. */
 .frame-pixel-halo {
   padding: 4px;
+  border-radius: 14px;
   background:
     conic-gradient(from 0deg, var(--gold) 0 25%, var(--violet-bright) 0 50%, var(--cool) 0 75%, var(--gold) 0);
-  border-radius: 8px;
 }
 
 @keyframes frame-breathe {
@@ -3690,3 +3706,1608 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
 
 /* Title chip next to the nickname must not inherit the h1 size. */
 .profile-name .profile-title-chip { font-size: 10.5px; }
+
+/* =========================================================
+   Career ledger (docs/ROADMAP.md stage 2)
+   One point per month instead of one per match. The chart is
+   intentionally sparse: a handful of points, larger dots, and
+   month labels underneath. Colours come from the tier so the
+   line matches the player's rank without a second palette.
+   ========================================================= */
+
+.career-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 18px;
+  align-items: start;
+}
+
+.career-chart { margin-top: 6px; }
+
+.career-chart .chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.career-grid { stroke: rgba(245, 242, 234, 0.07); stroke-width: 1; }
+.career-axis { stroke: rgba(245, 242, 234, 0.16); stroke-width: 1; }
+
+.career-dot { filter: drop-shadow(0 0 6px currentColor); }
+
+.career-value {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.career-month {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  fill: rgba(245, 242, 234, 0.5);
+}
+
+.career-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.career-summary-label {
+  font-size: 12px;
+  color: rgba(245, 242, 234, 0.55);
+}
+
+.career-summary-delta {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(245, 242, 234, 0.7);
+}
+.career-summary-delta.is-up { color: var(--ok, #5fd68c); }
+.career-summary-delta.is-down { color: var(--bad, #ff6478); }
+
+.career-first-month {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: rgba(245, 242, 234, 0.55);
+}
+
+.career-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.career-now .side-stat-value { font-size: 30px; }
+
+.career-delta {
+  font-size: 12px;
+  margin-top: 2px;
+  display: block;
+}
+.career-delta.is-up { color: var(--ok, #5fd68c); }
+.career-delta.is-down { color: var(--bad, #ff6478); }
+
+.career-rank-move {
+  font-size: 11.5px;
+  margin-top: 4px;
+  display: block;
+  color: rgba(245, 242, 234, 0.5);
+}
+
+.career-months {
+  border-top: 1px solid rgba(245, 242, 234, 0.1);
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.career-month-row {
+  display: grid;
+  grid-template-columns: 1fr auto 54px 34px;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: rgba(245, 242, 234, 0.62);
+}
+
+.career-month-row .is-up { color: var(--ok, #5fd68c); }
+.career-month-row .is-down { color: var(--bad, #ff6478); }
+.career-month-row .is-flat { color: rgba(245, 242, 234, 0.35); }
+.career-month-rank { color: rgba(245, 242, 234, 0.4); text-align: right; }
+
+.career-empty {
+  border: 1px dashed rgba(245, 242, 234, 0.18);
+  border-radius: 14px;
+  padding: 26px 22px;
+  text-align: center;
+  color: rgba(245, 242, 234, 0.6);
+}
+.career-empty p { margin: 8px 0 0; font-size: 13.5px; }
+
+@media (max-width: 900px) {
+  .career-wrap { grid-template-columns: minmax(0, 1fr); }
+  .career-months { max-height: none; }
+}
+
+/* Overall career span, on its own row under best/worst month. */
+.career-span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(245, 242, 234, 0.1);
+  border-radius: 10px;
+  font-size: 11.5px;
+  color: rgba(245, 242, 234, 0.55);
+}
+.career-span .is-up { color: var(--ok, #5fd68c); }
+.career-span .is-down { color: var(--bad, #ff6478); }
+.career-span .is-flat { color: rgba(245, 242, 234, 0.35); }
+
+/* =========================================================
+   Match archive (docs/ROADMAP.md stage 3)
+   ========================================================= */
+
+.matches-search { min-width: 260px; }
+
+.matches-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid rgba(245, 242, 234, 0.16);
+  border-radius: 10px;
+  background: rgba(245, 242, 234, 0.04);
+  color: rgba(245, 242, 234, 0.45);
+}
+.matches-input-wrap .input {
+  border: 0;
+  background: transparent;
+  padding-left: 0;
+  box-shadow: none;
+  min-width: 190px;
+}
+
+.matches-table td { vertical-align: middle; }
+
+.matches-player {
+  font-weight: 700;
+  color: var(--soft);
+  text-decoration: none;
+}
+.matches-player:hover { color: var(--gold); }
+
+.matches-country {
+  margin-left: 7px;
+  font-size: 10.5px;
+  color: rgba(245, 242, 234, 0.35);
+}
+
+.matches-when { color: rgba(245, 242, 234, 0.5); font-size: 12px; }
+
+.result-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-right: 5px;
+}
+.result-chip.is-win { background: rgba(95, 214, 140, 0.14); color: #5fd68c; }
+.result-chip.is-loss { background: rgba(255, 100, 120, 0.13); color: #ff6478; }
+.result-chip.is-placement { background: rgba(113, 59, 206, 0.2); color: #b791ff; }
+.result-chip.is-flag { background: rgba(244, 201, 77, 0.16); color: var(--gold); }
+
+.matches-table .is-up { color: #5fd68c; }
+.matches-table .is-down { color: #ff6478; }
+
+.matches-skeleton { display: flex; flex-direction: column; gap: 8px; }
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+.pagination-info { font-size: 12px; color: rgba(245, 242, 234, 0.5); }
+
+.filter-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: rgba(245, 242, 234, 0.42);
+}
+
+/* ---------- single match ---------- */
+
+.matchDetail-player { font-weight: 800; }
+.matchDetail-country { margin-left: 8px; font-size: 11px; opacity: 0.5; }
+.matchDetail-when { margin-left: 10px; font-size: 11.5px; opacity: 0.45; }
+
+.matchDetail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  align-items: start;
+}
+
+.matchDetail-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.matchDetail-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  padding: 18px 20px;
+  border: 1px solid rgba(245, 242, 234, 0.1);
+}
+.matchDetail-result.is-win { background: linear-gradient(135deg, rgba(95, 214, 140, 0.14), transparent 70%); }
+.matchDetail-result.is-loss { background: linear-gradient(135deg, rgba(255, 100, 120, 0.13), transparent 70%); }
+
+.matchDetail-result-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.5);
+}
+.matchDetail-result-value { font-size: 26px; font-weight: 900; }
+
+.matchDetail-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.matchDetail-stat {
+  border: 1px solid rgba(245, 242, 234, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.matchDetail-stat .is-up { color: #5fd68c; }
+.matchDetail-stat .is-down { color: #ff6478; }
+
+.matchDetail-rating {
+  border: 1px solid rgba(245, 242, 234, 0.1);
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+.matchDetail-rating-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 22px;
+  font-weight: 800;
+  margin-top: 6px;
+}
+.matchDetail-arrow { opacity: 0.35; }
+.matchDetail-rating-after { color: var(--gold); }
+.matchDetail-note { margin: 8px 0 0; font-size: 13px; color: rgba(245, 242, 234, 0.55); }
+
+.matchDetail-side {
+  border: 1px solid rgba(245, 242, 234, 0.1);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.matchDetail-side-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: rgba(245, 242, 234, 0.5);
+}
+.matchDetail-side-row span:last-child { color: rgba(245, 242, 234, 0.8); }
+
+.matchDetail-caveat {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: rgba(245, 242, 234, 0.42);
+  border-top: 1px solid rgba(245, 242, 234, 0.08);
+  padding-top: 10px;
+}
+
+.matchDetail-cta { margin-top: 4px; justify-content: center; }
+
+/* ---------- legacy notice ---------- */
+
+.legacy-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  border: 1px dashed rgba(244, 201, 77, 0.35);
+  background: rgba(244, 201, 77, 0.06);
+  font-size: 12.5px;
+  color: rgba(245, 242, 234, 0.6);
+}
+.legacy-banner strong { color: var(--gold); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+@media (max-width: 900px) {
+  .matchDetail-grid { grid-template-columns: minmax(0, 1fr); }
+  .matchDetail-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .matches-search { min-width: 0; width: 100%; }
+  .filter-count { margin-left: 0; }
+}
+
+/* Back link and eyebrow on one baseline, without the link shrinking the page title. */
+.matchDetail-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.matchDetail-top .back-link { display: inline-flex; }
+.matchDetail-top .eyebrow { margin: 0; }
+
+/* =========================================================
+   Ladder: sortable columns + worn cosmetics on every row
+   (docs/ROADMAP.md stage 4, docs/DECORATION.md F4)
+   ========================================================= */
+
+
+.sort-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: rgba(245, 242, 234, 0.46);
+  max-width: 78ch;
+}
+
+.sort-note-mark {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(244, 201, 77, 0.12);
+  border: 1px solid rgba(244, 201, 77, 0.28);
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* Sortable header cells: same look as a plain th until hovered. */
+.th-sort {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.th-sort:hover { color: var(--gold); }
+.th-sort.is-active { color: var(--gold); }
+
+.th-idle-icon {
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+th:hover .th-idle-icon { opacity: 0.45; }
+
+/* Username + worn title on the ladder row. */
+.player-cell-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.player-title-chip {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 77, 0.4);
+  color: var(--gold);
+  background: rgba(244, 201, 77, 0.08);
+  white-space: nowrap;
+}
+
+.podium-title-chip {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 77, 0.4);
+  color: var(--gold);
+  margin-top: -4px;
+}
+
+
+/* Streak cells must not shift the row when they flip between "W2" and "—". */
+.ladder-table .streak-win,
+.ladder-table .streak-loss {
+  display: inline-block;
+  min-width: 2.4ch;
+  text-align: right;
+}
+.ladder-table td.num .mono { font-variant-numeric: tabular-nums; }
+
+.board-caption {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(245, 242, 234, 0.55);
+  max-width: 82ch;
+}
+.board-caption-label {
+  margin-right: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.34);
+}
+.board-caption strong { color: var(--gold); font-weight: 800; }
+.board-caption-desc { color: rgba(245, 242, 234, 0.45); }
+
+.board-caption-rule {
+  display: inline-block;
+  margin: 0 6px 0 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(244, 201, 77, 0.14);
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+/* =========================================================
+   Badge wall (docs/ROADMAP.md stage 5)
+   每枚徽章 = 像素几何标记 + 名称 + 进度。
+   锁定态压暗而不是隐藏：空槽比一句「你还没有徽章」更能指向下一步。
+   ========================================================= */
+
+.badge-wall { margin-top: 22px; }
+
+.badge-wall-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.badge-wall-count {
+  font-size: 11px;
+  color: rgba(245, 242, 234, 0.4);
+  letter-spacing: 0.06em;
+}
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 10px;
+}
+
+.badge {
+  --badge-accent: var(--gold);
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  background: rgba(9, 11, 15, 0.55);
+  border-radius: 2px;
+  overflow: hidden;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+/* 每种稀有度只换一个强调色，形状与布局保持一致。 */
+/* 强调色只从"成就"色板里取。
+   注意：不要用 --bad (#ff6478) —— 那是全站"亏损 / 下跌"的语义色，
+   拿它当「传奇领域」的成就色会让玩家读成"这枚是负面的"。
+   同理不要用 --good (#5fd68c)，那是"涨"的语义色。
+   legend 用暖白金色：比 gold 更亮、更接近"记录"而不是"钱"。 */
+.badge-bronze  { --badge-accent: #c8875a; }
+.badge-steel   { --badge-accent: #9aa6b8; }
+.badge-gold    { --badge-accent: var(--gold); }
+.badge-violet  { --badge-accent: #8f5cf0; }
+.badge-platinum { --badge-accent: #f6f1de; }
+
+.badge.is-earned {
+  border-color: color-mix(in srgb, var(--badge-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--badge-accent) 6%, rgba(9, 11, 15, 0.7));
+}
+.badge.is-earned:hover {
+  border-color: color-mix(in srgb, var(--badge-accent) 60%, transparent);
+}
+
+/* 锁定：压暗但要读得出来。第一版把 detail 压到 0.22 透明度，
+   实测在暗底上几乎看不见 —— 而"还差什么"恰恰是锁定时唯一有用的信息。 */
+.badge.is-locked { background: rgba(9, 11, 15, 0.38); border-color: rgba(245, 242, 234, 0.07); }
+.badge.is-locked .badge-icon-wrap {
+  opacity: 0.38;
+  border-color: rgba(245, 242, 234, 0.12);
+  background: rgba(245, 242, 234, 0.03);
+}
+.badge.is-locked .badge-label { color: rgba(245, 242, 234, 0.62); }
+.badge.is-locked .badge-detail { color: rgba(245, 242, 234, 0.38); }
+
+.badge-icon-wrap {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--badge-accent) 30%, transparent);
+  color: var(--badge-accent);
+  background: color-mix(in srgb, var(--badge-accent) 8%, transparent);
+}
+
+.badge-mark { width: 28px; height: 28px; display: block; }
+.badge-mark-fallback { font-size: 18px; line-height: 1; text-align: center; }
+
+.badge-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.badge-label {
+  font-family: var(--display);
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--paper);
+  line-height: 1.2;
+}
+
+.badge-detail {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: rgba(245, 242, 234, 0.4);
+}
+
+.badge-date,
+.badge-progress-num {
+  font-size: 9.5px;
+  letter-spacing: 0.07em;
+  color: rgba(245, 242, 234, 0.32);
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.badge-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 5px;
+}
+
+.badge-progress-track {
+  display: block;
+  height: 2px;
+  background: rgba(245, 242, 234, 0.1);
+  overflow: hidden;
+}
+
+.badge-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--badge-accent);
+  opacity: 0.75;
+  transition: width 0.4s var(--ease);
+}
+
+@media (max-width: 640px) {
+  .badge-grid { grid-template-columns: 1fr; }
+}
+
+/* =========================================================
+   Share card (docs/ROADMAP.md stage 6)
+   ========================================================= */
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.share-wrap { position: relative; }
+
+/* Share 按钮在页面很靠上的位置：向下弹会盖住 profile-strip 的数字，
+   向上弹会穿过导航栏（两种都试过，截图确认）。改成居中浮层 + 遮罩，
+   也是这类"选一个导出格式"面板的常规做法。 */
+.share-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(6, 7, 11, 0.72);
+  backdrop-filter: blur(2px);
+  border: 0;
+  cursor: default;
+}
+
+.share-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 91;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid rgba(245, 242, 234, 0.16);
+  background: #12141d;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  animation: shareIn 0.16s var(--ease);
+}
+
+@keyframes shareIn {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.share-close {
+  appearance: none;
+  width: 100%;
+  margin-top: 12px;
+  padding: 7px;
+  border: 1px solid rgba(245, 242, 234, 0.14);
+  background: transparent;
+  color: rgba(245, 242, 234, 0.6);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.share-close:hover { border-color: rgba(244, 201, 77, 0.45); color: var(--gold); }
+
+.share-row { padding: 7px 0; }
+.share-row + .share-row { border-top: 1px solid rgba(245, 242, 234, 0.07); }
+
+.share-row-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.share-row-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--paper);
+  letter-spacing: 0.02em;
+}
+
+.share-row-size { font-size: 10px; color: rgba(245, 242, 234, 0.32); letter-spacing: 0.06em; }
+
+.share-row-actions { display: flex; gap: 6px; }
+
+.share-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(245, 242, 234, 0.16);
+  background: rgba(245, 242, 234, 0.03);
+  color: rgba(245, 242, 234, 0.72);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+.share-action:hover:not(:disabled) { border-color: rgba(244, 201, 77, 0.5); color: var(--gold); }
+.share-action:disabled { opacity: 0.55; cursor: default; }
+
+.share-note {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid rgba(245, 242, 234, 0.07);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(245, 242, 234, 0.34);
+}
+
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* =========================================================
+   论坛（阶段 7）
+   密度优先：这是一个「找话头」的列表，一屏尽量多露标题。
+   chip 条占一行，行高 60px 上下，回复数在右侧对齐。
+   颜色全部取自现有 token，不引入新色。
+   ========================================================= */
+
+.forum-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.forum-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 0 12px;
+  height: 38px;
+  border-radius: 10px;
+  border: 2px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--dim);
+}
+
+.forum-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.forum-search:focus-within {
+  border-color: var(--violet-bright);
+}
+
+.forum-quota {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--dim);
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.forum-quota-note {
+  color: var(--gold);
+  font-family: var(--body);
+}
+
+.forum-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+
+.forum-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 2px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.forum-chip:hover {
+  color: var(--ink);
+  border-color: var(--violet-bright);
+}
+
+.forum-chip.is-active {
+  background: var(--violet-soft);
+  border-color: var(--violet-bright);
+  color: var(--ink);
+}
+
+.forum-chip-count {
+  font-size: 10.5px;
+  color: var(--dim);
+}
+
+.forum-chip.is-active .forum-chip-count {
+  color: var(--gold);
+}
+
+.forum-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.forum-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 2px solid transparent;
+  background: var(--panel-2);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s var(--ease), transform 0.15s var(--ease);
+}
+
+.forum-row:hover {
+  border-color: var(--violet-bright);
+  transform: translateX(2px);
+}
+
+.forum-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.forum-row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.forum-row-name {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 15.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.forum-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--dim);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.forum-cat {
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 10px;
+  color: var(--violet-bright);
+}
+
+.forum-row-author {
+  min-width: 0;
+}
+
+.forum-row-author .player-cell {
+  gap: 6px;
+}
+
+.forum-row-author .voxel-avatar,
+.forum-row-author .voxel {
+  border-radius: 5px;
+}
+
+.forum-row-author .player-cell-name {
+  font-size: 12px;
+}
+
+.forum-row-time {
+  color: var(--dim);
+  font-size: 10.5px;
+}
+
+.forum-row-side {
+  flex: none;
+}
+
+.forum-replies {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+.forum-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex: none;
+}
+
+.forum-flag-pin {
+  background: var(--gold-soft);
+  color: var(--gold);
+}
+
+.forum-flag-lock {
+  background: rgba(255, 100, 120, 0.14);
+  color: var(--bad);
+}
+
+.forum-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.forum-rule-note {
+  margin-top: 22px;
+  font-size: 11.5px;
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.forum-rule-note a {
+  color: var(--muted);
+}
+
+/* ---- 详情 ---- */
+
+.forum-detail-head {
+  padding-bottom: 8px;
+}
+
+.forum-breadcrumb {
+  font-size: 11px;
+  color: var(--dim);
+  margin-bottom: 10px;
+}
+
+.forum-breadcrumb a {
+  color: var(--muted);
+}
+
+.forum-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--display);
+  font-size: clamp(22px, 3.4vw, 34px);
+  line-height: 1.15;
+  margin: 0 0 12px;
+  color: var(--ink);
+  flex-wrap: wrap;
+}
+
+.forum-title-icon {
+  color: var(--gold);
+}
+
+.forum-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.forum-role {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--violet-soft);
+  color: var(--violet-bright);
+  border: 1px solid rgba(143, 92, 240, 0.35);
+}
+
+.forum-post {
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 2px solid var(--line);
+  margin-bottom: 10px;
+}
+
+.forum-post-lead {
+  border-color: var(--line-strong);
+}
+
+.forum-post.is-gone {
+  opacity: 0.6;
+}
+
+.forum-post-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.forum-post-index {
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.forum-post-who {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.forum-post-when {
+  font-size: 10.5px;
+  color: var(--dim);
+  margin-left: auto;
+}
+
+.forum-post-identity .player-cell {
+  gap: 7px;
+}
+
+.forum-post-body {
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.forum-post-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  opacity: 0.6;
+  transition: opacity 0.15s var(--ease);
+}
+
+.forum-post:hover .forum-post-actions,
+.forum-post-actions:focus-within {
+  opacity: 1;
+}
+
+.forum-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.forum-action:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.forum-action-danger:hover {
+  color: var(--bad);
+  border-color: rgba(255, 100, 120, 0.4);
+}
+
+.forum-posts {
+  margin-top: 18px;
+}
+
+.forum-posts-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  margin-bottom: 8px;
+}
+
+.forum-gone-note {
+  font-size: 12px;
+  color: var(--dim);
+  font-style: italic;
+}
+
+.forum-banner {
+  padding: 10px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  margin-bottom: 12px;
+  border: 1px dashed;
+}
+
+.forum-banner-bad {
+  border-color: rgba(255, 100, 120, 0.4);
+  background: rgba(255, 100, 120, 0.07);
+  color: #ffb3bd;
+}
+
+.forum-banner-muted {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--dim);
+}
+
+.forum-reply-box {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 2px solid var(--line-strong);
+  background: var(--panel);
+}
+
+.forum-reply-box.is-anon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.forum-reply-box.is-anon p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.forum-reply-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.forum-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.forum-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.forum-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.forum-back {
+  margin-top: 18px;
+  font-size: 12.5px;
+}
+
+.forum-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+
+/* ---- 屏蔽列表 ---- */
+
+.forum-block-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.forum-block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+
+/* ---- 管理台审核 ---- */
+
+.forum-review-row {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  margin-bottom: 8px;
+  align-items: flex-start;
+}
+
+.forum-review-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.forum-review-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.forum-review-excerpt {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.forum-review-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 10.5px;
+  color: var(--dim);
+  margin-top: 8px;
+}
+
+.forum-review-reason {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 100, 120, 0.12);
+  color: #ffb3bd;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.forum-review-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .forum-row {
+    padding: 10px 12px;
+  }
+
+  .forum-row-name {
+    font-size: 14px;
+  }
+
+  .forum-row-time {
+    display: none;
+  }
+
+  .forum-post {
+    padding: 12px 13px;
+  }
+
+  .forum-review-row {
+    flex-direction: column;
+  }
+
+  .forum-review-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* =========================================================
+   顶栏窄屏修口（390px 实测溢出 17px）
+   原因不是某一条规则写错，而是 .nav-inner 里的三段都不肯收缩：
+   --header 固定高度、brand 是 inline-flex 不换行、nav-actions 又有最小宽度。
+   在 390px 下三者相加 407px。修法是让 brand 有下限地收缩、次要元素先消失，
+   而不是把整个头压缩成汉堡菜单（那会丢掉"我是谁、我多少分"这两条信息）。
+   ========================================================= */
+@media (max-width: 460px) {
+  .nav-inner {
+    gap: 10px;
+    padding: 0 12px;
+    min-width: 0;
+  }
+
+  .brand {
+    min-width: 0;
+    flex-shrink: 1;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .brand-type {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand-type strong {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-type small {
+    font-size: 6.5px;
+    letter-spacing: 0.1em;
+  }
+
+  .nav-actions {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .lang-toggle {
+    padding: 0 6px;
+    min-width: 0;
+    font-size: 11px;
+  }
+
+  .user-chip {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .nav-toggle {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* =========================================================
+   开发者控制台（阶段 7.5）
+   和管理台同一套骨架，但信息密度更高：一行一个账号，
+   四个动作都在行内，不点开二级页。
+   ========================================================= */
+
+.dev-device {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  border: 1px dashed var(--line-strong);
+  background: var(--panel-2);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dev-device-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.dev-device-id {
+  font-size: 11.5px;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+
+.dev-device-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.dev-device-state.is-locked {
+  color: var(--good);
+}
+
+.dev-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.dev-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--dim);
+}
+
+.dev-stat-value {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+.dev-stat-label {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.dev-table tr.is-banned {
+  opacity: 0.55;
+}
+
+.dev-account {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dev-account-name {
+  font-family: var(--body);
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.dev-account-email {
+  font-size: 10px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.dev-role {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  margin-right: 3px;
+}
+
+.dev-role-dev {
+  background: rgba(244, 201, 77, 0.16);
+  border-color: rgba(244, 201, 77, 0.4);
+  color: var(--gold);
+}
+
+.dev-role-admin {
+  background: var(--violet-soft);
+  border-color: rgba(143, 92, 240, 0.4);
+  color: var(--violet-bright);
+}
+
+.dev-role-banned {
+  background: rgba(255, 100, 120, 0.14);
+  border-color: rgba(255, 100, 120, 0.4);
+  color: var(--bad);
+}
+
+.dev-role-demo {
+  color: var(--dim);
+  border-style: dashed;
+}
+
+.dev-device-tag {
+  font-size: 10.5px;
+  color: var(--gold);
+}
+
+.dev-device-tag.is-open {
+  color: var(--dim);
+}
+
+.dev-date {
+  font-size: 10.5px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.dev-actions {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.dev-rule-note {
+  margin-top: 20px;
+  font-size: 11.5px;
+  color: var(--dim);
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+@media (max-width: 900px) {
+  .dev-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .dev-device-state {
+    margin-left: 0;
+  }
+
+  .dev-actions {
+    justify-content: flex-start;
+  }
+}
+
+/* 开发者控制台的角色筛选：默认 .select 会撑满整行，这里收窄成一个小控件 */
+.dev-table .select,
+.forum-toolbar .select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 132px;
+  height: 38px;
+  padding: 0 34px 0 12px;
+  align-self: center;
+}

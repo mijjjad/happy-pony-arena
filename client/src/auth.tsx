@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { api } from './api';
 import type { MeResponse } from './api';
+import { deviceId } from './device';
 
 type AuthState = MeResponse & {
   loading: boolean;
@@ -33,13 +34,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const login = useCallback(async (identifier: string, password: string) => {
-    const data = await api.post<MeResponse>('/api/auth/login', { identifier, password });
+    // 设备指纹随登录一起发。没有绑定设备的账号完全不受影响；
+    // 绑定过开发者账号的机器换了，服务端会明确拒绝并说明原因。
+    const data = await api.post<MeResponse>('/api/auth/login', {
+      identifier,
+      password,
+      deviceId: deviceId()
+    });
     setMe(data);
     return data;
   }, []);
 
   const register = useCallback(async (username: string, email: string, password: string) => {
-    const data = await api.post<MeResponse>('/api/auth/register', { username, email, password });
+    const data = await api.post<MeResponse>('/api/auth/register', {
+      username,
+      email,
+      password,
+      deviceId: deviceId()
+    });
     setMe(data);
     return data;
   }, []);

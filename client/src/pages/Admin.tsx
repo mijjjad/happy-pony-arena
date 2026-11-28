@@ -4,6 +4,7 @@ import {
   Activity,
   Calendar,
   Check,
+  MessageSquare,
   ExternalLink,
   Play,
   RefreshCw,
@@ -14,19 +15,21 @@ import {
   X
 } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { AdminOverview, AdminUser, AuditEntry, SeasonsResponse } from '../api';
+import type { AdminOverview, AdminUser, AuditEntry, SeasonsResponse, UserRole } from '../api';
 import { useAuth } from '../auth';
 import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
 import { VoxelAvatar } from '../components/Voxel';
+import { PlayerIdentity } from '../components/PlayerIdentity';
+import { ForumReview } from '../components/ForumReview';
 
-type Tab = 'overview' | 'queue' | 'players' | 'seasons' | 'audit';
+type Tab = 'overview' | 'queue' | 'players' | 'seasons' | 'forum' | 'audit';
 
 type ConfirmAction =
   | { kind: 'verify' | 'reject'; matchId: number; title: string }
   | { kind: 'closeSeason'; seasonId: number; title: string }
   | { kind: 'startSeason'; title: string }
-  | { kind: 'role'; userId: number; username: string; role: 'player' | 'admin'; title: string }
+  | { kind: 'role'; userId: number; username: string; role: UserRole; title: string }
   | { kind: 'status'; userId: number; username: string; status: 'active' | 'banned'; title: string };
 
 const TABS: { key: Tab; label: string; icon: typeof Activity }[] = [
@@ -34,6 +37,7 @@ const TABS: { key: Tab; label: string; icon: typeof Activity }[] = [
   { key: 'queue', label: 'Review queue', icon: Swords },
   { key: 'players', label: 'Players', icon: Users },
   { key: 'seasons', label: 'Seasons', icon: Calendar },
+  { key: 'forum', label: 'Content review', icon: MessageSquare },
   { key: 'audit', label: 'Audit log', icon: Shield }
 ];
 
@@ -107,7 +111,8 @@ export function Admin() {
     );
   }
 
-  if (!user || user.role !== 'admin') {
+  // 开发者是管理员的超集，这里用服务端下发的 isStaff，不再自己比较 role。
+  if (!user || !user.isStaff) {
     return (
       <section className="section">
         <div className="wrap wrap-narrow">
@@ -447,15 +452,12 @@ export function Admin() {
                         return (
                           <tr key={account.id}>
                             <td>
-                              <div className="player-cell">
-                                <VoxelAvatar username={account.username} size={30} />
-                                <span className="player-cell-id">
-                                  <Link to={`/players/${account.username}`} className="player-cell-name">
-                                    {account.username}
-                                  </Link>
-                                  <span className="player-cell-country mono">{account.email || 'no email'}</span>
-                                </span>
-                              </div>
+                              <PlayerIdentity
+                                username={account.username}
+                                size={30}
+                                truncate
+                                meta={[account.email || 'no email']}
+                              />
                             </td>
                             <td>
                               <span className={`admin-role ${account.role === 'admin' ? 'is-admin' : ''}`}>{account.role}</span>
@@ -585,6 +587,8 @@ export function Admin() {
               </div>
             </>
           ) : null}
+
+          {tab === 'forum' ? <ForumReview onChanged={refreshAll} /> : null}
 
           {tab === 'audit' ? (
             <div className="admin-panel">

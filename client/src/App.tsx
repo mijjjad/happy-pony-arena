@@ -14,6 +14,10 @@ import { Profile } from './pages/Profile';
 import { Rules } from './pages/Rules';
 import { ClientPage } from './pages/ClientPage';
 import { Shop } from './pages/Shop';
+import { Forum } from './pages/Forum';
+import { ThreadDetail } from './pages/ThreadDetail';
+import { ForumBlocks } from './pages/ForumBlocks';
+import { DevConsole } from './pages/DevConsole';
 import { Arena } from './pages/Arena';
 import { Admin } from './pages/Admin';
 import { AuthPage } from './pages/AuthPage';
@@ -83,8 +87,19 @@ export function App() {
               <Route path="/rules" element={<Rules />} />
               <Route path="/client" element={<ClientPage />} />
               <Route path="/shop" element={<Shop />} />
+              <Route path="/forum" element={<Forum />} />
+              <Route path="/forum/blocks" element={<ForumBlocks />} />
+              <Route path="/forum/:id" element={<ThreadDetail />} />
               {/* 手动提交战队战绩已被官方锦标赛自动计分取代。旧路由保留重定向，避免书签 404。 */}
               <Route path="/submit" element={<Navigate to="/arena" replace />} />
+              <Route
+                path="/dev"
+                element={
+                  <RequireAuth>
+                    <DevConsole />
+                  </RequireAuth>
+                }
+              />
               <Route
                 path="/admin"
                 element={

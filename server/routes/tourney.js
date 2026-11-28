@@ -4,6 +4,8 @@ import { requireAuth, currentUser } from '../auth.js';
 import { audit } from '../lib.js';
 import { TIERS } from '../ranks.js';
 import { SCORING, PLACEMENT_REF, PLACEMENT_COUNT } from '../scoring.js';
+import { buildCard } from '../card.js';
+import { writeSnapshots, careerTimeline, careerTotals, periodKey as periodKeyOf } from '../career.js';
 import {
   ingest,
   getTourneyProfile,
@@ -11,6 +13,11 @@ import {
   getTourneyHistory,
   tourneyLeaderboard,
   behaviorSummary,
+  LEADER_SORT_KEYS,
+  LEADER_MIN_MATCHES,
+  tourneyMatchFeed,
+  tourneyMatchById,
+  tourneyRecentForm,
   getLinkedAccount,
   DETECT,
   COINS
@@ -26,15 +33,49 @@ router.get('/config', (req, res) => {
     placementMax: PLACEMENT_REF.floor + PLACEMENT_REF.span * PLACEMENT_REF.indexCap,
     tiers: TIERS,
     scoring: SCORING,
+    leaderSorts: LEADER_SORT_KEYS,
+    leaderMinMatches: LEADER_MIN_MATCHES,
     coins: COINS,
     detectMode: Array.isArray(DETECT.modeAllowlist) && DETECT.modeAllowlist.length ? 'mode-id' : 'trophy-delta'
   });
 });
 
+/**
+ * 分享卡。返回 SVG，公开可访问（分享出去的东西不可能要求登录）。
+ *
+ * 路径带 .svg 后缀不是装饰：Discord 这类抓取器靠 Content-Type 与后缀判断，
+ * 没有后缀的 URL 常被当成 HTML 拒收。
+ *
+ * 不存在的玩家返回 404 而不是兜底卡片 —— 分享一张"查无此人"的图没有意义。
+ */
+router.get('/card/:username', (req, res) => {
+  const raw = String(req.params.username || '').replace(/\.svg$/i, '');
+  const user = db
+    .prepare("SELECT id, username, country FROM users WHERE username = ? COLLATE NOCASE AND status = 'active'")
+    .get(raw);
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+
+  const profile = getTourneyProfile(user.id);
+  const shape = req.query.shape === 'square' ? 'square' : 'wide';
+  const svg = buildCard(
+    { username: user.username, country: user.country },
+    { ...profile, recentForm: tourneyRecentForm(user.id, 5) },
+    { shape }
+  );
+
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  // 卡片跟着数字变，但不需要逐秒精确；5 分钟足够救回分享时的抖动。
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(svg);
+});
+
 router.get('/leaderboard', (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const pageSize = Math.min(100, Math.max(10, Number(req.query.pageSize) || 50));
-  res.json(tourneyLeaderboard(page, pageSize, req.query.search || ''));
+  // Unknown sort keys fall back to ELO inside tourneyLeaderboard, so a bad
+  // query string can never reach SQL.
+  res.json(tourneyLeaderboard(page, pageSize, req.query.search || '', req.query.sort || 'elo'));
 });
 
 router.get('/me', requireAuth, (req, res) => {
@@ -46,7 +87,9 @@ router.get('/me', requireAuth, (req, res) => {
       : null,
     matches: getTourneyMatches(req.user.id, 20),
     history: getTourneyHistory(req.user.id, 60),
-    behavior: behaviorSummary(req.user.id)
+    behavior: behaviorSummary(req.user.id),
+    career: careerTimeline(req.user.id),
+    careerTotals: careerTotals(req.user.id)
   });
 });
 
@@ -60,6 +103,13 @@ router.post('/ingest', requireAuth, (req, res) => {
     const result = ingest(req.user.id, req.body);
     if (result.settled.length) {
       audit(req.user.id, 'tourney-ingest', `scored ${result.settled.length} match(es), trophy delta ${result.trophyDelta}`);
+      // Refresh this player's career row for the current month. Pure side
+      // ledger: a failure here must never fail the ingest the player waited for.
+      try {
+        writeSnapshots(undefined, { onlyPlaced: true });
+      } catch (snapshotError) {
+        console.error('career snapshot failed', snapshotError);
+      }
     }
     res.json(result);
   } catch (error) {
@@ -120,7 +170,46 @@ router.get('/player/:username', (req, res) => {
     player: { id: user.id, username: user.username, country: user.country, bio: user.bio, createdAt: user.created_at },
     profile: { ...profile, gameUid: isSelf ? profile.gameUid : null },
     matches: getTourneyMatches(user.id, 20),
-    history: getTourneyHistory(user.id, 60)
+    history: getTourneyHistory(user.id, 60),
+    career: careerTimeline(user.id),
+    careerTotals: careerTotals(user.id)
+  });
+});
+
+/**
+ * 公开的比赛档案。分页，可按用户名筛。
+ * 只列真正结算过的行，并且绝不返回 game_uid。
+ */
+router.get('/matches', (req, res) => {
+  const feed = tourneyMatchFeed({
+    page: req.query.page,
+    pageSize: req.query.pageSize,
+    username: req.query.username
+  });
+  res.json(feed);
+});
+
+/** 单场比赛。同样是公开的，同样不带 game_uid。 */
+router.get('/matches/:id', (req, res) => {
+  const match = tourneyMatchById(req.params.id);
+  if (!match) return res.status(404).json({ error: 'Match not found.' });
+  res.json({ match });
+});
+
+/**
+ * Career timeline on its own, for the profile chart and for the future
+ * "my month in review" view. Public, same visibility rules as the profile.
+ */
+router.get('/career/:username', (req, res) => {
+  const user = db
+    .prepare("SELECT id, username FROM users WHERE username = ? COLLATE NOCASE AND status = 'active'")
+    .get(req.params.username);
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+  res.json({
+    username: user.username,
+    period: periodKeyOf(new Date()),
+    timeline: careerTimeline(user.id),
+    totals: careerTotals(user.id)
   });
 });
 

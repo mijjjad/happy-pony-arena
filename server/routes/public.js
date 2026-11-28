@@ -2,6 +2,7 @@ import express from 'express';
 import { db } from '../db.js';
 import { currentUser } from '../auth.js';
 import { TIERS } from '../ranks.js';
+import { badgeChecklist } from '../badges.js';
 import {
   getActiveSeason,
   getSeasonById,
@@ -212,6 +213,10 @@ router.get('/players/:username', (req, res) => {
       earnedAt: row.earned_at
     }));
 
+  // 徽章墙要能展示「还差什么」，所以下发完整清单 + 进度，而不只是已获得的。
+  // 这是只读计算，不写库；未定级的玩家 checklist 全为 earned:false，进度 0。
+  const badges = badgeChecklist(user.id);
+
   const seasonRows = db
     .prepare(
       `SELECT r.*, s.number, s.name, s.status, s.start_at, s.end_at
@@ -273,6 +278,7 @@ router.get('/players/:username', (req, res) => {
     },
     history,
     achievements,
+    badges,
     seasons: seasonRows,
     matches
   });

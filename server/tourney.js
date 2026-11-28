@@ -17,6 +17,8 @@ import { createHash } from 'node:crypto';
 import { db } from './db.js';
 import { matchDelta, placementRating, PLACEMENT_COUNT, MIN_RATING } from './scoring.js';
 import { tierSummary } from './ranks.js';
+import { awardBadges } from './badges.js';
+import { wornForUsers } from './worn.js';
 
 export const DETECT = {
   /**
@@ -201,7 +203,8 @@ export function classifyMatches(fresh, delta) {
 export const PENDING_TTL_SECONDS = 6 * 60 * 60;
 
 /** 已结算过的判定方式。挂起/归属不明的行不算已结算，允许后续复议升级。 */
-const SETTLED_METHODS = new Set(['trophy-delta', 'mode-id']);
+const SETTLED_METHOD_LIST = ['mode-id', 'trophy-delta'];
+const SETTLED_METHODS = new Set(SETTLED_METHOD_LIST);
 
 /* ------------------------------------------------------------------ */
 /* 账号绑定                                                            */
@@ -500,6 +503,10 @@ export function ingest(userId, rawPayload) {
   });
   run();
 
+  // 徽章在结算事务之外发放：它读的是结算后的聚合值，自己开事务。
+  // 只有这一轮真的写进了新对局才需要检查，否则纯读一次库没有任何意义。
+  const badges = settled.length ? awardBadges(userId) : [];
+
   const messages = {
     'ambiguous-batch': 'Several new matches arrived at once, so the trophy gain cannot be attributed to one of them. Press Start scoring after each match. These matches were logged but not scored.',
     'trophy-only': 'Your official trophy count changed, but no new match appeared in the local history. This signal was logged for review.',
@@ -518,6 +525,7 @@ export function ingest(userId, rawPayload) {
     trophyChanged: delta.changed,
     settled,
     skipped,
+    badges,
     rating: getTourneyProfile(userId)
   };
 }
@@ -608,7 +616,124 @@ export function getTourneyMatches(userId, limit = 20) {
       eloDelta: m.elo_delta,
       coins: m.coins_awarded,
       flag: m.flag
-    }));
+  }));
+}
+
+/**
+ * 最近 N 场的胜负序列，供分享卡画 W/L 方块。
+ *
+ * 只取已结算的行：未结算的（挂起、归属不明）没有分数，不该出现在"最近战绩"里。
+ * 与 tourneyMatchFeed 共用 SETTLED_METHOD_LIST，避免两处定义漂移。
+ */
+export function tourneyRecentForm(userId, limit = 5) {
+  return db
+    .prepare(
+      `SELECT won FROM tourney_matches
+       WHERE user_id = ? AND detect_method IN (${SETTLED_METHOD_LIST.map((m) => `'${m}'`).join(', ')})
+       ORDER BY played_ts DESC LIMIT ?`
+    )
+    .all(userId, Math.max(1, Math.min(20, Number(limit) || 5)))
+    .map((row) => (row.won ? 'W' : 'L'));
+}
+
+/**
+ * Public match feed. One row per settled tournament match, newest first.
+ *
+ * Deliberately does NOT expose game_uid: a public archive must never leak
+ * another player's in-game account id, which is the same rule the rest of the
+ * platform follows (see README "What this is not" and docs/TRAPS.md).
+ *
+ * Rows with no settled rating are excluded, because listing them in an archive
+ * implies they counted. The allowlist matches SETTLED_METHODS, which is the same
+ * definition settleOne() uses to decide a row already scored.
+ */
+export function tourneyMatchFeed({ page = 1, pageSize = 20, username = '' } = {}) {
+  const size = Math.max(1, Math.min(100, Number(pageSize) || 20));
+  const offset = (Math.max(1, Number(page) || 1) - 1) * size;
+  const term = String(username || '').trim();
+  const filter = term ? 'AND u.username LIKE ?' : '';
+  const args = term ? [`%${term}%`] : [];
+
+  const base = `FROM tourney_matches m JOIN users u ON u.id = m.user_id
+    JOIN tourney_ratings r ON r.user_id = m.user_id
+    WHERE u.status = 'active' AND u.is_demo = 0
+      AND r.placement_done = 1
+      AND m.detect_method IN (${SETTLED_METHOD_LIST.map((m) => `'${m}'`).join(', ')}) ${filter}`;
+
+  const total = db.prepare(`SELECT COUNT(*) n ${base}`).get(...args).n;
+
+  const raw = db
+    .prepare(
+      `SELECT m.id, m.user_id, m.played_at, m.played_ts, m.won, m.kills, m.score,
+              m.is_placement, m.elo_delta, m.elo_after, m.coins_awarded, m.flag,
+              u.username, u.country
+       ${base}
+       ORDER BY m.played_ts DESC, m.id DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(...args, size, offset);
+
+  // 一页最多 30 行，但可能只有十几个人：按 user_id 去重后一次查完，
+  // 不是每行查一次。wornForUsers 就是为这个场景写的。
+  const worn = wornForUsers([...new Set(raw.map((m) => m.user_id))]);
+
+  const rows = raw.map((m) => ({
+    id: m.id,
+    username: m.username,
+    userId: m.user_id,
+    country: m.country,
+    title: worn.get(m.user_id)?.title || null,
+    glow: worn.get(m.user_id)?.glow || null,
+    playedAt: m.played_at,
+    won: Boolean(m.won),
+    kills: m.kills,
+    score: m.score,
+    isPlacement: Boolean(m.is_placement),
+    eloDelta: m.is_placement ? null : m.elo_delta,
+    eloAfter: m.elo_after,
+    coins: m.coins_awarded,
+    flag: m.flag
+  }));
+
+  return { rows, total, page: Number(page) || 1, pageSize: size };
+}
+
+/**
+ * A single match, by id, with the player it belongs to.
+ * Same visibility rules as the feed.
+ */
+export function tourneyMatchById(id) {
+  const m = db
+    .prepare(
+      `SELECT m.*, u.username, u.country, r.placement_done, r.peak_elo
+       FROM tourney_matches m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN tourney_ratings r ON r.user_id = m.user_id
+       WHERE m.id = ?`
+    )
+    .get(Number(id));
+  if (!m) return null;
+  return {
+    id: m.id,
+    username: m.username,
+    userId: m.user_id,
+    country: m.country,
+    gameUid: null, // never exposed
+    playedAt: m.played_at,
+    won: Boolean(m.won),
+    kills: m.kills,
+    score: m.score,
+    modeId: m.mode_id,
+    detectMethod: m.detect_method,
+    isPlacement: Boolean(m.is_placement),
+    eloBefore: m.elo_before,
+    eloAfter: m.elo_after,
+    eloDelta: m.is_placement ? null : m.elo_delta,
+    peakElo: m.peak_elo ?? null,
+    coins: m.coins_awarded,
+    flag: m.flag,
+    placementDone: Boolean(m.placement_done)
+  };
 }
 
 export function getTourneyHistory(userId, limit = 60) {
@@ -618,27 +743,67 @@ export function getTourneyHistory(userId, limit = 60) {
     .reverse();
 }
 
-export function tourneyLeaderboard(page = 1, pageSize = 50, search = '') {
-  const offset = (page - 1) * pageSize;
+/**
+ * Ladder query.
+ *
+ * Sorting lives here rather than in SQL string concatenation from the client:
+ * every sort is a named key mapped to a fixed ORDER BY clause, so an unknown
+ * key falls back to ELO instead of reaching the database.
+ *
+ * SORTS with `min: true` are rate statistics. A 1-0 player has a 100% win rate
+ * and an infinite-looking average, so those boards require a minimum number of
+ * settled matches before a player can appear at all. This mirrors the owner's
+ * own rule for the weapon boards: "consider a minimum number of valid ratings".
+ */
+const LEADER_SORTS = {
+  elo: { order: 'r.elo DESC, r.matches DESC, r.user_id ASC', min: false },
+  peak: { order: 'r.peak_elo DESC, r.elo DESC, r.matches DESC', min: false },
+  winRate: { order: 'CAST(r.wins AS REAL) / MAX(r.matches, 1) DESC, r.matches DESC, r.elo DESC', min: true },
+  matches: { order: 'r.matches DESC, r.elo DESC', min: false },
+  kills: { order: 'CAST(r.total_kills AS REAL) / MAX(r.matches, 1) DESC, r.total_kills DESC', min: true },
+  score: { order: 'CAST(r.total_score AS REAL) / MAX(r.matches, 1) DESC, r.total_score DESC', min: true },
+  streak: { order: 'r.streak DESC, r.elo DESC', min: false },
+  bestStreak: { order: 'r.best_streak DESC, r.elo DESC', min: false }
+};
+
+/** Minimum settled matches before a rate board will list a player. */
+export const LEADER_MIN_MATCHES = 10;
+
+export const LEADER_SORT_KEYS = Object.keys(LEADER_SORTS);
+
+export function tourneyLeaderboard(page = 1, pageSize = 50, search = '', sort = 'elo') {
+  const key = LEADER_SORTS[sort] ? sort : 'elo';
+  const spec = LEADER_SORTS[key];
+  const size = Math.max(1, Math.min(100, Number(pageSize) || 50));
+  const offset = (Math.max(1, Number(page) || 1) - 1) * size;
   const term = String(search || '').trim();
-  const like = `%${term}%`;
   const filter = term ? 'AND u.username LIKE ?' : '';
-  const args = term ? [like] : [];
+  const args = term ? [`%${term}%`] : [];
+
+  const minClause = spec.min ? `AND r.matches >= ${LEADER_MIN_MATCHES}` : '';
 
   const total = db
     .prepare(
       `SELECT COUNT(*) n FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1 ${filter}`
+       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1
+       ${minClause} ${filter}`
     )
     .get(...args).n;
-  const rows = db
+
+  const raw = db
     .prepare(
       `SELECT r.*, u.username, u.country FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1 ${filter}
-       ORDER BY r.elo DESC, r.matches DESC LIMIT ? OFFSET ?`
+       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1
+       ${minClause} ${filter}
+       ORDER BY ${spec.order} LIMIT ? OFFSET ?`
     )
-    .all(...args, pageSize, offset)
-    .map((r, i) => ({
+    .all(...args, size, offset);
+
+  const worn = wornForUsers(raw.map((r) => r.user_id));
+
+  const rows = raw.map((r, i) => {
+    const cosmetics = worn.get(r.user_id) || { title: null, glow: null };
+    return {
       rank: offset + i + 1,
       id: r.user_id,
       username: r.username,
@@ -650,10 +815,16 @@ export function tourneyLeaderboard(page = 1, pageSize = 50, search = '') {
       losses: r.matches - r.wins,
       winRate: r.matches ? Math.round((r.wins / r.matches) * 1000) / 10 : 0,
       avgKills: r.matches ? Math.round((r.total_kills / r.matches) * 10) / 10 : 0,
+      avgScore: r.matches ? Math.round(r.total_score / r.matches) : 0,
       streak: r.streak,
-      tier: tierSummary(r.elo)
-    }));
-  return { rows, total, page, pageSize };
+      bestStreak: r.best_streak,
+      tier: tierSummary(r.elo),
+      title: cosmetics.title,
+      glow: cosmetics.glow
+    };
+  });
+
+  return { rows, total, page: Number(page) || 1, pageSize: size, sort: key };
 }
 
 export function behaviorSummary(userId) {

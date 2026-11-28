@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureTourneySchema } from './schema-tourney.js';
+import { ensureForumSchema } from './schema-forum.js';
+import { ensureAccountSchema } from './schema-account.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(here, 'data');
@@ -144,3 +146,5 @@ CREATE INDEX IF NOT EXISTS idx_achievements_user ON achievements(user_id);
 // /api/tourney/* route answered 500 until someone ran the script by hand.
 // Schema is owned by the process that uses it. Idempotent, additive only.
 ensureTourneySchema(db);
+ensureForumSchema(db);
+ensureAccountSchema(db);

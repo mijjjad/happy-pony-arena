@@ -39,12 +39,14 @@ The database path is resolved from `DB_PATH`, and the production file is **`serv
 1. `express.json({ limit: '10mb' })` — the registry payload can be large
 2. `cookieParser()` — auth rides in an httpOnly cookie
 3. `/api/health`
-4. `/api/auth`, `/api/tourney`, `/api/matches`, `/api/admin`, and public `/api` routes
+4. `/api/auth`, `/api/tourney`, `/api/shop`, `/api/forum`, `/api/matches`, `/api/admin`, and public `/api` routes
 5. API 404 fallback (`{"error": "Unknown API route."}`)
 6. `/downloads` static (`.exe` gets an attachment header)
 7. `client/dist` static + SPA fallback; if `dist` is missing, a plain-text hint is returned
 
 Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashes. There is no server-side session store.
+
+**Device binding.** A `dev` account may carry a `device_id`. When it does, `currentUser()` rejects any session whose JWT `did` claim does not match — so a stolen cookie on another machine stops working immediately, not just at the next login. Players and admins are never device-bound. The fingerprint is computed client-side (`client/src/device.ts`) and is stable per machine, but it is not cryptographic; see `docs/DEVELOPER.md` for what it does and does not defend against.
 
 ### Endpoint map
 
@@ -67,11 +69,52 @@ Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashe
 
 `/api/overview`, `/api/leaderboard`, `/api/players*`, `/api/seasons*`, `/api/matches*`, `/api/tiers` — these read `matches`, `ratings`, `seasons`, `achievements`, which contain data from the retired mode. `POST /api/matches` and `/api/matches/:id/confirm` still exist and still work.
 
+**Forum（stage 7）**
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/forum/meta` | optional | Categories, per-category counts, limits, the viewer's own quota |
+| GET | `/api/forum/threads` | optional | Paged list, `category` / `q` filters, block-aware |
+| GET | `/api/forum/threads/:id` | optional | Thread + replies; 404 for hidden/deleted content unless you can see it |
+| POST | `/api/forum/threads` | required | New thread (category rules + quota + new-account gate) |
+| PATCH | `/api/forum/threads/:id` | required | Edit (author or admin) |
+| DELETE | `/api/forum/threads/:id` | required | Soft delete (author or admin) |
+| POST | `/api/forum/threads/:id/replies` | required | Reply (quota, lock check) |
+| PATCH / DELETE | `/api/forum/posts/:id` | required | Edit / soft delete a reply |
+| POST | `/api/forum/threads/:id/pin`, `/lock` | admin | Moderation |
+| POST | `/api/forum/reports` | required | Report a thread or reply (deduplicated per reporter/target) |
+| GET | `/api/forum/reports` | admin | Review queue with content excerpt |
+| POST | `/api/forum/reports/:id/resolve` | admin | `none` / `hide` / `delete`, closes sibling reports |
+| GET/POST/DELETE | `/api/forum/blocks[/:userId]` | required | Private one-way block list |
+| GET | `/api/forum/moderation` | admin | Open count, removed threads, most-blocked players |
+
+Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), permissions (`canEdit` / `canModerate`), quotas, and report resolution. Routing is parameter parsing and status codes only. `hidden_at` and `deleted_at` are separate columns on purpose — see `docs/ROADMAP.md` stage 7.
+
+**Developer（stage 7.5）**
+
+`/api/dev/*` — all behind `requireDev`. Accounts, roles, suspension, password reset, coin grants, device release. Note that `admin` gets **403** here: the two roles are deliberately separate, and `dev` is a superset of `admin`, not a sibling. See `docs/DEVELOPER.md`.
+
 **Admin**
 
 `/api/admin/*`: overview, users, user patch (role/ban), match review, season close/start, fixture simulation, audit log.
 
 > Treat the legacy block as frozen. Do not build new features on it, and do not assume its tables describe the current ladder. If you must touch it, say so explicitly in your change description.
+
+---
+
+## Modules
+
+| File | Responsibility |
+|---|---|
+| `server/tourney.js` | Ingest, detection, rating, ladder, match feed |
+| `server/scoring.js` | ELO math. **Do not change values without the owner** |
+| `server/badges.js` | 7 milestones, thresholds, progress |
+| `server/career.js` | Monthly snapshots and the career timeline |
+| `server/card.js` | Share card SVG (stage 6) |
+| `server/dev-accounts.js` | Account management for the `dev` role. Three self-protection rules live here |
+| `server/worn.js` | `wornForUsers(ids)` — cosmetics for a batch of users, used by the ladder, the match feed and the forum |
+| `server/forum.js` | Forum rules: visibility, permissions, quotas, reports, blocks |
+| `server/schema-*.js` | Idempotent DDL, applied by `db.js` on every start |
 
 ---
 
@@ -88,6 +131,12 @@ Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashe
 | `coin_ledger` | Append-only coin entries: `amount`, `balance_after`, `reason`, `ref_type`, `ref_id` |
 | `behavior_flags` | Accumulated low-output signals, `reviewed` flag |
 | `client_tokens` | Reserved for client authentication; currently unused |
+| `cosmetic_items` / `cosmetic_owned` / `cosmetic_worn` | Pony Shop cosmetics. Display only; nothing here touches ELO |
+| `career_snapshots` | Monthly career ledger (stage 1) |
+| `forum_threads` / `forum_posts` | Threads and replies. Soft delete + separate moderator hide |
+| `forum_reports` | Report queue. Unique per `(reporter, target)` |
+| `forum_blocks` | One-way private blocks, `(user_id, blocked_id)` |
+| `users.device_id` | Set on a `dev` account's first sign-in. Null means "any device" |
 | `audit_log` | Server-side action log |
 
 The `tourney_*` tables are created by `server/schema-tourney.js`, which `server/db.js` runs on every start. It is idempotent and additive — an existing database is never altered or dropped. `scripts/migrate-to-tourney.js` applies the same DDL and additionally reports what it created, so the two must be kept in sync.
