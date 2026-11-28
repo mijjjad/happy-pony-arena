@@ -46,6 +46,8 @@ The database path is resolved from `DB_PATH`, and the production file is **`serv
 
 Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashes. There is no server-side session store.
 
+**Device binding.** A `dev` account may carry a `device_id`. When it does, `currentUser()` rejects any session whose JWT `did` claim does not match — so a stolen cookie on another machine stops working immediately, not just at the next login. Players and admins are never device-bound. The fingerprint is computed client-side (`client/src/device.ts`) and is stable per machine, but it is not cryptographic; see `docs/DEVELOPER.md` for what it does and does not defend against.
+
 ### Endpoint map
 
 **Tournament (current product path)**
@@ -88,6 +90,10 @@ Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashe
 
 Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), permissions (`canEdit` / `canModerate`), quotas, and report resolution. Routing is parameter parsing and status codes only. `hidden_at` and `deleted_at` are separate columns on purpose — see `docs/ROADMAP.md` stage 7.
 
+**Developer（stage 7.5）**
+
+`/api/dev/*` — all behind `requireDev`. Accounts, roles, suspension, password reset, coin grants, device release. Note that `admin` gets **403** here: the two roles are deliberately separate, and `dev` is a superset of `admin`, not a sibling. See `docs/DEVELOPER.md`.
+
 **Admin**
 
 `/api/admin/*`: overview, users, user patch (role/ban), match review, season close/start, fixture simulation, audit log.
@@ -105,6 +111,7 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 | `server/badges.js` | 7 milestones, thresholds, progress |
 | `server/career.js` | Monthly snapshots and the career timeline |
 | `server/card.js` | Share card SVG (stage 6) |
+| `server/dev-accounts.js` | Account management for the `dev` role. Three self-protection rules live here |
 | `server/worn.js` | `wornForUsers(ids)` — cosmetics for a batch of users, used by the ladder, the match feed and the forum |
 | `server/forum.js` | Forum rules: visibility, permissions, quotas, reports, blocks |
 | `server/schema-*.js` | Idempotent DDL, applied by `db.js` on every start |
@@ -129,6 +136,7 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 | `forum_threads` / `forum_posts` | Threads and replies. Soft delete + separate moderator hide |
 | `forum_reports` | Report queue. Unique per `(reporter, target)` |
 | `forum_blocks` | One-way private blocks, `(user_id, blocked_id)` |
+| `users.device_id` | Set on a `dev` account's first sign-in. Null means "any device" |
 | `audit_log` | Server-side action log |
 
 The `tourney_*` tables are created by `server/schema-tourney.js`, which `server/db.js` runs on every start. It is idempotent and additive — an existing database is never altered or dropped. `scripts/migrate-to-tourney.js` applies the same DDL and additionally reports what it created, so the two must be kept in sync.

@@ -35,11 +35,17 @@ export type SeasonListItem = Season & {
   champion: { username: string; elo: number | null } | null;
 };
 
+export type UserRole = 'player' | 'admin' | 'dev';
+
 export type User = {
   id: number;
   username: string;
   email: string | null;
-  role: 'player' | 'admin';
+  role: UserRole;
+  /** 服务端算好的能力位，前端不再自己比较 role，避免出现两套判断。 */
+  isDev?: boolean;
+  isStaff?: boolean;
+  deviceLocked?: boolean;
   country: string | null;
   bio: string | null;
   isDemo: boolean;
@@ -460,7 +466,7 @@ export type AdminUser = {
   id: number;
   username: string;
   email: string | null;
-  role: 'player' | 'admin';
+  role: UserRole;
   status: 'active' | 'banned';
   country: string | null;
   isDemo: boolean;
@@ -497,6 +503,7 @@ export type ForumAuthor = {
   country: string | null;
   role: string;
   isAdmin: boolean;
+  isDev?: boolean;
   title: CosmeticsBadge;
   glow: CosmeticsBadge;
 };
@@ -609,6 +616,43 @@ export type ForumModeration = {
   open: number;
   hidden: Array<{ id: number; title: string; category: string; reason: string | null; hiddenAt: string; author: string }>;
   blocked: Array<{ id: number; username: string; blockedBy: number }>;
+};
+
+/* ------------------------------------------------------------------ */
+/* 开发者控制台（阶段 7.5）                                             */
+/* ------------------------------------------------------------------ */
+
+export type DevAccount = {
+  id: number;
+  username: string;
+  email: string | null;
+  role: UserRole;
+  status: 'active' | 'banned';
+  country: string | null;
+  isDemo: boolean;
+  deviceLocked: boolean;
+  deviceId: string | null;
+  coins: number;
+  elo: number | null;
+  matches: number;
+  createdAt: string;
+};
+
+export type DevOverview = {
+  accounts: number;
+  active: number;
+  banned: number;
+  demo: number;
+  devs: number;
+  admins: number;
+  players: number;
+  coins: number;
+};
+
+export type DevAccountsResponse = {
+  overview: DevOverview;
+  roles: UserRole[];
+  accounts: DevAccount[];
 };
 
 export const api = {

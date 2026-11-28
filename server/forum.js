@@ -16,6 +16,7 @@
  * 5. 每一个管理动作都写 audit_log，包括举报的处理结果。
  * 6. 不碰计分。论坛里的任何数字都不影响 ELO。
  */
+import { isStaff } from './auth.js';
 import { db } from './db.js';
 import { audit } from './lib.js';
 import { wornForUsers, noCosmetics } from './worn.js';
@@ -44,6 +45,10 @@ const now = () => new Date().toISOString();
 
 export function isAdmin(user) {
   return Boolean(user && user.role === 'admin');
+}
+
+export function isDevAccount(user) {
+  return Boolean(user && user.role === 'dev');
 }
 
 export function isCategory(key) {
@@ -85,8 +90,13 @@ export function cleanReplyInput(input) {
   return { body };
 }
 
+/**
+ * 能治理论坛的人是「staff」，不只是 admin。
+ * 开发者账号在管理台上看到的东西必须和管理员一致，否则测试出来的界面
+ * 和负责人手上看到的不一样 —— 那是最没用的测试。
+ */
 export function canModerate(user) {
-  return isAdmin(user);
+  return isStaff(user);
 }
 
 export function isAuthor(user, row) {
@@ -143,6 +153,7 @@ function authorShape(author, cosmetics) {
     country: author?.country ?? null,
     role: author?.role ?? 'player',
     isAdmin: author?.role === 'admin',
+    isDev: author?.role === 'dev',
     title: cosmetics.title,
     glow: cosmetics.glow
   };

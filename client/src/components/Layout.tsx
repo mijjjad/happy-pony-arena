@@ -68,9 +68,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {t(item.key)}
               </NavLink>
             ))}
-            {user?.role === 'admin' ? (
+            {user?.isStaff ? (
               <NavLink to="/admin" className={({ isActive }) => `nav-link nav-admin ${isActive ? 'is-active' : ''}`}>
                 {t('nav.admin')}
+              </NavLink>
+            ) : null}
+            {user?.isDev ? (
+              <NavLink to="/dev" className={({ isActive }) => `nav-link nav-admin ${isActive ? 'is-active' : ''}`}>
+                {t('nav.dev')}
               </NavLink>
             ) : null}
           </nav>
@@ -140,9 +145,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {t(item.key)}
               </NavLink>
             ))}
-            {user?.role === 'admin' ? (
+            {user?.isStaff ? (
               <NavLink to="/admin" className="nav-mobile-link">
                 {t('nav.adminConsole')}
+              </NavLink>
+            ) : null}
+            {user?.isDev ? (
+              <NavLink to="/dev" className="nav-mobile-link">
+                {t('nav.dev')}
               </NavLink>
             ) : null}
             {user ? (

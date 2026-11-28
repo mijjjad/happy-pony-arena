@@ -3,12 +3,21 @@ import bcrypt from 'bcryptjs';
 import { db } from '../db.js';
 import { BASE_ELO, PLACEMENT_MATCHES } from '../elo.js';
 import { clearSession, currentUser, issueSession, publicUser } from '../auth.js';
-import { getActiveSeason, playerSummary } from '../lib.js';
+import { audit, getActiveSeason, playerSummary } from '../lib.js';
 
 const router = express.Router();
 
 const USERNAME = /^[A-Za-z0-9_]{3,18}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/**
+ * 设备指纹从登录/注册请求里取。前端每次登录都会带上一串本机特征哈希。
+ * 没有它也能登录 —— 只有「已经绑定过的账号」才会因此被拒。
+ */
+function deviceOf(req) {
+  const id = String(req.body?.deviceId || req.headers['x-hpa-device'] || '').trim();
+  return id ? id.slice(0, 120) : null;
+}
 
 function mePayload(user) {
   const season = getActiveSeason();
@@ -63,7 +72,7 @@ router.post('/register', (req, res) => {
   try {
     const userId = create();
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-    issueSession(res, user);
+    issueSession(res, user, deviceOf(req));
     res.status(201).json(mePayload(user));
   } catch (error) {
     res.status(500).json({ error: 'Could not create the account.' });
@@ -87,8 +96,37 @@ router.post('/login', (req, res) => {
   }
   if (user.status !== 'active') return res.status(403).json({ error: 'This account is suspended.' });
 
-  issueSession(res, user);
-  res.json(mePayload(user));
+  // 设备闸门。先说清原因，再拒绝 —— 用户看到「这个账号只能在另一台设备上登录」
+  // 才知道该怎么办；只给一句「密码错误」会让他以为被盗号。
+  const deviceId = deviceOf(req);
+  if (user.device_id && (!deviceId || String(user.device_id) !== String(deviceId))) {
+    return res.status(403).json({
+      error: 'This account is bound to another device.',
+      code: 'device-mismatch',
+      hint: 'Sign in from the bound device to release it, or run scripts/claim-device.js on the server.'
+    });
+  }
+  /**
+   * 未绑定的开发者账号，在第一次带指纹登录时自动绑定。
+   *
+   * 语义要说清楚：**解绑 = 开放**。解绑之后，第一个用密码登录的设备就会占住它。
+   * 这是有意的 —— 否则「解绑」只能靠服务器命令行收尾，用户换电脑就没法自助。
+   * 代价是解绑那一刻密码必须只有自己知道。这一点写进 docs/DEVELOPER.md。
+   *
+   * 绑定动作本身写审计：账号是在什么时候、被哪台设备占住的，事后查得到。
+   */
+  let justBound = false;
+  if (!user.device_id && deviceId && user.role === 'dev') {
+    db.prepare('UPDATE users SET device_id = ? WHERE id = ?').run(deviceId, user.id);
+    user.device_id = deviceId;
+    audit(user.id, 'account.device.bind', `${user.username} bound on first sign-in`);
+    justBound = true;
+  }
+
+  issueSession(res, user, deviceId);
+  const payload = mePayload(user);
+  if (justBound) payload.deviceBound = true;
+  res.json(payload);
 });
 
 router.post('/logout', (req, res) => {
@@ -136,7 +174,7 @@ router.post('/change-password', (req, res) => {
 
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(next, 10), user.id);
   const fresh = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
-  issueSession(res, fresh);
+  issueSession(res, fresh, deviceOf(req));
   res.json({ ok: true, message: 'Password updated.' });
 });
 

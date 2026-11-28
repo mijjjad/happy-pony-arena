@@ -12,6 +12,7 @@ import tourneyRoutes from './routes/tourney.js';
 import clientRoutes from './routes/client.js';
 import shopRoutes, { seedCatalog } from './routes/shop.js';
 import forumRoutes from './routes/forum.js';
+import devRoutes from './routes/dev.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -32,6 +33,7 @@ app.use('/api/shop', shopRoutes);
 app.use('/api/forum', forumRoutes);
 app.use('/api/matches', matchRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/dev', devRoutes);
 app.use('/api', publicRoutes);
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Unknown API route.' }));

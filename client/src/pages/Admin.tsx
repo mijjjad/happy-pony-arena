@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { AdminOverview, AdminUser, AuditEntry, SeasonsResponse } from '../api';
+import type { AdminOverview, AdminUser, AuditEntry, SeasonsResponse, UserRole } from '../api';
 import { useAuth } from '../auth';
 import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
@@ -29,7 +29,7 @@ type ConfirmAction =
   | { kind: 'verify' | 'reject'; matchId: number; title: string }
   | { kind: 'closeSeason'; seasonId: number; title: string }
   | { kind: 'startSeason'; title: string }
-  | { kind: 'role'; userId: number; username: string; role: 'player' | 'admin'; title: string }
+  | { kind: 'role'; userId: number; username: string; role: UserRole; title: string }
   | { kind: 'status'; userId: number; username: string; status: 'active' | 'banned'; title: string };
 
 const TABS: { key: Tab; label: string; icon: typeof Activity }[] = [
@@ -111,7 +111,8 @@ export function Admin() {
     );
   }
 
-  if (!user || user.role !== 'admin') {
+  // 开发者是管理员的超集，这里用服务端下发的 isStaff，不再自己比较 role。
+  if (!user || !user.isStaff) {
     return (
       <section className="section">
         <div className="wrap wrap-narrow">
