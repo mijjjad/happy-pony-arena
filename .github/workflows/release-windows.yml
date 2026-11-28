@@ -1,0 +1,116 @@
+# Builds the Windows installer on a Windows runner.
+#
+# Why here and not on a laptop: `npm run dist` needs Windows (or wine) for the NSIS
+# step, and it downloads the Electron binaries from GitHub. A runner has both, plus a
+# clean toolchain every time, so "it built on my machine" stops being a thing.
+#
+# Two ways to run it:
+#   * Actions → "Windows installer" → Run workflow, paste the server URL.
+#     The .exe and its .sha256 land in the run's Artifacts.
+#   * Push a tag (v0.4.1) that matches desktop-client/package.json. The job fails if
+#     they disagree, then attaches the installer to a GitHub Release — which is also
+#     what RELEASE_URL can point at so the site never proxies a 120 MB file itself.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Server address baked into the client (default-server.txt)'
+        required: true
+        default: 'https://hpa.example.com'
+      portable:
+        description: 'Also build the portable single-file .exe'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop-client/package-lock.json
+
+      # A tag that does not match the version inside the installer is how you end up
+      # shipping "0.4.1" three times. Fail loudly instead.
+      - name: Check tag against package.json
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$pkg" ]; then
+            echo "Tag v$tag does not match desktop-client version $pkg" >&2
+            exit 1
+          fi
+          echo "Tag v$tag matches package.json."
+
+      - name: Bake the server address into the client
+        shell: bash
+        env:
+          INPUT_URL: ${{ inputs.server_url }}
+          SECRET_URL: ${{ secrets.HPA_SERVER_URL }}
+        run: |
+          url="${INPUT_URL:-$SECRET_URL}"
+          if [ -z "$url" ]; then
+            echo "No server URL: pass the workflow input or set the HPA_SERVER_URL secret." >&2
+            exit 1
+          fi
+          case "$url" in
+            http://*|https://*) ;;
+            *) echo "Server URL must start with http:// or https://" >&2; exit 1 ;;
+          esac
+          printf '%s' "${url%/}" > default-server.txt
+          echo "Client will open: $(cat default-server.txt)"
+
+      - name: Install build tools
+        run: npm ci
+
+      - name: Build the installer
+        run: npm run dist
+
+      - name: Build the portable exe
+        if: inputs.portable
+        run: npm run dist:portable
+
+      - name: Checksums
+        shell: bash
+        run: |
+          cd release
+          shopt -s nullglob
+          for f in *.exe; do sha256sum "$f" > "$f.sha256"; done
+          ls -l
+          cat *.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: happy-pony-arena-windows
+          path: |
+            desktop-client/release/*.exe
+            desktop-client/release/*.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop-client/release/*.exe
+            desktop-client/release/*.sha256
+          generate_release_notes: true

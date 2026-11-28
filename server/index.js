@@ -49,8 +49,29 @@ app.use((req, res, next) => {
   next();
 });
 
+/**
+ * 前端构建信息由 vite 写在 dist/build.json 里。
+ *
+ * 存在两个 AI 并行改代码、多个部署并存的情况，所以「我现在看的是哪一版」
+ * 必须能远程回答：curl 一下就知道服务器发的前端是什么时候构建的、对应哪个提交。
+ * 文件不存在（没构建过）就返回 null，不报错。
+ */
+function readBuildStamp() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(here, '..', 'client', 'dist', 'build.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'happy-pony-arena', time: new Date().toISOString() });
+  res.json({
+    ok: true,
+    service: 'happy-pony-arena',
+    time: new Date().toISOString(),
+    client: readBuildStamp(),
+    node: process.version
+  });
 });
 
 app.use('/api/auth', authRoutes);
@@ -109,7 +130,20 @@ if (fs.existsSync(indexPath)) {
   // redirect:false 很关键。client/public 里的 shop/、forum/ 目录会被整份复制进
   // dist/，和页面路由同名；开着 redirect 时 GET /shop 会 301 到 /shop/，
   // 地址栏凭空多出斜杠。关掉之后它直接落到下面的 SPA 兜底。
-  app.use(express.static(distDir, { maxAge: '1h', index: false, redirect: false }));
+  // 带 hash 的资源可以缓存一小时；index.html 不行——它决定你加载哪一批资源。
+  // 缓存了旧的 index.html，部署完了还看到旧界面，这是最难解释的一种「没更新」。
+  app.use(
+    express.static(distDir, {
+      maxAge: '1h',
+      index: false,
+      redirect: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html') || filePath.endsWith('build.json')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     res.sendFile(indexPath);

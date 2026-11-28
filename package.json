@@ -15,7 +15,8 @@
     "test:seasons": "node scripts/test-seasons.mjs",
     "test:security": "node scripts/test-security.mjs",
     "test:moderation": "node scripts/test-moderation.mjs",
-    "review:digest": "node scripts/review-digest.js"
+    "review:digest": "node scripts/review-digest.js",
+    "package:client": "node scripts/package-client.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
