@@ -99,6 +99,23 @@ Then publish:
 
 Do **not** leave an old installer as the button target after a shell change: returning players would keep the broken shell forever, because the shell never self-updates.
 
+## What the shell does on its own
+
+The client is a window plus a registry reader; it does not bundle the site. Two behaviours matter
+when shipping a new shell:
+
+- **Update prompt.** Six seconds after boot it asks `/api/client/release`, and if the published
+  version is newer than `app.getVersion()` it offers to download it (Help → *Check for updates…*
+  does the same on demand). *Skip this version* is remembered per version in
+  `%APPDATA%\Happy Pony Arena\client-settings.json`. The shell never updates itself — the prompt
+  exists so nobody stays on a dead build, not to replace repackaging.
+- **First run.** If the packaged default does not answer and no settings file exists yet, the
+  connection settings window opens by itself instead of leaving a newcomer on an error page.
+
+`desktop-client/lib/util.cjs` holds the address and version logic; `node scripts/test-client.mjs`
+covers it and fails if a file `main.cjs` requires is missing from `build.files` — the failure mode
+that produces an installer which starts and immediately dies.
+
 ## Fresh clone, first boot
 
 A clone has no `server/data/`. On first start the server creates the tournament schema; it does **not** create content. Expect an empty ladder, no accounts, and a landing page full of zeros. That is correct behaviour, not a bug — do not "fix" it by inventing seed data into the production path.
