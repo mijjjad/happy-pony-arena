@@ -38,10 +38,14 @@ if (-not (Test-Path -LiteralPath $Exe)) {
 function FindTunnelUrl {
   foreach ($log in @($TunnelErr, $LegacyLog)) {
     if (-not (Test-Path -LiteralPath $log)) { continue }
-    $match = Get-Content -LiteralPath $log -Tail 120 |
+    # The banner line carries the real URL ("| https://xxx.trycloudflare.com").
+    # Matching any trycloudflare string also catches the "Requesting new quick Tunnel
+    # on trycloudflare.com" line, which has no subdomain and is not a URL. That bug
+    # once produced a client build pointing at a domain that never existed.
+    $matchesInLog = Get-Content -LiteralPath $log -Tail 200 |
       Select-String -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' |
-      Select-Object -Last 1
-    if ($match) { return $match.Matches.Value }
+      Where-Object { $_.Line -notmatch 'Requesting new quick Tunnel' }
+    if ($matchesInLog) { return ($matchesInLog | Select-Object -Last 1).Matches.Value }
   }
   return $null
 }
