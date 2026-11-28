@@ -25,6 +25,12 @@ function fmtTime(iso: string) {
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+function daysLeft(endAt: string) {
+  const ms = new Date(endAt).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return null;
+  return Math.max(0, Math.ceil(ms / 864e5));
+}
+
 function Delta({ value }: { value: number | null }) {
   if (value === null || value === undefined) return <span className="mono arena-delta is-flat">—</span>;
   const cls = value > 0 ? 'is-up' : value < 0 ? 'is-down' : 'is-flat';
@@ -51,6 +57,9 @@ export function Arena() {
 
   const profile = me.data?.profile ?? null;
   const placementTotal = cfg.data?.placementCount ?? 5;
+  const season = me.data?.season?.season ?? null;
+  const you = me.data?.season?.you ?? null;
+  const days = season ? daysLeft(season.endAt) : null;
 
   async function startScoring() {
     setBusy(true);
@@ -189,6 +198,30 @@ export function Arena() {
                 </button>
 
                 <p className="arena-hint">{t('arena.syncHint')}</p>
+
+                {/*
+                  赛季这一行是"持续记录"最直接的回报：官方赛季结束成绩就没了，
+                  这里能告诉你这一季你处在什么位置、还剩几天。
+                */}
+                {season ? (
+                  <div className="arena-season">
+                    <Link to={`/seasons/${season.id}`} className="arena-season-name">
+                      {season.name}
+                    </Link>
+                    <span className="mono arena-season-days">
+                      {days !== null ? t('arena.seasonDays', { n: days }) : '—'}
+                    </span>
+                    <span className="mono arena-season-line">
+                      {you
+                        ? t('arena.seasonYou', {
+                            rank: you.rank,
+                            n: you.seasonMatches,
+                            delta: `${you.seasonGain > 0 ? '+' : ''}${you.seasonGain}`
+                          })
+                        : t('arena.seasonNone')}
+                    </span>
+                  </div>
+                ) : null}
 
                 {readError ? (
                   <div className="arena-alert">

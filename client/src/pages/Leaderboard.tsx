@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ChevronsUpDown, Search } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, ChevronsUpDown, Search } from 'lucide-react';
 import { useApi } from '../api';
 import type { LeaderSortKey, TourneyLeaderboardResponse } from '../api';
 import { pct, streakLabel } from '../format';
@@ -124,6 +124,10 @@ export function Leaderboard() {
             <div className="filter-count mono">
               {loading ? '—' : t('ladder.rated', { n: total })}
             </div>
+
+            <Link to="/seasons" className="text-link ladder-seasons-link">
+              {t('ladder.seasonArchive')} <ArrowUpRight size={14} />
+            </Link>
           </div>
 
         </div>

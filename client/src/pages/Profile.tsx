@@ -6,6 +6,7 @@ import { api, useApi } from '../api';
 import type {
   CareerPoint,
   CareerTotals,
+  PlayerSeasonRow,
   ProfileResponse,
   TourneyHistoryPoint,
   TourneyMatch,
@@ -45,6 +46,8 @@ type TourneyPlayerResponse = {
   history: TourneyHistoryPoint[];
   career?: CareerPoint[];
   careerTotals?: CareerTotals;
+  /** 结算过的赛季成绩。没有赛季数据时是空数组，不是 undefined。 */
+  seasons?: PlayerSeasonRow[];
 };
 
 export function Profile() {
@@ -349,6 +352,32 @@ export function Profile() {
                     </Link>
                   ) : null}
                 </div>
+
+                {/*
+                  赛季会结束，这里的记录不会。板上钉钉的数字来自结算那一刻，
+                  谁后来打到多高都改不了这一行。
+                */}
+                {tourney.data?.seasons?.length ? (
+                  <div className="season-record">
+                    <span className="panel-label">{t('profile.seasonRecord')}</span>
+                    <ul className="season-record-list">
+                      {tourney.data.seasons.map((row) => (
+                        <li key={row.seasonId}>
+                          <Link to={`/seasons/${row.seasonId}`} className="season-record-name">
+                            {row.name}
+                          </Link>
+                          <span className="mono season-record-rank">
+                            {row.rank === 1 ? '#1' : `#${row.rank}`}
+                          </span>
+                          <span className="mono season-record-elo">{row.elo}</span>
+                          <span className="mono season-record-meta">
+                            {row.matches} {t('profile.seasonGames')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}

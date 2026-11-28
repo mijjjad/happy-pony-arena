@@ -1,13 +1,23 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Crown, Radio } from 'lucide-react';
 import { useApi } from '../api';
-import type { SeasonsResponse } from '../api';
+import type { TourneySeasonsResponse } from '../api';
 import { formatSeasonRange } from '../format';
 import { EmptyState, ErrorState, SeasonCountdown, Skeleton } from '../components/UI';
 import { VoxelAvatar } from '../components/Voxel';
 
+/**
+ * 赛季档案。
+ *
+ * 这里最容易写错的一件事：**赛季不是重置**。HPA 的 ELO 是一条连续的线，
+ * 换季不会把任何人的分数清零。赛季是一段被冻结下来的截面 —— 结算那天榜上
+ * 是什么样，就永远是什么样；进行中的赛季则是活的，跟着比赛动。
+ *
+ * 所以卡片上给的是两套数字：最终 ELO（或当前 ELO）和"本赛季场次"。
+ * 一个上赛季 1800 分、这赛季只打了两场的人，场次是 2，不是 200。
+ */
 export function Seasons() {
-  const { data, error, loading } = useApi<SeasonsResponse>('/api/seasons');
+  const { data, error, loading } = useApi<TourneySeasonsResponse>('/api/tourney/seasons');
 
   return (
     <>
@@ -16,22 +26,9 @@ export function Seasons() {
           <div className="eyebrow">Seasons</div>
           <h1 className="page-title">The record book.</h1>
           <p className="page-lede">
-            Competitive seasons. Each one produces a champion, an archived top ten, and a fresh ladder.
+            Every season ends with a champion and a frozen table. The table never changes after that —
+            not when someone hits a new peak, not when they stop playing.
           </p>
-
-          {/*
-            This page still reads the retired 5v5 team layer, which has no rows.
-            It is reachable only from the admin console now. Saying so beats
-            showing an empty page that looks like a bug.
-            See docs/ROADMAP.md stage 9.
-          */}
-          <div className="legacy-banner">
-            <strong>Legacy seasons</strong>
-            <span>
-              These come from the retired 5v5 team layer and are empty on purpose. The tournament
-              ladder is continuous, so its history lives on each player&apos;s career tab instead.
-            </span>
-          </div>
         </div>
       </section>
 
@@ -41,7 +38,7 @@ export function Seasons() {
           {loading ? (
             <div className="seasons-list">
               {Array.from({ length: 3 }).map((_, index) => (
-                <Skeleton key={index} height={180} />
+                <Skeleton key={index} height={160} />
               ))}
             </div>
           ) : null}
@@ -60,7 +57,7 @@ export function Seasons() {
                       <div className="season-card-title-row">
                         <span className="season-card-name">{season.name}</span>
                         <span className={`season-status season-status-${season.status}`}>
-                          {season.status === 'active' ? 'Live' : season.status === 'ended' ? 'Closed' : 'Upcoming'}
+                          {season.settled ? 'Closed' : season.status === 'upcoming' ? 'Upcoming' : 'Live'}
                         </span>
                       </div>
                       <span className="season-card-dates mono">
@@ -74,25 +71,29 @@ export function Seasons() {
                   </div>
 
                   <div className="season-card-right">
-                    {season.status === 'active' ? (
-                      <div className="season-card-live">
-                        <span className="meta-label">Closes in</span>
-                        <SeasonCountdown endAt={season.endAt} />
-                      </div>
-                    ) : season.champion ? (
+                    {season.champion ? (
                       <div className="season-champion">
                         <VoxelAvatar username={season.champion.username} size={34} />
                         <div>
-                          <span className="season-champion-label mono">Champion</span>
+                          <span className="season-champion-label mono">
+                            <Crown size={11} /> Champion
+                          </span>
                           <span className="season-champion-name">{season.champion.username}</span>
                         </div>
-                        <span className="season-champion-elo mono">{season.champion.elo ?? '—'}</span>
+                        <span className="season-champion-elo mono">{season.champion.elo}</span>
+                      </div>
+                    ) : season.status === 'active' ? (
+                      <div className="season-card-live">
+                        <span className="meta-label">
+                          <Radio size={11} /> {season.leader ? `Led by ${season.leader.username}` : 'Nobody on the board yet'}
+                        </span>
+                        <SeasonCountdown endAt={season.endAt} />
                       </div>
                     ) : (
                       <span className="meta-label">No champion recorded</span>
                     )}
                     <span className="season-card-link">
-                      Open <ArrowUpRight size={14} />
+                      {season.settled ? 'Open the final table' : 'Open'} <ArrowUpRight size={14} />
                     </span>
                   </div>
                 </Link>
@@ -101,7 +102,15 @@ export function Seasons() {
           ) : null}
 
           {!loading && data && data.seasons.length === 0 ? (
-            <EmptyState title="No seasons yet" text="An admin has to open the first season." />
+            <EmptyState
+              title="No season has been opened yet"
+              text="A season covers a fixed window of recorded tournament matches. Until one is opened, everything lives on the continuous ladder."
+              action={
+                <Link className="btn btn-primary btn-sm" to="/ladder">
+                  Open the ladder
+                </Link>
+              }
+            />
           ) : null}
         </div>
       </section>

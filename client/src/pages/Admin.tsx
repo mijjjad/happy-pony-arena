@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { AdminOverview, AdminUser, AuditEntry, SeasonsResponse, UserRole } from '../api';
+import type { AdminOverview, AdminUser, AuditEntry, TourneySeasonsResponse, UserRole } from '../api';
 import { useAuth } from '../auth';
 import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
@@ -91,7 +91,8 @@ export function Admin() {
 
   const overviewApi = useApi<AdminOverview>('/api/admin/overview');
   const usersApi = useApi<{ users: AdminUser[] }>(`/api/admin/users?search=${encodeURIComponent(search)}`);
-  const seasonsApi = useApi<SeasonsResponse>('/api/seasons');
+  // 赛季列表读锦标赛赛季（有真实场次、冠军），旧 5v5 的 /api/seasons 只留接口。
+  const seasonsApi = useApi<TourneySeasonsResponse>('/api/tourney/seasons');
   const auditApi = useApi<{ audit: AuditEntry[] }>('/api/admin/audit');
 
   const refreshAll = () => {
@@ -147,10 +148,10 @@ export function Admin() {
         toast(`Match #${action.matchId} rejected.`);
       } else if (action.kind === 'closeSeason') {
         await api.post(`/api/admin/seasons/${action.seasonId}/close`);
-        toast('Season closed. Champion and top ten archived.');
+        toast('Season closed. The table is frozen and the champion is archived.');
       } else if (action.kind === 'startSeason') {
         await api.post('/api/admin/seasons/start');
-        toast('New season opened with a soft reset.');
+        toast('New season opened. Tournament ELO carries over — the ladder is never reset.');
       } else if (action.kind === 'role') {
         await api.patch(`/api/admin/users/${action.userId}`, { role: action.role });
         toast(`${action.username} is now ${action.role}.`);
@@ -576,9 +577,15 @@ export function Admin() {
                         <button
                           type="button"
                           className="btn btn-xs btn-ghost btn-danger"
-                          onClick={() => setAction({ kind: 'closeSeason', seasonId: season.id, title: `Close ${season.name}?` })}
+                          onClick={() =>
+                            setAction({
+                              kind: 'closeSeason',
+                              seasonId: season.id,
+                              title: `Close ${season.name} and freeze its table?`
+                            })
+                          }
                         >
-                          Close season
+                          Close &amp; freeze
                         </button>
                       ) : null}
                     </div>

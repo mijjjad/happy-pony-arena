@@ -5724,3 +5724,104 @@ th:hover .th-idle-icon { opacity: 0.45; }
 .empty-action {
   margin-top: 14px;
 }
+
+/* ---------- arena: current season line ---------- */
+
+.arena-season {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.arena-season-name {
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.arena-season-name:hover {
+  border-bottom-color: rgba(244, 201, 77, 0.6);
+}
+
+.arena-season-days {
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.arena-season-line {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.ladder-seasons-link {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- profile: frozen season record ---------- */
+
+.season-record {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.season-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.season-record-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  grid-template-areas:
+    'name rank elo'
+    'meta meta meta';
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 12px;
+}
+
+.season-record-name {
+  grid-area: name;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.season-record-name:hover {
+  border-bottom-color: rgba(244, 201, 77, 0.6);
+}
+
+.season-record-rank {
+  grid-area: rank;
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.season-record-elo {
+  grid-area: elo;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.season-record-meta {
+  grid-area: meta;
+  font-size: 10.5px;
+  opacity: 0.55;
+}

@@ -353,6 +353,8 @@ export type TourneyMeResponse = {
   behavior: { signals: { kind: string; w: number; n: number }[]; total: number; needsReview: boolean };
   career: CareerPoint[];
   careerTotals: CareerTotals;
+  /** 进行中的赛季 + 自己在这一季的位置（这季还没打就是 null）。 */
+  season: { season: SeasonRecord; you: SeasonBoardRow | null } | null;
 };
 
 export type SettledMatch = {
@@ -438,6 +440,68 @@ export type TourneyLeaderboardResponse = {
   page: number;
   pageSize: number;
   sort: LeaderSortKey;
+};
+
+/**
+ * 赛季（阶段 9 · A 方案）。ELO 不随赛季重置，所以一条赛季记录里有两套数字：
+ * `elo` 是结算时的联赛积分，`seasonMatches / seasonGain` 是**只算这个时间窗口**的场次和净涨分。
+ */
+export type SeasonBoardRow = {
+  rank: number;
+  userId: number;
+  username: string;
+  country: string | null;
+  elo: number;
+  peakElo: number;
+  seasonMatches: number;
+  seasonWins: number;
+  seasonGain: number;
+  tier: TierSummary;
+  frozen: boolean;
+};
+
+export type SeasonRecord = {
+  id: number;
+  number: number;
+  name: string;
+  status: SeasonStatus;
+  startAt: string;
+  endAt: string;
+  description: string | null;
+  /** 已结算：榜已冻结，冠军已定。 */
+  settled: boolean;
+  championId: number | null;
+  champion: { userId: number; username: string; elo: number } | null;
+  /** 进行中的赛季第一名叫领先者，不是冠军。 */
+  leader: { userId: number; username: string; elo: number } | null;
+  players: number;
+  matches: number;
+  podium: SeasonBoardRow[];
+};
+
+/** 个人主页上的历届赛季成绩（只含已结算的赛季）。 */
+export type PlayerSeasonRow = {
+  seasonId: number;
+  number: number;
+  name: string;
+  status: SeasonStatus;
+  rank: number;
+  elo: number;
+  matches: number;
+  wins: number;
+  gain: number;
+  frozenAt: string;
+};
+
+export type TourneySeasonsResponse = {
+  active: SeasonRecord | null;
+  seasons: SeasonRecord[];
+};
+
+export type TourneySeasonDetailResponse = {
+  season: SeasonRecord;
+  standings: SeasonBoardRow[];
+  awards: { kind: string; label: string; detail: string | null; userId: number; username: string }[];
 };
 
 export type AdminOverview = {

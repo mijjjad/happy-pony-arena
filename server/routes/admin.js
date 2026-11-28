@@ -3,6 +3,7 @@ import { db } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { audit, getActiveSeason, loadMatchRows, matchShape, seasonShape } from '../lib.js';
 import { closeSeason, startNextSeason } from '../season.js';
+import { settleSeason } from '../season-tourney.js';
 import { rejectMatch, verifyMatch } from '../verify.js';
 
 const router = express.Router();
@@ -139,8 +140,24 @@ router.post('/matches/:id/review', (req, res) => {
 
 router.post('/seasons/:id/close', (req, res) => {
   try {
+    // 先走旧的 5v5 收尾（幂等、没有数据时什么都不做），再把锦标赛积分榜冻结。
+    // 关季 = 冻结那一刻的成绩，不是把所有人的分数清零。
     const season = closeSeason(Number(req.params.id), req.user.id);
-    res.json({ ok: true, season: seasonShape(season) });
+    const settled = settleSeason(Number(req.params.id), req.user.id);
+    res.json({ ok: true, season: seasonShape(settled.season), players: settled.players ?? 0 });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+/**
+ * 结算锦标赛赛季：冻结积分榜、写冠军 / 前十成就、把赛季标成 ended。
+ * 幂等，重复点不会覆盖历史。旧 5v5 的 /seasons/:id/close 保留不动。
+ */
+router.post('/seasons/:id/settle', (req, res) => {
+  try {
+    const result = settleSeason(Number(req.params.id), req.user.id);
+    res.json({ ok: true, settled: result.settled, players: result.players ?? 0, season: seasonShape(result.season) });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }

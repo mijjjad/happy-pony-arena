@@ -212,6 +212,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <span className="footer-col-title">{t('footer.platform')}</span>
             <Link to="/arena">{t('nav.arena')}</Link>
             <Link to="/ladder">{t('footer.globalLadder')}</Link>
+            <Link to="/seasons">{t('footer.seasons')}</Link>
             <Link to="/client">{t('footer.desktopClient')}</Link>
             <Link to="/rules">{t('footer.scoringRules')}</Link>
           </div>

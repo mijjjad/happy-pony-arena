@@ -22,6 +22,7 @@ import {
   DETECT,
   COINS
 } from '../tourney.js';
+import { listSeasons, seasonDetail, currentSeasonFor, playerSeasons } from '../season-tourney.js';
 
 const router = express.Router();
 
@@ -78,6 +79,22 @@ router.get('/leaderboard', (req, res) => {
   res.json(tourneyLeaderboard(page, pageSize, req.query.search || '', req.query.sort || 'elo'));
 });
 
+/**
+ * 赛季。公开接口，只读。
+ *
+ * 进行中的赛季读实时积分榜，结束的赛季读结算时冻结的截面 —— 两种都从
+ * server/season-tourney.js 出，前端不需要知道区别，只看 `settled`。
+ */
+router.get('/seasons', (req, res) => {
+  res.json(listSeasons());
+});
+
+router.get('/seasons/:id', (req, res) => {
+  const detail = seasonDetail(req.params.id);
+  if (!detail) return res.status(404).json({ error: 'Season not found.' });
+  res.json(detail);
+});
+
 router.get('/me', requireAuth, (req, res) => {
   const account = getLinkedAccount(req.user.id);
   res.json({
@@ -89,7 +106,8 @@ router.get('/me', requireAuth, (req, res) => {
     history: getTourneyHistory(req.user.id, 60),
     behavior: behaviorSummary(req.user.id),
     career: careerTimeline(req.user.id),
-    careerTotals: careerTotals(req.user.id)
+    careerTotals: careerTotals(req.user.id),
+    season: currentSeasonFor(req.user.id)
   });
 });
 
@@ -172,7 +190,8 @@ router.get('/player/:username', (req, res) => {
     matches: getTourneyMatches(user.id, 20),
     history: getTourneyHistory(user.id, 60),
     career: careerTimeline(user.id),
-    careerTotals: careerTotals(user.id)
+    careerTotals: careerTotals(user.id),
+    seasons: playerSeasons(user.id)
   });
 });
 
