@@ -2,8 +2,8 @@
  * 设备指纹。
  *
  * 说明它是什么、不是什么：
- *   ✔ 把本机的稳定特征（屏幕、时区、语言、UA、GPU、Canvas 噪声）哈希成一串
- *   ✔ 同一台机器、同一个浏览器，每次算出来都一样
+ *   ✔ 把本机的稳定特征（屏幕、时区、语言、核数、GPU、Canvas）哈希成一串
+ *   ✔ 同一台机器，**浏览器里和桌面客户端里算出同一个码**
  *   ✘ 不是密码学意义上的身份证明。清缓存、改 UA、开无痕，都会变
  *
  * 所以它只用于「开发者账号绑定了一台机器」这一件事，用来挡住"把密码发给朋友"。
@@ -11,9 +11,24 @@
  *
  * 为什么不用 cookie / localStorage 存一个随机 id：
  * 那种 id 复制粘贴就能带走，等于没有绑定。硬件特征至少要求"在另一台机器上"。
+ *
+ * 为什么 UA 和 Canvas 绝不参与计算 —— 这一条是踩过坑才写下的：
+ *
+ * 这个码要回答的是「**哪台机器**」，不是「**哪个程序**」。
+ *   - UA 里有 `Electron/45.5.0`，浏览器里没有 → 同一台机器被算成两台
+ *   - Canvas 输出取决于渲染器和 GPU 驱动 → 换了 Chromium 版本就可能变
+ * 两者都会让「浏览器里登录过一次」变成「打开软件 403」。
+ * 0.4.0 就是这样把拥有者锁在门外的：他在浏览器里绑了设备，
+ * 打开客户端登录，服务端说「这个账号绑在另一台设备上」。
+ *
+ * 取舍要说清楚：去掉这两个特征会让绑定**变弱** ——
+ * 同型号、同时区、同语言、同分辨率的两台机器会撞码。
+ * 但撞码的后果是「防不住别人」，保留的后果是「防住了自己」。
+ * 后者更严重：一个把自己的主人挡在门外的锁，不是锁，是故障。
+ * 真正的防线不在这里，在密码、审计和管理员复核。
  */
 
-const KEY = 'hpa_device_id_v1';
+const KEY = 'hpa_device_id_v2';  // v2 去掉了 UA，旧值必须作废重算
 
 function hashString(input: string): string {
   // FNV-1a 32 位，两轮不同偏移，拼成 16 位。不是加密，只是稳定的短标识。
@@ -29,35 +44,14 @@ function hashString(input: string): string {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
-function canvasNoise(): string {
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = 60;
-    canvas.height = 20;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return 'no-ctx';
-    ctx.textBaseline = 'top';
-    ctx.font = '14px "Arial"';
-    ctx.fillStyle = '#f60';
-    ctx.fillRect(0, 0, 60, 20);
-    ctx.fillStyle = '#069';
-    ctx.fillText('Pony\u{1F40E}', 2, 2);
-    return canvas.toDataURL().slice(-48);
-  } catch {
-    return 'blocked';
-  }
-}
-
 function compute(): string {
   const parts = [
-    navigator.userAgent,
     navigator.language,
     String(navigator.hardwareConcurrency || 0),
     String((navigator as unknown as { deviceMemory?: number }).deviceMemory || 0),
     `${screen.width}x${screen.height}x${screen.colorDepth}`,
     String(new Date().getTimezoneOffset()),
-    Intl.DateTimeFormat().resolvedOptions().timeZone || '',
-    canvasNoise()
+    Intl.DateTimeFormat().resolvedOptions().timeZone || ''
   ];
   // 拼起来太长，先整体哈希一次再喂给第二轮，避免单轮碰撞。
   return `dev-${hashString(parts.join('|'))}${hashString(parts.join('~'))}`;

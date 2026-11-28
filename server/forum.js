@@ -23,8 +23,6 @@ import { wornForUsers, noCosmetics } from './worn.js';
 import {
   ADMIN_ONLY_CATEGORIES,
   FORUM_CATEGORY_KEYS,
-  NEW_ACCOUNT_CATEGORY,
-  NEW_ACCOUNT_MS
 } from './schema-forum.js';
 
 export const TITLE_MIN = 4;
@@ -403,16 +401,22 @@ export function replyQuota(user) {
 }
 
 /**
- * 新账号不能在全站开新帖，但可以在建议反馈里说话。
- * 不是禁言：他能回复、能提建议，只是不能一注册就到处开场子。
- * 这条限制只针对「新帖」，回复不限。
+ * 新账号闸门 —— 已移除。这里是它曾经存在的地方，以及为什么删掉它。
+ *
+ * 原来的规则：注册不满 24 小时的账号，只能在「建议反馈」开新帖，
+ * 其余七个板块在发帖下拉框里全部 disabled。
+ *
+ * 后果是拥有者实测时看到的现象：
+ *   「那个只能进行反馈的论坛，没办法切换到其他板块」
+ *   「点击没反应，或者压根就没有出现鼠标放在上面的那种感觉」
+ * 后者是原生 <select> 的 disabled <option> 的真实表现 ——
+ * 它不是 bug，它就是"点不动"。
+ *
+ * 这条规则解决的是一个这个平台还没有的问题（刷屏），
+ * 却制造了一个它已经有问题（新玩家没地方说话）。
+ * 反滥用留给 threadQuota：10 分钟 3 帖，拦的是行为，不是身份。
+ * 一个十个人的论坛不需要新人观察期。
  */
-export function newAccountGate(user) {
-  const created = new Date(user.created_at).getTime();
-  if (!Number.isFinite(created)) return { isNew: false };
-  const isNew = Date.now() - created < NEW_ACCOUNT_MS;
-  return { isNew, allowedCategory: NEW_ACCOUNT_CATEGORY };
-}
 
 export function createThread(user, input) {
   const category = String(input?.category || '');
@@ -421,13 +425,7 @@ export function createThread(user, input) {
     return { error: 'Only admins can post in HPA news.', status: 403 };
   }
 
-  const gate = newAccountGate(user);
-  if (gate.isNew && category !== gate.allowedCategory) {
-    return {
-      error: `New accounts (under 24 hours) can only open threads in Feedback. You can reply anywhere.`,
-      status: 403
-    };
-  }
+
 
   const quota = threadQuota(user);
   if (quota.used >= quota.limit) {

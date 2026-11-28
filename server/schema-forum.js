@@ -29,8 +29,6 @@ export const FORUM_CATEGORY_KEYS = FORUM_CATEGORIES.map((c) => c.key);
 export const ADMIN_ONLY_CATEGORIES = ['announcements'];
 
 /** 新账号（注册不满 1 天）只能在建议反馈开新帖。 */
-export const NEW_ACCOUNT_CATEGORY = 'feedback';
-export const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 
 export const FORUM_DDL = `
 CREATE TABLE IF NOT EXISTS forum_threads (
