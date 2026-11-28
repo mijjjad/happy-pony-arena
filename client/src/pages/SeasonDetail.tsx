@@ -137,7 +137,7 @@ export function SeasonDetail() {
             </div>
             <span className="meta-label">
               {season.settled
-                ? 'These numbers will not change.'
+                ? 'Copied when the season was settled. Later matches do not change it.'
                 : 'Ranked by current ELO · only players who recorded a match this season'}
             </span>
           </div>
@@ -198,7 +198,7 @@ export function SeasonDetail() {
               title={season.settled ? 'No one was ranked when this season closed' : 'Nobody has recorded a match this season yet'}
               text={
                 season.settled
-                  ? 'The season was settled with an empty board, and that is what it keeps.'
+                  ? 'This season was settled with nobody on the board. That is what it records.'
                   : 'Play an official tournament match, press Start scoring in Arena, and you will be the first row.'
               }
               action={

@@ -18,7 +18,21 @@ import devRoutes from './routes/dev.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-app.set('trust proxy', 1);
+/**
+ * 反代层数决定限速和 cookie 看到的是不是真实客户端 IP。
+ *   0 层（直接暴露）→ TRUST_PROXY=false
+ *   1 层（Caddy / nginx / Cloudflare tunnel 直连应用）→ 默认 1
+ *   2 层（Cloudflare → Caddy → 应用）→ TRUST_PROXY=2
+ * 设错方向只有两种：设小=所有人都被当成同一个 IP（限速会误伤）；设大=X-Forwarded-For 可伪造（限速可绕过）。
+ */
+const trustProxyRaw = process.env.TRUST_PROXY;
+const trustProxy =
+  trustProxyRaw === undefined
+    ? 1
+    : trustProxyRaw === 'false' || trustProxyRaw === '0'
+      ? false
+      : Number(trustProxyRaw) || trustProxyRaw;
+app.set('trust proxy', trustProxy);
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
@@ -149,8 +163,11 @@ seedCatalog();
 const PORT = Number(process.env.PORT) || (process.argv.includes('--dev') ? 4000 : 27311);
 warnWeakStaffPasswords();
 
-app.listen(PORT, () => {
-  console.log(`Happy Pony Arena API listening on http://localhost:${PORT}${seeded ? ' (founding season seeded)' : ''}`);
+// 不设 HOST 就监听所有网卡（本机预览、云电脑都是这个用法）。
+// 只让本机的反代访问时设成 127.0.0.1，Node 的端口就不对外开了。
+const HOST = process.env.HOST || undefined;
+app.listen(PORT, HOST, () => {
+  console.log(`Happy Pony Arena API listening on http://${HOST || 'localhost'}:${PORT}${seeded ? ' (founding season seeded)' : ''}`);
   const info = seeded ? lastSeedInfo() : null;
   if (info?.generated) {
     // 只打印一次，且只在这台机器的终端里。写进日志文件的话，第一次部署就该换掉它。

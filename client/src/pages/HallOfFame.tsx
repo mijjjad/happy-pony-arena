@@ -30,8 +30,8 @@ export function HallOfFame() {
           <div className="eyebrow">Hall of Fame</div>
           <h1 className="page-title">What already happened.</h1>
           <p className="page-lede">
-            Official seasons end and take their tables with them. This wall is the part that does not
-            leave: every settled season, its champion, and the numbers nobody has beaten yet.
+            Official seasons end and the tables go with them. Every entry here comes from a settled
+            season or from a number someone actually reached.
           </p>
           {data ? (
             <div className="hof-hero-stats mono">
@@ -51,7 +51,7 @@ export function HallOfFame() {
           {!loading && data && !data.seeded ? (
             <EmptyState
               title="The wall is empty — for now"
-              text="A season gets here by being settled, and a record gets here by being set. Nothing is invented to fill the space."
+              text="A season shows up here once it is settled, and a record once someone sets it. Nothing is filled in to make the page look busy."
               action={
                 <Link className="btn btn-primary btn-sm" to="/arena">
                   Put the first name up
@@ -65,7 +65,7 @@ export function HallOfFame() {
               <div className="section-head section-head-compact">
                 <div>
                   <div className="kicker">All-time records</div>
-                  <h2 className="h2-sm">Nobody has beaten these</h2>
+                  <h2 className="h2-sm">All-time records</h2>
                 </div>
               </div>
 
@@ -97,7 +97,7 @@ export function HallOfFame() {
               <div className="section-head section-head-compact section-head-spaced">
                 <div>
                   <div className="kicker">Champions</div>
-                  <h2 className="h2-sm">Every settled season has one</h2>
+                  <h2 className="h2-sm">Champions so far</h2>
                 </div>
                 <Link to="/seasons" className="text-link">
                   Season archive <ArrowUpRight size={14} />
@@ -128,9 +128,9 @@ export function HallOfFame() {
               <div className="section-head section-head-compact section-head-spaced">
                 <div>
                   <div className="kicker">Career peaks</div>
-                  <h2 className="h2-sm">The ones who got furthest</h2>
+                  <h2 className="h2-sm">Highest career peaks</h2>
                 </div>
-                <span className="meta-label">Peak, not current — a bad month cannot remove a name</span>
+                <span className="meta-label">Peak, not current. A quiet month does not remove a name.</span>
               </div>
 
               <div className="table-wrap">

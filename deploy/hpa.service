@@ -1,0 +1,29 @@
+[Unit]
+Description=Happy Pony Arena
+Documentation=https://github.com/mijjjad/happy-pony-arena
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hpa
+Group=hpa
+WorkingDirectory=/srv/happy-pony-arena
+EnvironmentFile=/etc/hpa/hpa.env
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=3
+
+# 数据库只有一个文件，进程崩了别把它留在半写状态。
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# 只允许写数据库目录和临时目录；代码目录是只读的。
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/hpa
+
+[Install]
+WantedBy=multi-user.target

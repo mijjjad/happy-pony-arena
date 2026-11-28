@@ -101,14 +101,18 @@ Run through this once, in order, on the machine that will be reachable from the 
    is already on, so rate limits and cookies see the real client IP. If you put **two** proxies in
    front, raise that number; if there is **no** proxy, lower it to `false` or clients can spoof `X-Forwarded-For`
    and walk around the login limiter.
-4. **Backups** — `node scripts/backup-db.js` before every release; copy the file off the machine.
-5. **Checks after boot**
+4. **Backups** — `node scripts/backup-db.js` before every release (it reads `DB_PATH` and writes next to
+   the database, under `backups/`); copy that file off the machine.
+5. **Run it as a service** — `deploy/` has a systemd unit, a Caddyfile and an env example, plus a
+   step-by-step `deploy/README.md`. Read that instead of improvising; it also covers updates and backups.
+
+6. **Checks after boot**
    ```
    curl -s localhost:27311/api/health
    node scripts/test-security.mjs
    npm run test:assets && npm run test:seasons
    ```
-6. **Say it honestly** — the public line is "self-reported results, reviewed by a human, rules published".
+7. **Say it honestly** — the public line is "self-reported results, reviewed by a human, rules published".
    Do not claim results cannot be faked; see `docs/AUDIT-2026-11.md` §2.5.
 
 ## What a release is not

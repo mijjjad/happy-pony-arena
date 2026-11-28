@@ -1,0 +1,30 @@
+# 放在 /etc/caddy/Caddyfile。把 example.com 换成你的域名。
+# Caddy 会自动申请证书，并把 X-Forwarded-For 传给应用；
+# 应用那边 TRUST_PROXY 要跟这里的层数对上（只经过 Caddy 一层 → TRUST_PROXY=1）。
+
+example.com {
+	encode zstd gzip
+
+	# 下载安装包：大文件，别走 gzip，也别缓存太久。
+	handle /downloads/* {
+		reverse_proxy 127.0.0.1:27311
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:27311 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	header {
+		# 应用自己也发这几个头；这里再兜一层，防止反代把错误页吐成可嗅探的类型。
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/hpa.log
+		format json
+	}
+}

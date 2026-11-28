@@ -26,8 +26,8 @@ export function Seasons() {
           <div className="eyebrow">Seasons</div>
           <h1 className="page-title">The record book.</h1>
           <p className="page-lede">
-            Every season ends with a champion and a frozen table. The table never changes after that —
-            not when someone hits a new peak, not when they stop playing.
+            A season runs for a fixed window of recorded matches. When it is settled the table is copied
+            and kept as it stood; later matches do not change it.
           </p>
           <Link to="/hall-of-fame" className="text-link seasons-hall-link">
             See the Hall of Fame <ArrowUpRight size={14} />
