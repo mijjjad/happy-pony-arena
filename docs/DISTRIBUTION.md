@@ -56,6 +56,28 @@ Files that force a rebuild when touched:
 
 ## Rebuild procedure
 
+Two ways to produce the installer. Both end with the same file in `server/downloads/`.
+
+**A. GitHub Actions (no Windows machine needed)**
+
+Actions → *Windows installer* → **Run workflow**, paste the server address. The run produces
+`Happy-Pony-Arena-Setup-<version>.exe` plus its `.sha256` as downloadable artifacts. Pushing a tag
+that matches `desktop-client/package.json` (`v0.4.1`) also attaches both to a GitHub Release — that
+release asset is what `RELEASE_URL` can point at, so the site never proxies 120 MB itself.
+
+**B. One command on Windows**
+
+```powershell
+node scripts/package-client.mjs --url https://your-host
+```
+
+It writes the address into `default-server.txt`, installs `desktop-client` dependencies if missing,
+runs electron-builder, hashes the artifact, and copies it into `server/downloads/` with a `.sha256`
+sidecar. It refuses `trycloudflare.com` addresses unless you pass `--allow-tunnel`: two builds in a
+row shipped a tunnel URL that was already dead, and the app opened to a connection error.
+
+The manual path still works and is what the rest of this section describes:
+
 ```powershell
 cd desktop-client
 npm run dist          # → release\Happy-Pony-Arena-Setup-<version>.exe
@@ -68,12 +90,12 @@ Then verify — do not skip these two checks:
 
 Then publish:
 
-1. Bump `desktop-client/package.json` `version` (0.2.1 → 0.3.0 for a real shell change).
+1. Bump `desktop-client/package.json` `version` (0.4.1 → 0.5.0 for a real shell change).
 2. Rebuild so the artifact name matches.
-3. Copy the new `.exe` into `server/downloads/`.
-4. Update `CLIENT_FILE` and `CLIENT_VERSION` in `ClientPage.tsx`.
-5. `npm run build` in `client/`.
-6. Restart the server process.
+3. Copy the new `.exe` into `server/downloads/` — `scripts/package-client.mjs` does this step.
+4. Nothing else. `/api/client/release` scans that directory on every request and picks the highest
+   version, so the download button appears by itself; no client rebuild, no restart.
+5. `curl -s https://your-host/api/client/release` to confirm `ready: true` and the expected version.
 
 Do **not** leave an old installer as the button target after a shell change: returning players would keep the broken shell forever, because the shell never self-updates.
 
