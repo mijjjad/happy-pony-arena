@@ -151,8 +151,17 @@ export function Profile() {
   return (
     <>
       <section
-        className={`profile-hero ${worn.background ? 'has-cosmetic-bg' : ''}`}
-        style={{ '--tier-color': tier.color, ...backgroundStyle(worn) } as CSSProperties}
+        className={`profile-hero ${worn.background ? 'has-cosmetic-bg' : 'has-default-bg'}`}
+        style={
+          {
+            '--tier-color': tier.color,
+            ...(backgroundStyle(worn) ?? {
+              backgroundImage: 'url(/brand/profile-default.webp)',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center'
+            })
+          } as CSSProperties
+        }
       >
         <div className="wrap">
           <div className="profile-hero-inner">

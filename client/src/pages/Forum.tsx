@@ -28,15 +28,18 @@ export function ThreadCategoryChip({
   label,
   count,
   active,
+  icon,
   onClick
 }: {
   label: string;
   count?: number;
   active: boolean;
+  icon?: string;
   onClick: () => void;
 }) {
   return (
     <button type="button" className={`forum-chip ${active ? 'is-active' : ''}`} onClick={onClick}>
+      {icon ? <img className="forum-chip-icon" src={icon} alt="" aria-hidden="true" loading="lazy" /> : null}
       <span>{label}</span>
       {typeof count === 'number' ? <span className="forum-chip-count mono">{count}</span> : null}
     </button>
@@ -181,6 +184,7 @@ export function Forum() {
                 label={lang === 'zh' ? cat.zh : cat.name}
                 count={counts[cat.key] || 0}
                 active={category === cat.key}
+                icon={`/forum/cat-${cat.key}.webp`}
                 onClick={() => setParam({ category: cat.key, page: null })}
               />
             ))}

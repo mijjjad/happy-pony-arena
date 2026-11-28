@@ -5397,3 +5397,41 @@ th:hover .th-idle-icon { opacity: 0.45; }
 
 /* A purchased backdrop is a pixel scene; keep the pixels hard when it scales. */
 .profile-hero.has-cosmetic-bg { image-rendering: pixelated; }
+
+/* ---------- forum category icons ---------- */
+
+.forum-chip-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  opacity: 0.78;
+  transition: opacity 140ms ease;
+}
+
+.forum-chip:hover .forum-chip-icon,
+.forum-chip.is-active .forum-chip-icon {
+  opacity: 1;
+}
+
+/* ---------- default profile backdrop ---------- */
+
+/* Everyone gets a backdrop, not just buyers: the free one is quiet scenery that
+   sits behind the name, the shop ones are louder. Nothing here is a reward —
+   it keeps "all players equal" true at the visual layer too. */
+.profile-hero.has-default-bg {
+  position: relative;
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+}
+
+.profile-hero.has-default-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(17, 18, 27, 0.42) 0%, rgba(17, 18, 27, 0.82) 58%, var(--space) 100%);
+  pointer-events: none;
+}
+
+.profile-hero.has-default-bg .wrap { position: relative; z-index: 1; }
