@@ -39,16 +39,37 @@ const downloadsDir = path.resolve(here, '..', 'downloads');
  */
 function readExternalRelease() {
   const url = process.env.RELEASE_URL;
-  if (!url) return null;
-  const name = process.env.RELEASE_FILE || url.split('/').pop() || 'installer.exe';
-  return {
-    name,
-    version: process.env.RELEASE_VERSION || '0.0.0',
-    url,
-    bytes: Number(process.env.RELEASE_BYTES) || null,
-    sha256: process.env.RELEASE_SHA256 || null,
-    publishedAt: process.env.RELEASE_PUBLISHED_AT || null,
-  };
+  if (url) {
+    const name = process.env.RELEASE_FILE || url.split('/').pop() || 'installer.exe';
+    return {
+      name,
+      version: process.env.RELEASE_VERSION || '0.0.0',
+      url,
+      bytes: Number(process.env.RELEASE_BYTES) || null,
+      sha256: process.env.RELEASE_SHA256 || null,
+      publishedAt: process.env.RELEASE_PUBLISHED_AT || null,
+    };
+  }
+
+  // 平台变量没配时，退回到仓库里的 server/release.json。
+  // 云端容器里没有 server/downloads（安装包被 .dockerignore 排除），下载按钮
+  // 会一直是灰的；把地址写进文件，跟着代码一起部署，比让人去面板上点变量可靠。
+  try {
+    const manifestPath = path.resolve(here, '..', 'release.json');
+    if (!fs.existsSync(manifestPath)) return null;
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (!manifest?.url) return null;
+    return {
+      name: manifest.file || manifest.url.split('/').pop() || 'installer.exe',
+      version: manifest.version || '0.0.0',
+      url: manifest.url,
+      bytes: Number(manifest.bytes) || null,
+      sha256: manifest.sha256 || null,
+      publishedAt: manifest.publishedAt || null,
+    };
+  } catch {
+    return null;
+  }
 }
 
 const externalRelease = readExternalRelease();
