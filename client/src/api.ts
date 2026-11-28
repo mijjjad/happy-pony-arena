@@ -727,6 +727,42 @@ export type ForumModeration = {
 };
 
 /* ------------------------------------------------------------------ */
+/* 自动审核（2026-11）                                                  */
+/* ------------------------------------------------------------------ */
+
+/** 被内容过滤扣下的帖子。没有发布，原文只在这里能看到。 */
+export type ContentHold = {
+  id: number;
+  kind: 'thread' | 'reply';
+  category: string | null;
+  threadId: number | null;
+  title: string | null;
+  body: string;
+  reasons: Array<{ code: string; detail: string }>;
+  status: string;
+  createdAt: string;
+  userId: number;
+  username: string;
+  authorCreated: string;
+};
+
+/** 统计异常的线索行。不是判决，管理台只负责把它排出来。 */
+export type AnomalyRow = {
+  kind: 'burst-window' | 'score-spike' | 'elo-climb' | 'twin-results' | 'fresh-account-top';
+  userId: number;
+  username: string;
+  weight: number;
+  when: string;
+  detail: string;
+};
+
+export type AnomalyResponse = {
+  days: number;
+  rows: AnomalyRow[];
+  summary: { total: number; players: number; kinds: Record<string, number> };
+};
+
+/* ------------------------------------------------------------------ */
 /* 开发者控制台（阶段 7.5）                                             */
 /* ------------------------------------------------------------------ */
 

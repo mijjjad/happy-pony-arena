@@ -7,6 +7,8 @@ import { audit, getActiveSeason, loadMatchRows, matchShape, seasonShape } from '
 import { closeSeason, startNextSeason } from '../season.js';
 import { settleSeason } from '../season-tourney.js';
 import { clearReview, pendingReview } from '../review.js';
+import { approveHold, discardHold, listHolds } from '../moderation.js';
+import { anomalySummary, scanAnomalies } from '../anomaly.js';
 import { rejectMatch, verifyMatch } from '../verify.js';
 
 const router = express.Router();
@@ -178,6 +180,45 @@ router.post('/review/:userId/clear', (req, res) => {
   const cleared = clearReview(userId);
   audit(req.user.id, 'review.clear', `${cleared} signal(s) cleared for ${user.username}`);
   res.json({ ok: true, cleared });
+});
+
+/* ------------------------------------------------------------------ */
+/* 自动审核：扣下的内容 + 统计异常                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 被内容过滤扣下的帖子。
+ *
+ * 队列里的东西**没有发布**，所以作者和读者都看不到；Approve 才真的插进去。
+ * 这也是为什么这里需要「原文」：不给人看原文，就没法判断该不该发。
+ */
+router.get('/holds', (req, res) => {
+  const status = String(req.query.status || 'open');
+  res.json({ rows: listHolds(status, 100) });
+});
+
+router.post('/holds/:id/approve', (req, res) => {
+  const result = approveHold(Number(req.params.id), req.user.id);
+  if (result.error) return res.status(result.status || 400).json({ error: result.error });
+  audit(req.user.id, 'hold.approve', `#${req.params.id} -> ${result.kind} ${result.id}`);
+  res.json(result);
+});
+
+router.post('/holds/:id/discard', (req, res) => {
+  const result = discardHold(Number(req.params.id), req.user.id);
+  if (result.error) return res.status(result.status || 400).json({ error: result.error });
+  audit(req.user.id, 'hold.discard', `#${req.params.id}`);
+  res.json(result);
+});
+
+/**
+ * 统计异常扫描。只读：每次打开都按当前规则重算，不写库。
+ * 传 ?days=90 可以放宽到三个月。
+ */
+router.get('/anomalies', (req, res) => {
+  const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+  const rows = scanAnomalies(db, { days });
+  res.json({ days, rows, summary: anomalySummary(rows) });
 });
 
 router.post('/seasons/:id/close', (req, res) => {

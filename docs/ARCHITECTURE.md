@@ -105,7 +105,7 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 
 **Admin**
 
-`/api/admin/*`: overview, users, user patch (role/ban), one-time password reset (`POST /users/:id/reset-password`, returns a temporary password once — there is no email service), match review, season close/start, fixture simulation, audit log.
+`/api/admin/*`: overview, held content (`/holds`, approve/discard), anomaly scan (`/anomalies`), users, user patch (role/ban), one-time password reset (`POST /users/:id/reset-password`, returns a temporary password once — there is no email service), match review, season close/start, fixture simulation, audit log.
 
 > Treat the legacy block as frozen. Do not build new features on it, and do not assume its tables describe the current ladder. If you must touch it, say so explicitly in your change description.
 
@@ -123,6 +123,8 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 | `server/dev-accounts.js` | Account management for the `dev` role. Three self-protection rules live here |
 | `server/worn.js` | `wornForUsers(ids)` — cosmetics for a batch of users, used by the ladder, the match feed and the forum |
 | `server/forum.js` | Forum rules: visibility, permissions, quotas, reports, blocks |
+| `server/moderation.js` | Content filter for forum posts; held posts wait in `content_holds` |
+| `server/anomaly.js` | Read-only statistical scan over match results. See `docs/MODERATION.md` |
 | `server/schema-*.js` | Idempotent DDL, applied by `db.js` on every start |
 
 ---

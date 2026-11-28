@@ -16,7 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { AdminOverview, AdminUser, AuditEntry, ReviewRow, TourneySeasonsResponse, UserRole } from '../api';
+import type { AdminOverview, AdminUser, AnomalyResponse, AuditEntry, ReviewRow, TourneySeasonsResponse, UserRole } from '../api';
 import { useAuth } from '../auth';
 import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
@@ -99,6 +99,8 @@ export function Admin() {
   const seasonsApi = useApi<TourneySeasonsResponse>('/api/tourney/seasons');
   // 行为标记：谁的上报看起来可疑。只列证据，不自动处罚。
   const reviewApi = useApi<{ rows: ReviewRow[] }>('/api/admin/review');
+  // 统计异常是现算的，不开页就不算；30 天窗口够用，久了没意义。
+  const anomalyApi = useApi<AnomalyResponse>('/api/admin/anomalies?days=30');
   const auditApi = useApi<{ audit: AuditEntry[] }>('/api/admin/audit');
 
   const refreshAll = () => {
@@ -498,6 +500,46 @@ export function Admin() {
                       <button type="button" className="btn btn-xs btn-ghost" disabled={busy} onClick={() => void clearSignals(row)}>
                         Looks fine
                       </button>
+                      <Link to={`/players/${row.username}`} className="btn btn-xs btn-ghost">
+                        Profile
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="panel-head" style={{ marginTop: 26 }}>
+                <span className="panel-label">Patterns in the numbers</span>
+                <span className="mono panel-season">
+                  {anomalyApi.data?.summary.total ?? 0} across {anomalyApi.data?.summary.players ?? 0} players ·{' '}
+                  {anomalyApi.data?.days ?? 30}d
+                </span>
+              </div>
+              <p className="admin-note">
+                Recomputed on every open from raw results, so it reflects the current rules and the whole window.
+                Each line is one pattern, not one verdict — a long night of reporting looks like a burst too.
+              </p>
+
+              {anomalyApi.loading ? <Skeleton height={120} /> : null}
+              {!anomalyApi.loading && (anomalyApi.data?.rows.length ?? 0) === 0 ? (
+                <p className="mono" style={{ fontSize: 12, color: 'var(--dim)' }}>
+                  No pattern stands out in the last {anomalyApi.data?.days ?? 30} days.
+                </p>
+              ) : null}
+
+              <div className="signal-list">
+                {(anomalyApi.data?.rows ?? []).map((row) => (
+                  <div className="signal-row" key={`${row.kind}-${row.userId}-${row.when}`}>
+                    <Link to={`/players/${row.username}`} className="signal-who">
+                      <VoxelAvatar username={row.username} size={28} />
+                      <span>{row.username}</span>
+                    </Link>
+                    <div className="signal-kinds">
+                      <span className="signal-kind mono">{row.kind}</span>
+                    </div>
+                    <span className="mono signal-meta">{row.detail}</span>
+                    <span className="mono signal-meta">{formatDateTime(row.when)}</span>
+                    <div className="signal-actions">
                       <Link to={`/players/${row.username}`} className="btn btn-xs btn-ghost">
                         Profile
                       </Link>

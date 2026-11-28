@@ -115,7 +115,9 @@ Run through this once, in order, on the machine that will be reachable from the 
    ```
    curl -s localhost:27311/api/health
    node scripts/test-security.mjs
+   node scripts/test-moderation.mjs
    npm run test:assets && npm run test:seasons
+   node scripts/review-digest.js --db "$DB_PATH"   # should print a page of "none"
    ```
 8. **Say it honestly** — the public line is "self-reported results, reviewed by a human, rules published".
    Do not claim results cannot be faked; see `docs/AUDIT-2026-11.md` §2.5.

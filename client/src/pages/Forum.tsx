@@ -116,6 +116,12 @@ export function Forum() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       setComposerOpen(false);
+      // 202：帖子没被拒，只是被自动过滤扣下了，等管理员看一眼。别把作者送去 404。
+      if (data.held) {
+        toast('Held for review — an admin will look at it. Nothing was thrown away.');
+        list.reload();
+        return;
+      }
       toast(t('forum.composerPost'));
       navigate(`/forum/${data.id}`);
     } catch (error) {

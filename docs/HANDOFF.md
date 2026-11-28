@@ -82,6 +82,7 @@ grep -n 'path=' client/src/App.tsx
 node scripts/test-scoring.mjs      # 17 条
 node scripts/test-seasons.mjs      # 68 条
 node scripts/test-security.mjs     # 31 条
+node scripts/test-moderation.mjs   # 37 条
 node scripts/test-assets.mjs       # 76 条
 ```
 
@@ -160,6 +161,7 @@ node scripts/test-card.mjs        # 67 条，分享卡 SVG
 | scoring | 17 | `node scripts/test-scoring.mjs`（不需要服务） |
 | seasons | 68 | `node scripts/test-seasons.mjs`（不需要服务，临时库） |
 | security | 31 | `node scripts/test-security.mjs`（不需要服务，临时库） |
+| moderation | 37 | `node scripts/test-moderation.mjs`（不需要服务，临时库） |
 | assets | 76 | `node scripts/test-assets.mjs`（不需要服务，查 `public/images` 与裁切脚本） |
 | tourney | 54 | `node scripts/test-tourney.mjs`（不需要服务） |
 | tourney-api | 34 | 起实例 → `TEST_BASE=... node scripts/test-tourney-api.mjs` |
@@ -330,6 +332,7 @@ sed -n '10,32p' docs/ROADMAP.md
 | `docs/DECORATION.md` | 装饰系统的设计约束 | 碰商店之前 |
 | `docs/ART.md` | 像素素材的目录、画风、断图规则、动效约束 | 加图或改视觉之前 |
 | `docs/DISTRIBUTION.md` | 发布流程、安装包状态 | 发布之前 |
+| `docs/MODERATION.md` | 自动过滤与异常扫描的全部规则、阈值、做不到的事 | 改规则之前 |
 
 ---
 
