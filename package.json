@@ -16,7 +16,8 @@
     "test:security": "node scripts/test-security.mjs",
     "test:moderation": "node scripts/test-moderation.mjs",
     "review:digest": "node scripts/review-digest.js",
-    "package:client": "node scripts/package-client.mjs"
+    "package:client": "node scripts/package-client.mjs",
+    "test:client": "node scripts/test-client.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
