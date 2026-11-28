@@ -353,6 +353,8 @@ export type TourneyMeResponse = {
   behavior: { signals: { kind: string; w: number; n: number }[]; total: number; needsReview: boolean };
   career: CareerPoint[];
   careerTotals: CareerTotals;
+  /** 进行中的赛季 + 自己在这一季的位置（这季还没打就是 null）。 */
+  season: { season: SeasonRecord; you: SeasonBoardRow | null } | null;
 };
 
 export type SettledMatch = {
@@ -438,6 +440,114 @@ export type TourneyLeaderboardResponse = {
   page: number;
   pageSize: number;
   sort: LeaderSortKey;
+};
+
+/**
+ * 赛季（阶段 9 · A 方案）。ELO 不随赛季重置，所以一条赛季记录里有两套数字：
+ * `elo` 是结算时的联赛积分，`seasonMatches / seasonGain` 是**只算这个时间窗口**的场次和净涨分。
+ */
+export type SeasonBoardRow = {
+  rank: number;
+  userId: number;
+  username: string;
+  country: string | null;
+  elo: number;
+  peakElo: number;
+  seasonMatches: number;
+  seasonWins: number;
+  seasonGain: number;
+  tier: TierSummary;
+  frozen: boolean;
+};
+
+export type SeasonRecord = {
+  id: number;
+  number: number;
+  name: string;
+  status: SeasonStatus;
+  startAt: string;
+  endAt: string;
+  description: string | null;
+  /** 已结算：榜已冻结，冠军已定。 */
+  settled: boolean;
+  /** 窗口过了但还没结算。 */
+  overdue: boolean;
+  championId: number | null;
+  champion: { userId: number; username: string; elo: number } | null;
+  /** 进行中的赛季第一名叫领先者，不是冠军。 */
+  leader: { userId: number; username: string; elo: number } | null;
+  players: number;
+  matches: number;
+  podium: SeasonBoardRow[];
+};
+
+/** 个人主页上的历届赛季成绩（只含已结算的赛季）。 */
+export type PlayerSeasonRow = {
+  seasonId: number;
+  number: number;
+  name: string;
+  status: SeasonStatus;
+  rank: number;
+  elo: number;
+  matches: number;
+  wins: number;
+  gain: number;
+  frozenAt: string;
+};
+
+export type TourneySeasonsResponse = {
+  active: SeasonRecord | null;
+  seasons: SeasonRecord[];
+};
+
+export type HallOfFameResponse = {
+  champions: {
+    seasonId: number;
+    number: number;
+    seasonName: string;
+    closedAt: string;
+    userId: number;
+    username: string;
+    country: string | null;
+    elo: number;
+    matches: number;
+    wins: number;
+    tier: TierSummary;
+  }[];
+  records: { key: string; value: number; userId: number; username: string; unit: string }[];
+  legends: {
+    userId: number;
+    username: string;
+    country: string | null;
+    elo: number;
+    careerPeak: number;
+    matches: number;
+    wins: number;
+    bestStreak: number;
+    tier: TierSummary;
+    idleDays: number | null;
+    retired: boolean;
+  }[];
+  counts: { seasons: number; legends: number };
+  seeded: boolean;
+};
+
+export type TourneySeasonDetailResponse = {
+  season: SeasonRecord;
+  standings: SeasonBoardRow[];
+  awards: { kind: string; label: string; detail: string | null; userId: number; username: string }[];
+};
+
+/** 复核队列里的一行：一个人的待复核信号。 */
+export type ReviewRow = {
+  userId: number;
+  username: string;
+  status: string;
+  flags: number;
+  since: string;
+  latest: string;
+  kinds: string[];
+  matches: number;
 };
 
 export type AdminOverview = {
@@ -614,6 +724,42 @@ export type ForumModeration = {
   open: number;
   hidden: Array<{ id: number; title: string; category: string; reason: string | null; hiddenAt: string; author: string }>;
   blocked: Array<{ id: number; username: string; blockedBy: number }>;
+};
+
+/* ------------------------------------------------------------------ */
+/* 自动审核（2026-11）                                                  */
+/* ------------------------------------------------------------------ */
+
+/** 被内容过滤扣下的帖子。没有发布，原文只在这里能看到。 */
+export type ContentHold = {
+  id: number;
+  kind: 'thread' | 'reply';
+  category: string | null;
+  threadId: number | null;
+  title: string | null;
+  body: string;
+  reasons: Array<{ code: string; detail: string }>;
+  status: string;
+  createdAt: string;
+  userId: number;
+  username: string;
+  authorCreated: string;
+};
+
+/** 统计异常的线索行。不是判决，管理台只负责把它排出来。 */
+export type AnomalyRow = {
+  kind: 'burst-window' | 'score-spike' | 'elo-climb' | 'twin-results' | 'fresh-account-top';
+  userId: number;
+  username: string;
+  weight: number;
+  when: string;
+  detail: string;
+};
+
+export type AnomalyResponse = {
+  days: number;
+  rows: AnomalyRow[];
+  summary: { total: number; players: number; kinds: Record<string, number> };
 };
 
 /* ------------------------------------------------------------------ */

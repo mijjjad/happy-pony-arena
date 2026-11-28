@@ -6,6 +6,7 @@ import type { TourneyConfig, TourneyOverview } from '../api';
 import { signed } from '../format';
 import { Reveal, SectionHead } from '../components/UI';
 import { VoxelAvatar, VoxelBadge } from '../components/Voxel';
+import { Art } from '../components/Art';
 import { useLang } from '../i18n';
 
 export function Landing() {
@@ -155,16 +156,19 @@ export function Landing() {
 
           <div className="record-grid">
             <Reveal className="record-card">
+              <Art className="record-icon" src="/steps/step-trophy.webp" aria-hidden="true" />
               <span className="mono record-step">01</span>
               <span className="panel-label">{t('landing.step1Title')}</span>
               <p className="body-copy">{t('landing.step1Text')}</p>
             </Reveal>
             <Reveal delay={80} className="record-card">
+              <Art className="record-icon" src="/steps/step-client.webp" aria-hidden="true" />
               <span className="mono record-step">02</span>
               <span className="panel-label">{t('landing.step2Title')}</span>
               <p className="body-copy">{t('landing.step2Text')}</p>
             </Reveal>
             <Reveal delay={160} className="record-card">
+              <Art className="record-icon" src="/steps/step-rating.webp" aria-hidden="true" />
               <span className="mono record-step">03</span>
               <span className="panel-label">{t('landing.step3Title')}</span>
               <p className="body-copy">{t('landing.step3Text')}</p>
@@ -258,6 +262,26 @@ export function Landing() {
                 </Link>
               </div>
             </Reveal>
+          </div>
+        </div>
+      </section>
+
+      {/* 官方赛季一结束成绩就没了。这一条是那条主张唯一的实际去处。 */}
+      <section className="section section-tight">
+        <div className="wrap">
+          <div className="book-strip">
+            <div className="book-strip-copy">
+              <span className="panel-label">{t('landing.bookTitle')}</span>
+              <p className="body-copy">{t('landing.bookText')}</p>
+            </div>
+            <div className="book-strip-links">
+              <Link to="/seasons" className="btn btn-ghost btn-sm">
+                {t('landing.bookSeasons')}
+              </Link>
+              <Link to="/hall-of-fame" className="btn btn-ghost btn-sm">
+                {t('landing.bookHall')}
+              </Link>
+            </div>
           </div>
         </div>
       </section>

@@ -8,6 +8,7 @@ import { Landing } from './pages/Landing';
 import { Leaderboard } from './pages/Leaderboard';
 import { Seasons } from './pages/Seasons';
 import { SeasonDetail } from './pages/SeasonDetail';
+import { HallOfFame } from './pages/HallOfFame';
 import { Matches } from './pages/Matches';
 import { MatchDetail } from './pages/MatchDetail';
 import { Profile } from './pages/Profile';
@@ -81,6 +82,7 @@ export function App() {
               <Route path="/ladder" element={<Leaderboard />} />
               <Route path="/seasons" element={<Seasons />} />
               <Route path="/seasons/:id" element={<SeasonDetail />} />
+              <Route path="/hall-of-fame" element={<HallOfFame />} />
               <Route path="/matches" element={<Matches />} />
               <Route path="/matches/:id" element={<MatchDetail />} />
               <Route path="/players/:username" element={<Profile />} />

@@ -99,7 +99,8 @@ router.get('/threads/:id', (req, res) => {
 router.post('/threads', requireAuth, (req, res) => {
   const result = createThread(req.user, req.body);
   if (result.error) return res.status(result.status || 400).json({ error: result.error });
-  res.status(201).json(result);
+  // 202 = 收下了，但现在还没出现在论坛上。作者看到的是「等人工看一眼」。
+  res.status(result.held ? 202 : 201).json(result);
 });
 
 router.patch('/threads/:id', requireAuth, (req, res) => {
@@ -117,7 +118,7 @@ router.delete('/threads/:id', requireAuth, (req, res) => {
 router.post('/threads/:id/replies', requireAuth, (req, res) => {
   const result = createReply(req.user, req.params.id, req.body);
   if (result.error) return res.status(result.status || 400).json({ error: result.error });
-  res.status(201).json(result);
+  res.status(result.held ? 202 : 201).json(result);
 });
 
 router.patch('/posts/:id', requireAuth, (req, res) => {

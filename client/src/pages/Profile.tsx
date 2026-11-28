@@ -6,6 +6,7 @@ import { api, useApi } from '../api';
 import type {
   CareerPoint,
   CareerTotals,
+  PlayerSeasonRow,
   ProfileResponse,
   TourneyHistoryPoint,
   TourneyMatch,
@@ -24,8 +25,10 @@ import {
   backgroundStyle,
   frameClass,
   glowClass,
+  cosmeticArt,
   useWornCosmetics
 } from '../components/Cosmetics';
+import { Art } from '../components/Art';
 import { useLang } from '../i18n';
 
 const TABS = [
@@ -43,6 +46,8 @@ type TourneyPlayerResponse = {
   history: TourneyHistoryPoint[];
   career?: CareerPoint[];
   careerTotals?: CareerTotals;
+  /** 结算过的赛季成绩。没有赛季数据时是空数组，不是 undefined。 */
+  seasons?: PlayerSeasonRow[];
 };
 
 export function Profile() {
@@ -143,20 +148,31 @@ export function Profile() {
     key: 'unranked', name: t('common.unranked'), min: 0, max: null, color: '#98a1b0',
     progress: 0, toNext: 0, nextName: null
   };
+  const frameArt = cosmeticArt(worn.avatar_frame?.key);
   const elo = ranked ? tp!.elo : null;
   const shownElo = ranked ? tp!.elo : 0;
 
   return (
     <>
       <section
-        className={`profile-hero ${worn.background ? 'has-cosmetic-bg' : ''}`}
-        style={{ '--tier-color': tier.color, ...backgroundStyle(worn) } as CSSProperties}
+        className={`profile-hero ${worn.background ? 'has-cosmetic-bg' : 'has-default-bg'}`}
+        style={
+          {
+            '--tier-color': tier.color,
+            ...(backgroundStyle(worn) ?? {
+              backgroundImage: 'url(/brand/profile-default.webp)',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center'
+            })
+          } as CSSProperties
+        }
       >
         <div className="wrap">
           <div className="profile-hero-inner">
             <div className="profile-avatar-block">
-              <span className={`avatar-frame ${frameClass(worn)}`}>
+              <span className={`avatar-frame ${frameClass(worn)} ${frameArt ? 'has-art' : ''}`}>
                 <VoxelAvatar username={player.username} size={104} />
+                {frameArt ? <Art className="avatar-frame-art" src={frameArt} aria-hidden="true" /> : null}
               </span>
               <span className="profile-avatar-tier mono" style={{ color: tier.color }}>
                 {tier.name}
@@ -336,6 +352,32 @@ export function Profile() {
                     </Link>
                   ) : null}
                 </div>
+
+                {/*
+                  赛季会结束，这里的记录不会。板上钉钉的数字来自结算那一刻，
+                  谁后来打到多高都改不了这一行。
+                */}
+                {tourney.data?.seasons?.length ? (
+                  <div className="season-record">
+                    <span className="panel-label">{t('profile.seasonRecord')}</span>
+                    <ul className="season-record-list">
+                      {tourney.data.seasons.map((row) => (
+                        <li key={row.seasonId}>
+                          <Link to={`/seasons/${row.seasonId}`} className="season-record-name">
+                            {row.name}
+                          </Link>
+                          <span className="mono season-record-rank">
+                            {row.rank === 1 ? '#1' : `#${row.rank}`}
+                          </span>
+                          <span className="mono season-record-elo">{row.elo}</span>
+                          <span className="mono season-record-meta">
+                            {row.matches} {t('profile.seasonGames')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}

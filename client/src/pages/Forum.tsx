@@ -8,6 +8,7 @@ import { timeAgo } from '../format';
 import { EmptyState, ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { PlayerIdentity } from '../components/PlayerIdentity';
 import { useLang } from '../i18n';
+import { Art } from '../components/Art';
 
 /**
  * 论坛列表（docs/ROADMAP.md 阶段 7a-4）。
@@ -28,15 +29,18 @@ export function ThreadCategoryChip({
   label,
   count,
   active,
+  icon,
   onClick
 }: {
   label: string;
   count?: number;
   active: boolean;
+  icon?: string;
   onClick: () => void;
 }) {
   return (
     <button type="button" className={`forum-chip ${active ? 'is-active' : ''}`} onClick={onClick}>
+      {icon ? <Art className="forum-chip-icon" src={icon} aria-hidden="true" /> : null}
       <span>{label}</span>
       {typeof count === 'number' ? <span className="forum-chip-count mono">{count}</span> : null}
     </button>
@@ -112,6 +116,12 @@ export function Forum() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       setComposerOpen(false);
+      // 202：帖子没被拒，只是被自动过滤扣下了，等管理员看一眼。别把作者送去 404。
+      if (data.held) {
+        toast('Held for review — an admin will look at it. Nothing was thrown away.');
+        list.reload();
+        return;
+      }
       toast(t('forum.composerPost'));
       navigate(`/forum/${data.id}`);
     } catch (error) {
@@ -181,6 +191,7 @@ export function Forum() {
                 label={lang === 'zh' ? cat.zh : cat.name}
                 count={counts[cat.key] || 0}
                 active={category === cat.key}
+                icon={`/forum/cat-${cat.key}.webp`}
                 onClick={() => setParam({ category: cat.key, page: null })}
               />
             ))}
@@ -215,7 +226,10 @@ export function Forum() {
                       <span className="forum-row-name">{thread.title}</span>
                     </div>
                     <div className="forum-row-meta">
-                      <span className="forum-cat mono">{categoryName(thread.category)}</span>
+                      <span className="forum-cat mono">
+                        <Art className="forum-cat-icon" src={`/forum/cat-${thread.category}.webp`} aria-hidden="true" />
+                        {categoryName(thread.category)}
+                      </span>
                       <PlayerIdentity
                         username={thread.author.username}
                         size={20}
@@ -244,7 +258,7 @@ export function Forum() {
             search || category ? (
               <EmptyState title={t('forum.noResults')} text={t('forum.noResultsText')} />
             ) : (
-              <EmptyState title={t('forum.empty')} text={t('forum.emptyText')} />
+              <EmptyState title={t('forum.empty')} text={t('forum.emptyText')} art="/empty/empty-forum.webp" />
             )
           ) : null}
 

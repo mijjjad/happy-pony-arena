@@ -128,7 +128,16 @@ export function Matches() {
           {error ? <ErrorState message={error} /> : null}
 
           {!loading && !error && data && data.rows.length === 0 ? (
-            <EmptyState title={t('matches.emptyTitle')} text={t('matches.emptyText')} />
+            <EmptyState
+              title={t('matches.emptyTitle')}
+              text={t('matches.emptyText')}
+              art="/empty/empty-ledger.webp"
+              action={
+                <Link className="btn btn-ghost btn-sm" to="/rules">
+                  {t('matches.emptyCta')}
+                </Link>
+              }
+            />
           ) : null}
 
           {!loading && !error && data && data.rows.length > 0 ? (

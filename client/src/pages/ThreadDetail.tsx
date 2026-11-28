@@ -67,9 +67,15 @@ export function ThreadDetail() {
     }
   };
 
+  // 回复被自动过滤扣下时后端返回 202 + held，不是错误；说清楚它去哪了。
   const sendReply = () =>
     run(
-      () => api.post(`/api/forum/threads/${id}/replies`, { body: reply }),
+      async () => {
+        const result = (await api.post(`/api/forum/threads/${id}/replies`, { body: reply })) as
+          | { held?: boolean }
+          | undefined;
+        if (result?.held) toast('Held for review — an admin will look at it.');
+      },
       () => setReply('')
     );
 

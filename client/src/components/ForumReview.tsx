@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Check, EyeOff, Trash2, X } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { ForumModeration, ForumReport, ForumReportList } from '../api';
+import type { ContentHold, ForumModeration, ForumReport, ForumReportList } from '../api';
 import { timeAgo } from '../format';
 import { EmptyState, ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { useLang } from '../i18n';
@@ -26,14 +26,43 @@ export function ForumReview({ onChanged }: { onChanged?: () => void }) {
   const [action, setAction] = useState<'none' | 'hide' | 'delete'>('hide');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // 扣下的内容：点开才看全文，默认看标题和命中的规则。
+  const [pendingHold, setPendingHold] = useState<{ hold: ContentHold; action: 'approve' | 'discard' } | null>(null);
+  const [expanded, setExpanded] = useState<number | null>(null);
 
   const queue = useApi<ForumReportList>(`/api/forum/reports?status=${status}&pageSize=50`);
   const moderation = useApi<ForumModeration>('/api/forum/moderation');
+  const holds = useApi<{ rows: ContentHold[] }>('/api/admin/holds?status=open');
 
   const refresh = () => {
     queue.reload();
     moderation.reload();
+    holds.reload();
     onChanged?.();
+  };
+
+  const decideHold = async () => {
+    if (!pendingHold) return;
+    setBusy(true);
+    try {
+      await api.post(`/api/admin/holds/${pendingHold.hold.id}/${pendingHold.action}`, {});
+      toast(pendingHold.action === 'approve' ? 'Published.' : 'Discarded.');
+      setPendingHold(null);
+      refresh();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const HOLD_LABEL: Record<string, string> = {
+    'link-from-new-account': '新号带链接',
+    'too-many-links': '链接太多',
+    'link-only': '只有链接',
+    solicitation: '卖号 / 代打 / 拉群',
+    'duplicate-body': '重复内容',
+    flood: '短时间刷帖'
   };
 
   const open = (report: ForumReport) => {
@@ -67,6 +96,66 @@ export function ForumReview({ onChanged }: { onChanged?: () => void }) {
           {queue.data?.total ?? 0} {status === 'open' ? t('forum.adminOpen') : status}
         </span>
       </div>
+
+      {/*
+        自动过滤扣下的帖子排在最上面：这些东西**没有发布**，
+        所以「待处理」和「待审核举报」是两件事，混在一起会让人以为论坛已经脏了。
+      */}
+      {holds.data?.rows.length ? (
+        <div style={{ marginBottom: 22 }}>
+          <div className="panel-head">
+            <span className="panel-label">Held by the filter</span>
+            <span className="mono panel-season">{holds.data.rows.length} not published</span>
+          </div>
+          <p className="admin-note">
+            These never reached the forum. Approve publishes them as they were written; discard drops them.
+            The filter is rules, not judgement — a new player posting a Discord invite lands here too.
+          </p>
+          {holds.data.rows.map((hold) => (
+            <div className="forum-review-row" key={hold.id}>
+              <div className="forum-review-main">
+                <div className="forum-review-title">
+                  {hold.kind === 'thread' ? hold.title : `reply in thread #${hold.threadId}`}
+                </div>
+                <button
+                  type="button"
+                  className="forum-review-excerpt"
+                  style={{ textAlign: 'left', background: 'none', border: 0, cursor: 'pointer', padding: 0 }}
+                  onClick={() => setExpanded(expanded === hold.id ? null : hold.id)}
+                >
+                  {expanded === hold.id ? hold.body : `${hold.body.slice(0, 160)}${hold.body.length > 160 ? '…' : ''}`}
+                </button>
+                <div className="forum-review-meta">
+                  <span>{hold.username}</span>
+                  <span>{hold.kind === 'thread' ? hold.category : 'reply'}</span>
+                  {hold.reasons.map((reason) => (
+                    <span key={reason.code} className="forum-review-reason" title={reason.detail}>
+                      {HOLD_LABEL[reason.code] || reason.code}
+                    </span>
+                  ))}
+                  <span>{timeAgo(hold.createdAt)}</span>
+                </div>
+              </div>
+              <div className="forum-review-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => setPendingHold({ hold, action: 'approve' })}
+                >
+                  <Check size={13} /> Approve
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost btn-danger"
+                  onClick={() => setPendingHold({ hold, action: 'discard' })}
+                >
+                  <Trash2 size={13} /> Discard
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       <div className="forum-chips" style={{ marginBottom: 14 }}>
         {[
@@ -174,6 +263,26 @@ export function ForumReview({ onChanged }: { onChanged?: () => void }) {
           )}
         </div>
       </div>
+
+      <Modal
+        open={Boolean(pendingHold)}
+        title={pendingHold?.action === 'approve' ? 'Publish this?' : 'Discard this?'}
+        onClose={() => setPendingHold(null)}
+      >
+        <p className="modal-text">
+          {pendingHold?.action === 'approve'
+            ? 'It goes up now, under the author’s name, as written. The author is not notified.'
+            : 'It is dropped for good. The author sees nothing — their post simply never appears.'}
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-ghost" onClick={() => setPendingHold(null)}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" onClick={decideHold} disabled={busy}>
+            {busy ? 'Working…' : pendingHold?.action === 'approve' ? 'Publish' : 'Discard'}
+          </button>
+        </div>
+      </Modal>
 
       <Modal open={Boolean(target)} title="Review report" onClose={() => setTarget(null)}>
         <div className="forum-composer">

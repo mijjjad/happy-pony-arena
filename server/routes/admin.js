@@ -1,8 +1,14 @@
 import express from 'express';
+import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 import { db } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { audit, getActiveSeason, loadMatchRows, matchShape, seasonShape } from '../lib.js';
 import { closeSeason, startNextSeason } from '../season.js';
+import { settleSeason } from '../season-tourney.js';
+import { clearReview, pendingReview } from '../review.js';
+import { approveHold, discardHold, listHolds } from '../moderation.js';
+import { anomalySummary, scanAnomalies } from '../anomaly.js';
 import { rejectMatch, verifyMatch } from '../verify.js';
 
 const router = express.Router();
@@ -103,6 +109,25 @@ router.patch('/users/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * 重置某个人的密码。
+ *
+ * 没有邮件服务，所以"忘记密码"只能由管理员发一个临时密码，口头或私信交给本人，
+ * 让他登录后自己改掉。密码只在这次响应里出现一次，库里只存 hash。
+ */
+router.post('/users/:id/reset-password', (req, res) => {
+  const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+  if (user.role === 'dev' && req.user.role !== 'dev') {
+    return res.status(403).json({ error: 'Only a developer can reset a developer account.' });
+  }
+
+  const password = randomBytes(9).toString('base64url'); // 12 位，够一次登录用
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), user.id);
+  audit(req.user.id, 'user.password.reset', `password reset for ${user.username}`);
+  res.json({ ok: true, username: user.username, password });
+});
+
 router.get('/matches', (req, res) => {
   const status = String(req.query.status || 'pending');
   const rows = db
@@ -137,10 +162,85 @@ router.post('/matches/:id/review', (req, res) => {
   }
 });
 
+/**
+ * 复核队列：谁的行为标记在等着人看。
+ *
+ * 这是"信任"唯一能落地的地方 —— 自动处罚会先打死自己人（0 杀打辅助也算标记），
+ * 所以这里只列证据，摘人这一步由人按。
+ */
+router.get('/review', (req, res) => {
+  res.json({ rows: pendingReview(100) });
+});
+
+/** 复核通过：清掉这个人的待复核标记。不改分数、不发通知。 */
+router.post('/review/:userId/clear', (req, res) => {
+  const userId = Number(req.params.userId);
+  const user = db.prepare('SELECT id, username FROM users WHERE id = ?').get(userId);
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+  const cleared = clearReview(userId);
+  audit(req.user.id, 'review.clear', `${cleared} signal(s) cleared for ${user.username}`);
+  res.json({ ok: true, cleared });
+});
+
+/* ------------------------------------------------------------------ */
+/* 自动审核：扣下的内容 + 统计异常                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 被内容过滤扣下的帖子。
+ *
+ * 队列里的东西**没有发布**，所以作者和读者都看不到；Approve 才真的插进去。
+ * 这也是为什么这里需要「原文」：不给人看原文，就没法判断该不该发。
+ */
+router.get('/holds', (req, res) => {
+  const status = String(req.query.status || 'open');
+  res.json({ rows: listHolds(status, 100) });
+});
+
+router.post('/holds/:id/approve', (req, res) => {
+  const result = approveHold(Number(req.params.id), req.user.id);
+  if (result.error) return res.status(result.status || 400).json({ error: result.error });
+  audit(req.user.id, 'hold.approve', `#${req.params.id} -> ${result.kind} ${result.id}`);
+  res.json(result);
+});
+
+router.post('/holds/:id/discard', (req, res) => {
+  const result = discardHold(Number(req.params.id), req.user.id);
+  if (result.error) return res.status(result.status || 400).json({ error: result.error });
+  audit(req.user.id, 'hold.discard', `#${req.params.id}`);
+  res.json(result);
+});
+
+/**
+ * 统计异常扫描。只读：每次打开都按当前规则重算，不写库。
+ * 传 ?days=90 可以放宽到三个月。
+ */
+router.get('/anomalies', (req, res) => {
+  const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+  const rows = scanAnomalies(db, { days });
+  res.json({ days, rows, summary: anomalySummary(rows) });
+});
+
 router.post('/seasons/:id/close', (req, res) => {
   try {
+    // 先走旧的 5v5 收尾（幂等、没有数据时什么都不做），再把锦标赛积分榜冻结。
+    // 关季 = 冻结那一刻的成绩，不是把所有人的分数清零。
     const season = closeSeason(Number(req.params.id), req.user.id);
-    res.json({ ok: true, season: seasonShape(season) });
+    const settled = settleSeason(Number(req.params.id), req.user.id);
+    res.json({ ok: true, season: seasonShape(settled.season), players: settled.players ?? 0 });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+/**
+ * 结算锦标赛赛季：冻结积分榜、写冠军 / 前十成就、把赛季标成 ended。
+ * 幂等，重复点不会覆盖历史。旧 5v5 的 /seasons/:id/close 保留不动。
+ */
+router.post('/seasons/:id/settle', (req, res) => {
+  try {
+    const result = settleSeason(Number(req.params.id), req.user.id);
+    res.json({ ok: true, settled: result.settled, players: result.players ?? 0, season: seasonShape(result.season) });
   } catch (error) {
     res.status(400).json({ error: error.message });
   }

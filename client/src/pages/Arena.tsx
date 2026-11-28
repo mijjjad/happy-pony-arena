@@ -19,10 +19,17 @@ import { isDesktop, readLocalResults } from '../desktop';
 import { useLang } from '../i18n';
 import { EloChart } from '../components/EloChart';
 import { EmptyState, ErrorState, StatCard, useToast } from '../components/UI';
+import { FirstRun } from '../components/FirstRun';
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
   return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function daysLeft(endAt: string) {
+  const ms = new Date(endAt).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return null;
+  return Math.max(0, Math.ceil(ms / 864e5));
 }
 
 function Delta({ value }: { value: number | null }) {
@@ -51,6 +58,9 @@ export function Arena() {
 
   const profile = me.data?.profile ?? null;
   const placementTotal = cfg.data?.placementCount ?? 5;
+  const season = me.data?.season?.season ?? null;
+  const you = me.data?.season?.you ?? null;
+  const days = season ? daysLeft(season.endAt) : null;
 
   async function startScoring() {
     setBusy(true);
@@ -139,7 +149,19 @@ export function Arena() {
 
                 {me.error ? <ErrorState message={me.error} /> : null}
 
-                {profile && !profile.placementDone ? (
+                {/* 第一场比赛之前，先告诉他这三步是什么关系。之后再出现就是噪音。 */}
+                {profile && !profile.matches ? (
+                  <FirstRun
+                    linked={Boolean(profile.linked)}
+                    matches={profile.matches}
+                    desktop={desktop}
+                    busy={busy}
+                    onStart={startScoring}
+                  />
+                ) : null}
+
+                {/* 第一场之前由 FirstRun 说明"五场定级"，这里不再重复一遍 0/5。 */}
+                {profile && !profile.placementDone && profile.matches > 0 ? (
                   <div className="arena-placement">
                     <div className="arena-placement-head">
                       <span className="arena-placement-title">{t('arena.placementTitle')}</span>
@@ -189,6 +211,34 @@ export function Arena() {
                 </button>
 
                 <p className="arena-hint">{t('arena.syncHint')}</p>
+
+                {/*
+                  赛季这一行是"持续记录"最直接的回报：官方赛季结束成绩就没了，
+                  这里能告诉你这一季你处在什么位置、还剩几天。
+                */}
+                {season ? (
+                  <div className="arena-season">
+                    <Link to={`/seasons/${season.id}`} className="arena-season-name">
+                      {season.name}
+                    </Link>
+                    <span className="mono arena-season-days">
+                      {season.overdue
+                        ? t('arena.seasonOverdue')
+                        : days !== null
+                          ? t('arena.seasonDays', { n: days })
+                          : '—'}
+                    </span>
+                    <span className="mono arena-season-line">
+                      {you
+                        ? t('arena.seasonYou', {
+                            rank: you.rank,
+                            n: you.seasonMatches,
+                            delta: `${you.seasonGain > 0 ? '+' : ''}${you.seasonGain}`
+                          })
+                        : t('arena.seasonNone')}
+                    </span>
+                  </div>
+                ) : null}
 
                 {readError ? (
                   <div className="arena-alert">
@@ -364,7 +414,7 @@ export function Arena() {
                   ))}
                 </div>
               ) : (
-                <EmptyState title={t('arena.emptyTitle')} text={t('arena.emptyText')} />
+                <EmptyState title={t('arena.emptyTitle')} text={t('arena.emptyText')} art="/empty/empty-arena.webp" />
               )}
             </article>
           </div>

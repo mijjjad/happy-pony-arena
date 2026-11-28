@@ -5333,3 +5333,879 @@ th:hover .th-idle-icon { opacity: 0.45; }
   padding: 0 34px 0 12px;
   align-self: center;
 }
+
+/* ---------- pixel art that ships with the shop ---------- */
+
+/* Frames are real art now. The asset has a hollow centre, so it sits over the
+   avatar as an overlay instead of painting a gradient border behind it.
+   Kept as a grace: any catalogue key without art falls back to the CSS frames
+   above, so the shop never ships a broken image. */
+.avatar-frame.has-art {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.avatar-frame-art {
+  position: absolute;
+  inset: -9px;
+  width: calc(100% + 18px);
+  height: calc(100% + 18px);
+  pointer-events: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+
+/* Shop card: a frame preview is a portrait with the actual frame on top. */
+.shop-frame-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+}
+
+.shop-frame-portrait {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(160deg, rgba(245, 242, 234, 0.22), rgba(17, 18, 27, 0.92));
+  color: var(--soft);
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.shop-frame-art {
+  position: absolute;
+  inset: -10px;
+  width: calc(100% + 20px);
+  height: calc(100% + 20px);
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+/* Background preview: when there is art, the art is the card. */
+.shop-preview-background.has-art {
+  border-color: rgba(245, 242, 234, 0.22);
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+}
+
+/* A purchased backdrop is a pixel scene; keep the pixels hard when it scales. */
+.profile-hero.has-cosmetic-bg { image-rendering: pixelated; }
+
+/* ---------- forum category icons ---------- */
+
+.forum-chip-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  opacity: 0.78;
+  transition: opacity 140ms ease;
+}
+
+.forum-chip:hover .forum-chip-icon,
+.forum-chip.is-active .forum-chip-icon {
+  opacity: 1;
+}
+
+/* ---------- default profile backdrop ---------- */
+
+/* Everyone gets a backdrop, not just buyers: the free one is quiet scenery that
+   sits behind the name, the shop ones are louder. Nothing here is a reward —
+   it keeps "all players equal" true at the visual layer too. */
+.profile-hero.has-default-bg {
+  position: relative;
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+}
+
+.profile-hero.has-default-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(17, 18, 27, 0.42) 0%, rgba(17, 18, 27, 0.82) 58%, var(--space) 100%);
+  pointer-events: none;
+}
+
+.profile-hero.has-default-bg .wrap { position: relative; z-index: 1; }
+
+/* ---------- empty states with art ---------- */
+
+/* An empty screen is the first screen a new player sees, so it gets a picture
+   instead of a dashed box. The art is a 16:9 vignette drawn on the page colour,
+   framed like a screenshot so it reads as a picture rather than a bleed. */
+.empty-state.has-art {
+  border-style: solid;
+  border-color: var(--line);
+  padding: 26px 26px 34px;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 0%, rgba(143, 92, 240, 0.10), transparent 70%),
+    rgba(23, 26, 38, 0.45);
+}
+
+.empty-art {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45);
+  image-rendering: pixelated;
+  margin-bottom: 6px;
+}
+
+/* =========================================================
+   MOTION PASS — idle life for the art
+   Everything here is transform / opacity / filter(brightness) only, durations
+   are deliberately slow, and the global prefers-reduced-motion rule above
+   already freezes all of it. Nothing animates a number or a table.
+   ========================================================= */
+
+/* Worn avatar frames breathe. The frame is a picture, so the motion is on the
+   picture, not on a gradient behind it. */
+@keyframes frame-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes frame-glow {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+
+/* Pixel halo: a two-step bob, so it reads as 8-bit rather than smooth. */
+.frame-pixel-halo .avatar-frame-art {
+  animation: frame-bob 4.2s steps(2, end) infinite;
+}
+
+/* Violet pulse: slow breathing, matching the CSS ring it replaced. */
+.frame-violet-pulse .avatar-frame-art {
+  animation: frame-glow 3.6s ease-in-out infinite;
+}
+
+/* Gold ring: barely moves, just warms and cools. */
+.frame-gold-ring .avatar-frame-art {
+  animation: frame-glow 6.4s ease-in-out infinite;
+}
+
+/* The shop card comes alive on hover: the frame bobs, the backdrop pans. */
+.shop-card:hover .shop-frame-art,
+.shop-card:focus-within .shop-frame-art {
+  animation: frame-bob 2.6s steps(2, end) infinite;
+}
+
+@keyframes art-pan {
+  from { background-position: 40% 50%; }
+  to { background-position: 60% 50%; }
+}
+
+.shop-card:hover .shop-preview-background.has-art,
+.shop-card:focus-within .shop-preview-background.has-art {
+  animation: art-pan 7s ease-in-out infinite alternate;
+}
+
+/* Empty scenes: only the ones with a light source move. The noticeboard and
+   the ledger stay perfectly still on purpose. */
+@keyframes fire-flicker {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  40% { filter: brightness(1.08) saturate(1.06); }
+  70% { filter: brightness(0.96) saturate(0.98); }
+}
+
+.empty-art[data-scene="empty-forum"] { animation: fire-flicker 2.8s steps(3, end) infinite; }
+
+@keyframes lantern-breathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.05); }
+}
+
+.empty-art[data-scene="empty-arena"] { animation: lantern-breathe 5.6s ease-in-out infinite; }
+
+@keyframes spot-breathe {
+  0%, 100% { filter: brightness(0.98) contrast(1); }
+  50% { filter: brightness(1.06) contrast(1.02); }
+}
+
+.empty-art[data-scene="empty-ladder"] { animation: spot-breathe 7.2s ease-in-out infinite; }
+
+/* Profile hero: the backdrop drifts a hair over ~45s. Fast enough to notice if
+   you stare, slow enough that reading never fights it. */
+@keyframes hero-drift {
+  from { background-position: 50% 46%; }
+  to { background-position: 50% 54%; }
+}
+
+.profile-hero.has-default-bg,
+.profile-hero.has-cosmetic-bg {
+  background-position: 50% 50%;
+  animation: hero-drift 46s ease-in-out infinite alternate;
+}
+
+/* ---------- landing: the three steps get pictures ---------- */
+
+.record-icon {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+  margin-bottom: 2px;
+}
+
+/* ---------- forum rows: same icons as the chips ---------- */
+
+.forum-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.forum-cat-icon {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  opacity: 0.7;
+}
+
+/* ---------- build stamp ---------- */
+
+.footer-build {
+  font-size: 11px;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+}
+
+/* ---------- crash screen (last resort) ---------- */
+
+.crash-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 0%, rgba(113, 59, 206, 0.18), transparent 70%),
+    var(--space);
+}
+
+.crash-card {
+  max-width: 520px;
+  width: 100%;
+  padding: 28px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.crash-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+
+.crash-card h1 {
+  font-family: var(--display);
+  font-size: 24px;
+  letter-spacing: 0.01em;
+  margin: 0 0 10px;
+}
+
+.crash-card p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.crash-detail {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.crash-build {
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--dim);
+}
+
+/* ---------- rank insignia: art at large sizes ---------- */
+
+/* The painterly emblem only appears where there is room for it (profile hero).
+   Below 64px the procedural SVG stays, because 8-bit cells survive 38px better
+   than a detailed picture does. */
+.vox-badge.has-art {
+  display: inline-grid;
+  place-items: center;
+}
+
+.tier-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45));
+}
+
+/* ---------- server reachability banner ---------- */
+
+/* Shown only when /api/health has actually failed. The point is to separate
+   "the server is down" from "you have no matches yet" — on a desktop shell
+   those two look identical otherwise. */
+.server-banner {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  font-size: 12.5px;
+  color: #241a06;
+  background: linear-gradient(180deg, var(--gold), var(--gold-deep));
+  border-bottom: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.server-banner-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  background: #b3261e;
+  border-radius: 50%;
+  animation: banner-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes banner-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.server-banner-text {
+  flex: 1 1 auto;
+  line-height: 1.35;
+}
+
+.server-banner-retry {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  font-size: 11px;
+  border: 1.5px solid rgba(36, 26, 6, 0.55);
+  border-radius: 999px;
+  background: transparent;
+  color: #241a06;
+  cursor: pointer;
+}
+
+.server-banner-retry:hover {
+  background: rgba(36, 26, 6, 0.12);
+}
+
+.empty-action {
+  margin-top: 14px;
+}
+
+/* ---------- arena: current season line ---------- */
+
+.arena-season {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.arena-season-name {
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.arena-season-name:hover {
+  border-bottom-color: rgba(244, 201, 77, 0.6);
+}
+
+.arena-season-days {
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.arena-season-line {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.ladder-seasons-link {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ---------- profile: frozen season record ---------- */
+
+.season-record {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.season-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.season-record-list li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  grid-template-areas:
+    'name rank elo'
+    'meta meta meta';
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 12px;
+}
+
+.season-record-name {
+  grid-area: name;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.season-record-name:hover {
+  border-bottom-color: rgba(244, 201, 77, 0.6);
+}
+
+.season-record-rank {
+  grid-area: rank;
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.season-record-elo {
+  grid-area: elo;
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.season-record-meta {
+  grid-area: meta;
+  font-size: 10.5px;
+  opacity: 0.55;
+}
+
+/* ---------- arena: first-run stepper ---------- */
+
+.first-run {
+  position: relative;
+  margin-bottom: 18px;
+  padding: 16px 18px 14px;
+  border: 1px dashed rgba(244, 201, 77, 0.28);
+  border-radius: 14px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(113, 59, 206, 0.16), transparent 62%),
+    rgba(255, 255, 255, 0.015);
+}
+
+.first-run-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.first-run-hint {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.45;
+}
+
+.first-run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.first-run-step {
+  display: grid;
+  grid-template-columns: 18px 22px 1fr;
+  align-items: start;
+  gap: 10px;
+}
+
+.first-run-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  color: rgba(245, 242, 234, 0.35);
+}
+
+.first-run-step.is-done .first-run-mark {
+  color: var(--gold);
+}
+
+.first-run-index {
+  font-size: 11px;
+  line-height: 18px;
+  color: rgba(245, 242, 234, 0.4);
+}
+
+.first-run-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.first-run-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.first-run-text {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.first-run-step.is-done .first-run-title {
+  color: rgba(245, 242, 234, 0.6);
+}
+
+.first-run-step.is-done .first-run-index {
+  color: rgba(244, 201, 77, 0.55);
+}
+
+.first-run-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+.first-run-foot-note {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+/* ---------- hall of fame ---------- */
+
+/* Gold on deep black, no neon. The rest of the site is purple; this wall is
+   deliberately a different room. */
+.hof-hero {
+  position: relative;
+  padding: 54px 0 38px;
+  border-bottom: 1px solid rgba(244, 201, 77, 0.18);
+  background:
+    radial-gradient(90% 140% at 50% -30%, rgba(244, 201, 77, 0.16), transparent 62%),
+    linear-gradient(180deg, rgba(20, 16, 8, 0.9), transparent);
+}
+
+.hof-hero .eyebrow {
+  color: var(--gold);
+}
+
+.hof-hero-stats {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 201, 77, 0.75);
+}
+
+.hof-dot {
+  opacity: 0.4;
+}
+
+.hof-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.hof-record {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 16px 14px;
+  border: 1px solid rgba(244, 201, 77, 0.18);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(244, 201, 77, 0.07), rgba(255, 255, 255, 0.012));
+  text-decoration: none;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.hof-record:hover {
+  border-color: rgba(244, 201, 77, 0.45);
+  transform: translateY(-2px);
+}
+
+.hof-record-icon {
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.hof-record-label {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.5);
+}
+
+.hof-record-value {
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--gold);
+}
+
+.hof-record-unit {
+  font-size: 10.5px;
+  color: rgba(245, 242, 234, 0.45);
+}
+
+.hof-record-holder {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hof-champions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.hof-champion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid rgba(244, 201, 77, 0.22);
+  border-radius: 14px;
+  background: radial-gradient(120% 100% at 20% 0%, rgba(244, 201, 77, 0.12), transparent 60%);
+  text-decoration: none;
+  transition: border-color 0.18s ease;
+}
+
+.hof-champion:hover {
+  border-color: rgba(244, 201, 77, 0.5);
+}
+
+.hof-champion-season {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(244, 201, 77, 0.8);
+}
+
+.hof-champion-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hof-champion-elo {
+  font-size: 11px;
+  color: rgba(245, 242, 234, 0.6);
+}
+
+.hof-champion-record {
+  font-size: 10.5px;
+  color: rgba(245, 242, 234, 0.4);
+}
+
+.hof-table tbody tr.is-retired {
+  opacity: 0.55;
+}
+
+.hof-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hof-player a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hof-player a:hover {
+  text-decoration: underline;
+}
+
+.hof-retired {
+  padding: 1px 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.seasons-hall-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 12.5px;
+}
+
+/* ---------- landing: record book strip ---------- */
+
+.book-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 28px;
+  justify-content: space-between;
+  padding: 20px 22px;
+  border: 1px solid rgba(244, 201, 77, 0.16);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(244, 201, 77, 0.05), rgba(255, 255, 255, 0.01));
+}
+
+.book-strip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 56ch;
+}
+
+.book-strip-copy .body-copy {
+  margin: 0;
+}
+
+.book-strip-links {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ---------- admin: signal queue ---------- */
+
+.admin-note {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 80ch;
+}
+
+.signal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.signal-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.2fr) 2fr auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.012);
+}
+
+.signal-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.signal-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.signal-kind {
+  padding: 2px 8px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(244, 201, 77, 0.9);
+  border: 1px solid rgba(244, 201, 77, 0.3);
+  border-radius: 999px;
+}
+
+.signal-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.signal-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.temp-password {
+  margin:  0 0 10px;
+  padding: 14px 16px;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--gold);
+  background: rgba(244, 201, 77, 0.08);
+  border: 1px dashed rgba(244, 201, 77, 0.4);
+  border-radius: 10px;
+  user-select: all;
+}
