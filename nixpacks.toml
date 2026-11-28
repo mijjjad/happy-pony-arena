@@ -8,14 +8,18 @@
 #   JWT_SECRET    fixed random string (otherwise every restart logs everyone out)
 #   RELEASE_*     external installer manifest (see server/routes/client.js)
 
+# 每次构建都从干净的地面开始。Railway 的构建缓存会跨部署保留，上次留下的
+# client/node_modules/.vite 是活的 vite 依赖预构建缓存，npm ci 想删它时 EBUSY (-16)，
+# 整个构建 472 毫秒就挂。先手动删掉，安装就不会撞上它。
+
 [phases.setup]
 nixPkgs = ["nodejs_22", "python3", "gcc", "gnumake"]
 
 [phases.install]
-cmds = ["npm ci --include=dev"]
+cmds = ["rm -rf client/node_modules node_modules && npm ci --include=dev"]
 
 [phases.build]
-cmds = ["npm run build"]
+cmds = ["rm -rf client/node_modules/.vite && npm run build"]
 
 [start]
 cmd = "node server/index.js"
