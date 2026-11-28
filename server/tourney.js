@@ -712,27 +712,99 @@ export function getTourneyHistory(userId, limit = 60) {
     .reverse();
 }
 
-export function tourneyLeaderboard(page = 1, pageSize = 50, search = '') {
-  const offset = (page - 1) * pageSize;
+/**
+ * Ladder query.
+ *
+ * Sorting lives here rather than in SQL string concatenation from the client:
+ * every sort is a named key mapped to a fixed ORDER BY clause, so an unknown
+ * key falls back to ELO instead of reaching the database.
+ *
+ * SORTS with `min: true` are rate statistics. A 1-0 player has a 100% win rate
+ * and an infinite-looking average, so those boards require a minimum number of
+ * settled matches before a player can appear at all. This mirrors the owner's
+ * own rule for the weapon boards: "consider a minimum number of valid ratings".
+ */
+const LEADER_SORTS = {
+  elo: { order: 'r.elo DESC, r.matches DESC, r.user_id ASC', min: false },
+  peak: { order: 'r.peak_elo DESC, r.elo DESC, r.matches DESC', min: false },
+  winRate: { order: 'CAST(r.wins AS REAL) / MAX(r.matches, 1) DESC, r.matches DESC, r.elo DESC', min: true },
+  matches: { order: 'r.matches DESC, r.elo DESC', min: false },
+  kills: { order: 'CAST(r.total_kills AS REAL) / MAX(r.matches, 1) DESC, r.total_kills DESC', min: true },
+  score: { order: 'CAST(r.total_score AS REAL) / MAX(r.matches, 1) DESC, r.total_score DESC', min: true },
+  streak: { order: 'r.streak DESC, r.elo DESC', min: false },
+  bestStreak: { order: 'r.best_streak DESC, r.elo DESC', min: false }
+};
+
+/** Minimum settled matches before a rate board will list a player. */
+export const LEADER_MIN_MATCHES = 10;
+
+export const LEADER_SORT_KEYS = Object.keys(LEADER_SORTS);
+
+/**
+ * Cosmetics for a batch of users, in one query.
+ *
+ * The ladder shows title and glow on every row (docs/DECORATION.md F4: a
+ * decoration nobody else sees is worth nothing). Fetching this per row would be
+ * N+1, so it is a single join with an IN list.
+ */
+function wornForUsers(userIds) {
+  if (!userIds.length) return new Map();
+  const rows = db
+    .prepare(
+      `SELECT w.user_id, i.kind, i.key, i.name, i.rarity
+       FROM cosmetic_worn w
+       JOIN users u ON u.id = w.user_id
+       JOIN cosmetic_items i
+         ON (i.key = w.title AND i.kind = 'title')
+         OR (i.key = w.glow AND i.kind = 'glow')
+       WHERE w.user_id IN (${userIds.map(() => '?').join(',')})
+         AND u.status = 'active'`
+    )
+    .all(...userIds);
+
+  const map = new Map();
+  for (const row of rows) {
+    const entry = map.get(row.user_id) || { title: null, glow: null };
+    if (row.kind === 'title') entry.title = { key: row.key, name: row.name, rarity: row.rarity };
+    if (row.kind === 'glow') entry.glow = { key: row.key, name: row.name, rarity: row.rarity };
+    map.set(row.user_id, entry);
+  }
+  return map;
+}
+
+export function tourneyLeaderboard(page = 1, pageSize = 50, search = '', sort = 'elo') {
+  const key = LEADER_SORTS[sort] ? sort : 'elo';
+  const spec = LEADER_SORTS[key];
+  const size = Math.max(1, Math.min(100, Number(pageSize) || 50));
+  const offset = (Math.max(1, Number(page) || 1) - 1) * size;
   const term = String(search || '').trim();
-  const like = `%${term}%`;
   const filter = term ? 'AND u.username LIKE ?' : '';
-  const args = term ? [like] : [];
+  const args = term ? [`%${term}%`] : [];
+
+  const minClause = spec.min ? `AND r.matches >= ${LEADER_MIN_MATCHES}` : '';
 
   const total = db
     .prepare(
       `SELECT COUNT(*) n FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1 ${filter}`
+       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1
+       ${minClause} ${filter}`
     )
     .get(...args).n;
-  const rows = db
+
+  const raw = db
     .prepare(
       `SELECT r.*, u.username, u.country FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1 ${filter}
-       ORDER BY r.elo DESC, r.matches DESC LIMIT ? OFFSET ?`
+       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1
+       ${minClause} ${filter}
+       ORDER BY ${spec.order} LIMIT ? OFFSET ?`
     )
-    .all(...args, pageSize, offset)
-    .map((r, i) => ({
+    .all(...args, size, offset);
+
+  const worn = wornForUsers(raw.map((r) => r.user_id));
+
+  const rows = raw.map((r, i) => {
+    const cosmetics = worn.get(r.user_id) || { title: null, glow: null };
+    return {
       rank: offset + i + 1,
       id: r.user_id,
       username: r.username,
@@ -744,10 +816,16 @@ export function tourneyLeaderboard(page = 1, pageSize = 50, search = '') {
       losses: r.matches - r.wins,
       winRate: r.matches ? Math.round((r.wins / r.matches) * 1000) / 10 : 0,
       avgKills: r.matches ? Math.round((r.total_kills / r.matches) * 10) / 10 : 0,
+      avgScore: r.matches ? Math.round(r.total_score / r.matches) : 0,
       streak: r.streak,
-      tier: tierSummary(r.elo)
-    }));
-  return { rows, total, page, pageSize };
+      bestStreak: r.best_streak,
+      tier: tierSummary(r.elo),
+      title: cosmetics.title,
+      glow: cosmetics.glow
+    };
+  });
+
+  return { rows, total, page: Number(page) || 1, pageSize: size, sort: key };
 }
 
 export function behaviorSummary(userId) {

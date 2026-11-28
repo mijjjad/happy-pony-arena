@@ -4059,3 +4059,130 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
 }
 .matchDetail-top .back-link { display: inline-flex; }
 .matchDetail-top .eyebrow { margin: 0; }
+
+/* =========================================================
+   Ladder: sortable columns + worn cosmetics on every row
+   (docs/ROADMAP.md stage 4, docs/DECORATION.md F4)
+   ========================================================= */
+
+
+.sort-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  margin: 0 0 12px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: rgba(245, 242, 234, 0.46);
+  max-width: 78ch;
+}
+
+.sort-note-mark {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(244, 201, 77, 0.12);
+  border: 1px solid rgba(244, 201, 77, 0.28);
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* Sortable header cells: same look as a plain th until hovered. */
+.th-sort {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.th-sort:hover { color: var(--gold); }
+.th-sort.is-active { color: var(--gold); }
+
+.th-idle-icon {
+  opacity: 0;
+  transition: opacity 0.15s var(--ease);
+}
+th:hover .th-idle-icon { opacity: 0.45; }
+
+/* Username + worn title on the ladder row. */
+.player-cell-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.player-title-chip {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 77, 0.4);
+  color: var(--gold);
+  background: rgba(244, 201, 77, 0.08);
+  white-space: nowrap;
+}
+
+.podium-title-chip {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 201, 77, 0.4);
+  color: var(--gold);
+  margin-top: -4px;
+}
+
+
+/* Streak cells must not shift the row when they flip between "W2" and "—". */
+.ladder-table .streak-win,
+.ladder-table .streak-loss {
+  display: inline-block;
+  min-width: 2.4ch;
+  text-align: right;
+}
+.ladder-table td.num .mono { font-variant-numeric: tabular-nums; }
+
+.board-caption {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(245, 242, 234, 0.55);
+  max-width: 82ch;
+}
+.board-caption-label {
+  margin-right: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.34);
+}
+.board-caption strong { color: var(--gold); font-weight: 800; }
+.board-caption-desc { color: rgba(245, 242, 234, 0.45); }
+
+.board-caption-rule {
+  display: inline-block;
+  margin: 0 6px 0 4px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(244, 201, 77, 0.14);
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 800;
+}

@@ -393,15 +393,32 @@ export type TourneyLeaderRow = {
   losses: number;
   winRate: number;
   avgKills: number;
+  avgScore: number;
   streak: number;
+  bestStreak: number;
   tier: TierSummary;
+  title: WornItem | null;
+  glow: WornItem | null;
 };
+
+export type WornItem = { key: string; name: string; rarity: string };
+
+export type LeaderSortKey =
+  | 'elo'
+  | 'peak'
+  | 'winRate'
+  | 'matches'
+  | 'kills'
+  | 'score'
+  | 'streak'
+  | 'bestStreak';
 
 export type TourneyLeaderboardResponse = {
   rows: TourneyLeaderRow[];
   total: number;
   page: number;
   pageSize: number;
+  sort: LeaderSortKey;
 };
 
 export type AdminOverview = {

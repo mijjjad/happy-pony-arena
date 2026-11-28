@@ -12,6 +12,8 @@ import {
   getTourneyHistory,
   tourneyLeaderboard,
   behaviorSummary,
+  LEADER_SORT_KEYS,
+  LEADER_MIN_MATCHES,
   tourneyMatchFeed,
   tourneyMatchById,
   getLinkedAccount,
@@ -29,6 +31,8 @@ router.get('/config', (req, res) => {
     placementMax: PLACEMENT_REF.floor + PLACEMENT_REF.span * PLACEMENT_REF.indexCap,
     tiers: TIERS,
     scoring: SCORING,
+    leaderSorts: LEADER_SORT_KEYS,
+    leaderMinMatches: LEADER_MIN_MATCHES,
     coins: COINS,
     detectMode: Array.isArray(DETECT.modeAllowlist) && DETECT.modeAllowlist.length ? 'mode-id' : 'trophy-delta'
   });
@@ -37,7 +41,9 @@ router.get('/config', (req, res) => {
 router.get('/leaderboard', (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const pageSize = Math.min(100, Math.max(10, Number(req.query.pageSize) || 50));
-  res.json(tourneyLeaderboard(page, pageSize, req.query.search || ''));
+  // Unknown sort keys fall back to ELO inside tourneyLeaderboard, so a bad
+  // query string can never reach SQL.
+  res.json(tourneyLeaderboard(page, pageSize, req.query.search || '', req.query.sort || 'elo'));
 });
 
 router.get('/me', requireAuth, (req, res) => {
