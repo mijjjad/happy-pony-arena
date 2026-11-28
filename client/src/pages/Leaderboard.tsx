@@ -266,6 +266,13 @@ export function Leaderboard() {
               title={debouncedSearch ? t('ladder.noMatchTitle', { q: debouncedSearch }) : t('ladder.emptyTitle')}
               text={debouncedSearch ? t('ladder.noMatchText') : t('ladder.emptyText')}
               art={debouncedSearch ? undefined : '/empty/empty-ladder.webp'}
+              action={
+                debouncedSearch ? null : (
+                  <Link className="btn btn-primary btn-sm" to="/arena">
+                    {t('ladder.emptyCta')}
+                  </Link>
+                )
+              }
             />
           )}
 

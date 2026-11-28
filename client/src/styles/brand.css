@@ -5720,3 +5720,7 @@ th:hover .th-idle-icon { opacity: 0.45; }
 .server-banner-retry:hover {
   background: rgba(36, 26, 6, 0.12);
 }
+
+.empty-action {
+  margin-top: 14px;
+}

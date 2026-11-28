@@ -14,7 +14,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type ServerState = 'unknown' | 'ok' | 'down';
 
 const POLL_MS = 20_000;
+// 断了就快点再看一眼：横幅 5 秒内出现，恢复也 5 秒内收起。
+const RETRY_MS = 5_000;
 const TIMEOUT_MS = 6_000;
+// 一次失败可能只是隧道抖了一下。连续两次才挂横幅，免得把人吓一跳。
+const FAILURES_BEFORE_BANNER = 2;
 
 async function ping(signal: AbortSignal) {
   const response = await fetch('/api/health', { signal, cache: 'no-store' });
@@ -26,6 +30,7 @@ async function ping(signal: AbortSignal) {
 export function useServerHealth() {
   const [state, setState] = useState<ServerState>('unknown');
   const running = useRef(false);
+  const failures = useRef(0);
   const alive = useRef(true);
   const timer = useRef<number | undefined>(undefined);
 
@@ -36,17 +41,21 @@ export function useServerHealth() {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
 
+    let delay = POLL_MS;
     try {
       await ping(controller.signal);
+      failures.current = 0;
       if (alive.current) setState('ok');
     } catch {
-      if (alive.current) setState('down');
+      failures.current += 1;
+      delay = RETRY_MS;
+      if (alive.current && failures.current >= FAILURES_BEFORE_BANNER) setState('down');
     } finally {
       window.clearTimeout(timeout);
       running.current = false;
       if (alive.current) {
         window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => void check(), POLL_MS);
+        timer.current = window.setTimeout(() => void check(), delay);
       }
     }
   }, []);
