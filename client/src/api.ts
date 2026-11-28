@@ -558,8 +558,6 @@ export type ForumMeta = {
   viewer: {
     id: number;
     isAdmin: boolean;
-    newAccount: { isNew: boolean; allowedCategory?: string };
-    newAccountCategory: string;
     threadQuota: { used: number; limit: number; remaining: number };
     replyQuota: { used: number; limit: number; remaining: number };
   } | null;

@@ -46,7 +46,13 @@ The database path is resolved from `DB_PATH`, and the production file is **`serv
 
 Auth is a JWT in the `hpa_token` httpOnly cookie. Passwords are `bcryptjs` hashes. There is no server-side session store.
 
-**Device binding.** A `dev` account may carry a `device_id`. When it does, `currentUser()` rejects any session whose JWT `did` claim does not match — so a stolen cookie on another machine stops working immediately, not just at the next login. Players and admins are never device-bound. The fingerprint is computed client-side (`client/src/device.ts`) and is stable per machine, but it is not cryptographic; see `docs/DEVELOPER.md` for what it does and does not defend against.
+**Device binding.** A `dev` account may carry a `device_id`. When it does, `currentUser()` rejects any session whose JWT `did` claim does not match — so a stolen cookie on another machine stops working immediately, not just at the next login. Players and admins are never device-bound. The fingerprint is computed client-side (`client/src/device.ts`).
+
+**Revised 2026-11-28:** the fingerprint deliberately excludes `navigator.userAgent` and Canvas noise. Both describe *which program* is running rather than *which machine*, so including them made the browser and the desktop client look like two different devices on one PC — the owner could bind in a browser and then be locked out of the client he had just installed. Inputs are now language, CPU cores, deviceMemory, screen size × colour depth, timezone offset and timezone name only. The `localStorage` key moved to `hpa_device_id_v2` so stale v1 values are ignored.
+
+Accepted cost: two machines with identical model, locale, timezone and resolution collide. That trades a probabilistic risk (someone else matches you) for the deterministic failure it replaced (you cannot sign in). The real defences are the password, the audit trail and admin review.
+
+See `docs/DEVELOPER.md` for what it does and does not defend against.
 
 ### Endpoint map
 

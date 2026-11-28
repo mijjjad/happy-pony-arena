@@ -539,26 +539,38 @@ head('10. 频率限制（7d-1）');
   check('剩余配额为 0', meta.json.viewer?.threadQuota?.remaining === 0, JSON.stringify(meta.json.viewer?.threadQuota));
 }
 
-head('11. 新账号限制（7d-2）');
+head('11. 新账号限制已移除（7d-2 反转）');
 {
   who = 'nova';
   db = await dbOpen();
   db.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(new Date().toISOString(), byName[accounts.nova.username]);
   db.close();
 
-  const blocked = await call('POST', '/api/forum/threads', {
+  /**
+   * 这里原来断言的是「新账号不能在一般分类开帖 → 403」。
+   * 那条规则被删了，所以现在断言的是它的反面：
+   * 一个刚注册的账号必须能在任意板块开帖。
+   *
+   * 为什么值得为此留一条测试：这条规则曾经把拥有者本人挡在门外 ——
+   * 他在客户端注册了新号，打开论坛，发帖下拉框里七个板块全是禁用，
+   * 点不动也没有悬停。他以为是界面 bug，其实是规则。
+   */
+  const morning = await call('POST', '/api/forum/threads', {
     category: 'general',
     title: 'Brand new account opens a thread',
-    body: 'This should be refused outside Feedback.'
+    body: 'A fresh account must be able to open a thread anywhere.'
   });
-  check('新账号不能在一般分类开帖 403', blocked.status === 403, `${blocked.status}`);
+  check('新账号可以在一般分类开帖 201', morning.status === 201, `${morning.status} ${morning.json?.error || ''}`);
 
-  const allowed = await call('POST', '/api/forum/threads', {
-    category: 'feedback',
-    title: 'Brand new account files feedback',
-    body: 'This one is allowed because it is feedback.'
+  const weapons = await call('POST', '/api/forum/threads', {
+    category: 'weapons',
+    title: 'Brand new account talks weapons',
+    body: 'No 24-hour observation period should block this.'
   });
-  check('新账号可以在建议反馈开帖 201', allowed.status === 201, `${allowed.status} ${allowed.json?.error || ''}`);
+  check('新账号可以在武器讨论开帖 201', weapons.status === 201, `${weapons.status} ${weapons.json?.error || ''}`);
+
+  const meta = await call('GET', '/api/forum/meta');
+  check('meta 不再下发 newAccount 闸门', meta.json?.viewer?.newAccount === undefined, JSON.stringify(meta.json?.viewer?.newAccount));
 
   const reply = await call('POST', `/api/forum/threads/${threadId}/replies`, {
     body: 'New accounts can still reply anywhere.'

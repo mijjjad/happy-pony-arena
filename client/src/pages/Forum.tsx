@@ -91,19 +91,13 @@ export function Forum() {
 
   const quota = viewer?.threadQuota;
   const quotaLeft = quota ? quota.remaining : threadLimit;
-  const newAccountLocked = Boolean(viewer?.newAccount?.isNew);
 
   const openComposer = () => {
     if (!user) {
       navigate('/login');
       return;
     }
-    // 新号只能进建议反馈板块，所以直接把分类预设好，别让他写完才被拒。
-    setForm({
-      title: '',
-      body: '',
-      category: newAccountLocked ? viewer?.newAccountCategory || 'feedback' : category || 'general'
-    });
+    setForm({ title: '', body: '', category: category || 'general' });
     setComposerOpen(true);
   };
 
@@ -167,7 +161,6 @@ export function Forum() {
           {viewer && quota ? (
             <div className="forum-quota mono">
               {t('forum.quota', { used: quota.used, limit: quota.limit })}
-              {newAccountLocked ? <span className="forum-quota-note">{t('forum.newAccount')}</span> : null}
             </div>
           ) : null}
         </div>
@@ -301,10 +294,7 @@ export function Forum() {
                 <option
                   key={cat.key}
                   value={cat.key}
-                  disabled={
-                    (adminOnly.includes(cat.key) && !viewer?.isAdmin) ||
-                    (newAccountLocked && cat.key !== (viewer?.newAccountCategory || 'feedback'))
-                  }
+                  disabled={adminOnly.includes(cat.key) && !viewer?.isAdmin}
                 >
                   {lang === 'zh' ? cat.zh : cat.name}
                   {adminOnly.includes(cat.key) ? ` · ${t('forum.adminOnly')}` : ''}
