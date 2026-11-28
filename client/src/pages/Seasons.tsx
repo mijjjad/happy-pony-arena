@@ -18,6 +18,20 @@ export function Seasons() {
           <p className="page-lede">
             Competitive seasons. Each one produces a champion, an archived top ten, and a fresh ladder.
           </p>
+
+          {/*
+            This page still reads the retired 5v5 team layer, which has no rows.
+            It is reachable only from the admin console now. Saying so beats
+            showing an empty page that looks like a bug.
+            See docs/ROADMAP.md stage 9.
+          */}
+          <div className="legacy-banner">
+            <strong>Legacy seasons</strong>
+            <span>
+              These come from the retired 5v5 team layer and are empty on purpose. The tournament
+              ladder is continuous, so its history lives on each player&apos;s career tab instead.
+            </span>
+          </div>
         </div>
       </section>
 

@@ -12,6 +12,8 @@ import {
   getTourneyHistory,
   tourneyLeaderboard,
   behaviorSummary,
+  tourneyMatchFeed,
+  tourneyMatchById,
   getLinkedAccount,
   DETECT,
   COINS
@@ -134,6 +136,26 @@ router.get('/player/:username', (req, res) => {
     career: careerTimeline(user.id),
     careerTotals: careerTotals(user.id)
   });
+});
+
+/**
+ * 公开的比赛档案。分页，可按用户名筛。
+ * 只列真正结算过的行，并且绝不返回 game_uid。
+ */
+router.get('/matches', (req, res) => {
+  const feed = tourneyMatchFeed({
+    page: req.query.page,
+    pageSize: req.query.pageSize,
+    username: req.query.username
+  });
+  res.json(feed);
+});
+
+/** 单场比赛。同样是公开的，同样不带 game_uid。 */
+router.get('/matches/:id', (req, res) => {
+  const match = tourneyMatchById(req.params.id);
+  if (!match) return res.status(404).json({ error: 'Match not found.' });
+  res.json({ match });
 });
 
 /**

@@ -201,7 +201,8 @@ export function classifyMatches(fresh, delta) {
 export const PENDING_TTL_SECONDS = 6 * 60 * 60;
 
 /** 已结算过的判定方式。挂起/归属不明的行不算已结算，允许后续复议升级。 */
-const SETTLED_METHODS = new Set(['trophy-delta', 'mode-id']);
+const SETTLED_METHOD_LIST = ['mode-id', 'trophy-delta'];
+const SETTLED_METHODS = new Set(SETTLED_METHOD_LIST);
 
 /* ------------------------------------------------------------------ */
 /* 账号绑定                                                            */
@@ -609,6 +610,99 @@ export function getTourneyMatches(userId, limit = 20) {
       coins: m.coins_awarded,
       flag: m.flag
     }));
+}
+
+/**
+ * Public match feed. One row per settled tournament match, newest first.
+ *
+ * Deliberately does NOT expose game_uid: a public archive must never leak
+ * another player's in-game account id, which is the same rule the rest of the
+ * platform follows (see README "What this is not" and docs/TRAPS.md).
+ *
+ * Rows with no settled rating are excluded, because listing them in an archive
+ * implies they counted. The allowlist matches SETTLED_METHODS, which is the same
+ * definition settleOne() uses to decide a row already scored.
+ */
+export function tourneyMatchFeed({ page = 1, pageSize = 20, username = '' } = {}) {
+  const size = Math.max(1, Math.min(100, Number(pageSize) || 20));
+  const offset = (Math.max(1, Number(page) || 1) - 1) * size;
+  const term = String(username || '').trim();
+  const filter = term ? 'AND u.username LIKE ?' : '';
+  const args = term ? [`%${term}%`] : [];
+
+  const base = `FROM tourney_matches m JOIN users u ON u.id = m.user_id
+    JOIN tourney_ratings r ON r.user_id = m.user_id
+    WHERE u.status = 'active' AND u.is_demo = 0
+      AND r.placement_done = 1
+      AND m.detect_method IN (${SETTLED_METHOD_LIST.map((m) => `'${m}'`).join(', ')}) ${filter}`;
+
+  const total = db.prepare(`SELECT COUNT(*) n ${base}`).get(...args).n;
+
+  const rows = db
+    .prepare(
+      `SELECT m.id, m.user_id, m.played_at, m.played_ts, m.won, m.kills, m.score,
+              m.is_placement, m.elo_delta, m.elo_after, m.coins_awarded, m.flag,
+              u.username, u.country
+       ${base}
+       ORDER BY m.played_ts DESC, m.id DESC
+       LIMIT ? OFFSET ?`
+    )
+    .all(...args, size, offset)
+    .map((m) => ({
+      id: m.id,
+      username: m.username,
+      userId: m.user_id,
+      country: m.country,
+      playedAt: m.played_at,
+      won: Boolean(m.won),
+      kills: m.kills,
+      score: m.score,
+      isPlacement: Boolean(m.is_placement),
+      eloDelta: m.is_placement ? null : m.elo_delta,
+      eloAfter: m.elo_after,
+      coins: m.coins_awarded,
+      flag: m.flag
+    }));
+
+  return { rows, total, page: Number(page) || 1, pageSize: size };
+}
+
+/**
+ * A single match, by id, with the player it belongs to.
+ * Same visibility rules as the feed.
+ */
+export function tourneyMatchById(id) {
+  const m = db
+    .prepare(
+      `SELECT m.*, u.username, u.country, r.placement_done, r.peak_elo
+       FROM tourney_matches m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN tourney_ratings r ON r.user_id = m.user_id
+       WHERE m.id = ?`
+    )
+    .get(Number(id));
+  if (!m) return null;
+  return {
+    id: m.id,
+    username: m.username,
+    userId: m.user_id,
+    country: m.country,
+    gameUid: null, // never exposed
+    playedAt: m.played_at,
+    won: Boolean(m.won),
+    kills: m.kills,
+    score: m.score,
+    modeId: m.mode_id,
+    detectMethod: m.detect_method,
+    isPlacement: Boolean(m.is_placement),
+    eloBefore: m.elo_before,
+    eloAfter: m.elo_after,
+    eloDelta: m.is_placement ? null : m.elo_delta,
+    peakElo: m.peak_elo ?? null,
+    coins: m.coins_awarded,
+    flag: m.flag,
+    placementDone: Boolean(m.placement_done)
+  };
 }
 
 export function getTourneyHistory(userId, limit = 60) {

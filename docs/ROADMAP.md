@@ -13,7 +13,7 @@
 
 - [x] **阶段 1** · 生涯账本骨架（快照表 + 接口 + 自动刷新）
 - [x] **阶段 2** · 生涯页（把快照画成玩家能看懂的曲线）
-- [ ] **阶段 3** · 修好"点不到的页面"（4 个孤儿路由）
+- [x] **阶段 3** · 修好"点不到的页面"（4 个孤儿路由）
 - [ ] **阶段 4** · 排行榜做全（9 种榜 + 可排序）
 - [ ] **阶段 5** · 成就徽章墙
 - [ ] **阶段 6** · 分享卡
@@ -139,7 +139,7 @@
 
 ---
 
-## 阶段 3 · 修好"点不到的页面"
+## 阶段 3 · 修好"点不到的页面" ✅
 
 **解决什么**：`/seasons`、`/seasons/:id`、`/matches`、`/matches/:id` 四个路由注册了，但 `Layout.tsx` 的 NAV 里没有入口；而且它们读旧 `ratings` 表，`seasons` 表 0 行 → 点开是空白。
 
@@ -152,12 +152,53 @@
 
 ### 子任务
 
-- [ ] 后端：`GET /api/tourney/matches`（公开、分页、可按用户名筛）
-- [ ] 前端：`Matches.tsx` 改读 tourney
-- [ ] 前端：`MatchDetail.tsx` 适配 1v1
-- [ ] 前端：NAV 加"比赛"入口
-- [ ] 移除 `/seasons` 相关导航残留
-- [ ] 截图验收
+- [x] 后端：`GET /api/tourney/matches`（公开、分页、可按用户名筛）
+- [x] 后端：`GET /api/tourney/matches/:id`
+- [x] 前端：`Matches.tsx` 改读 tourney
+- [x] 前端：`MatchDetail.tsx` 适配 1v1
+- [x] 前端：NAV 加"比赛"入口
+- [x] `/seasons` 加"legacy"说明，不再像坏掉的页面
+- [x] `scripts/test-matches.mjs`（18 项断言）
+- [x] 截图验收
+
+### 实际做了什么
+
+- `server/tourney.js` 新增 `tourneyMatchFeed()` / `tourneyMatchById()`
+- 两条公开路由，**都不返回 `game_uid`**
+- `Matches.tsx` 重写：筛选、分页、URL 同步（筛选结果可以分享）
+- `MatchDetail.tsx` 重写：1v1 没有对手列表，所以页面明说"我们从不保存别人的 ID"
+- `NAV` 从 5 项变 6 项，`Matches` 插在 Ladder 和 Shop 之间
+- `Seasons.tsx` 加 legacy 横幅
+
+### 两个刻意的设计决定
+
+1. **只列已结算的行**（`detect_method IN ('mode-id','trophy-delta')`）。用 `SETTLED_METHOD_LIST` 常量生成 SQL，和 `settleOne()` 的去重判断共用同一份定义——两处不能各写各的。
+2. **绝不下发 `game_uid`**。`tourneyMatchById()` 里直接写死 `gameUid: null`，而不是"忘了就漏"。测试会扫全量行找非空值。
+
+### 验证记录
+
+| 检查 | 结果 |
+|---|---|
+| 列表页 30 条（2 页） | ✅ 见 `docs/screenshots/matches-archive.png` |
+| 筛选 `NightShift` → 10 条 | ✅ `docs/screenshots/matches-filtered.png` |
+| 单场详情（含 rating path 1417→1452） | ✅ `docs/screenshots/match-detail.png` |
+| 定级局显示 `—` 而不是 `+0` | ✅ |
+| `/seasons` legacy 横幅 | ✅ `docs/screenshots/seasons-legacy-notice.png` |
+| `test-matches` | ✅ 18/18 |
+| `test-career` | ✅ 7/7（本身按数据量自适应） |
+| `test-scoring` | ✅ 17/17 |
+| `test-shop` | ✅ 40/40 |
+| `npm run build` | ✅ 通过 |
+
+### 这轮抓到的两个问题（都是截图之后才看见的）
+
+1. **`<Link>` 是 `inline-flex`，把后面的 `.eyebrow` 挤到同一行**，结果 "ALL MATCHES" 和黄色 "MATCH" 药丸并排，看着像个按钮。改成 flex 容器后仍然别扭，最后直接把 eyebrow 删了——页面标题 `#12` 加面包屑已经说清楚这是什么。
+2. **列表里 30 场比赛日期全是 `26 NOV 2026`**，看不出先后。改用 `formatDateTime`，现在带时分。
+
+### 测试自身的坑
+
+第一版 `test-matches` 只扫第一页，而第一页恰好没有一个定级局，于是"定级行 delta 必为 null"这条断言**在 0 个样本上通过**——空真。
+改成扫全部分页并先断言"确实扫到了定级行"，现在验的是 15 个。
 
 **预计**：1 天
 
@@ -465,3 +506,4 @@
 |---|---|
 | 2026-11-27 | 建立本文件；阶段 1 完成并验证 |
 | 2026-11-27 | 阶段 2 完成并截图验收（四种状态）；顺手修头像框圆角；新增 `docs/DECORATION.md` 记录设计反馈 |
+| 2026-11-28 | 阶段 3 完成：比赛档案接上 tourney、单场页重写、NAV 加入口；`docs/VISION.md` 增加"Faceit 定位"一节 |
