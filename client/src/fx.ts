@@ -112,11 +112,97 @@ function mountRipple() {
   return () => window.removeEventListener('pointerdown', onDown);
 }
 
+/* ------------------------------------------------------------------ *
+ * Idle ambience.
+ *
+ * Two rare events that only fire when the tab has been untouched for a
+ * while: a white pony trotting across the bottom of the viewport, and a
+ * faint rainbow arc drifting in from the top corner. Rarity is the whole
+ * point — a page that animates constantly reads as a slot machine.
+ * ------------------------------------------------------------------ */
+
+function delay(minMs: number, maxMs: number) {
+  return minMs + Math.random() * Math.max(0, maxMs - minMs);
+}
+
+/** The house pony, drawn as flat pixel blocks so it matches the brand marks. */
+const PONY_SVG = `<svg viewBox="0 0 34 24" width="72" height="51" shape-rendering="crispEdges" aria-hidden="true">
+<rect x="4" y="6" width="5" height="11" fill="#e8dcc0"/>
+<rect x="7" y="9" width="3" height="9" fill="#f7f2e6"/>
+<rect x="8" y="8" width="15" height="9" fill="#f7f2e6"/>
+<rect x="19" y="4" width="9" height="9" fill="#f7f2e6"/>
+<rect x="21" y="2" width="2" height="3" fill="#e8dcc0"/>
+<rect x="25" y="2" width="2" height="3" fill="#e8dcc0"/>
+<rect x="24" y="7" width="2" height="2" fill="#2a1a12"/>
+<rect x="19" y="2" width="3" height="7" fill="#f4c94d"/>
+<rect x="16" y="3" width="3" height="5" fill="#f4c94d"/>
+<rect x="9" y="16" width="3" height="8" fill="#f7f2e6"/>
+<rect x="17" y="16" width="3" height="8" fill="#f7f2e6"/>
+<rect x="8" y="22" width="4" height="2" fill="#5b3a2a"/>
+<rect x="16" y="22" width="4" height="2" fill="#5b3a2a"/>
+<rect x="27" y="6" width="3" height="4" fill="#f4c94d"/>
+<rect x="29" y="9" width="3" height="3" fill="#e8dcc0"/>
+</svg>`;
+
+function mountIdlePony() {
+  let timer = 0;
+  let lastActive = Date.now();
+
+  const markActive = () => {
+    lastActive = Date.now();
+  };
+  window.addEventListener('pointermove', markActive, { passive: true });
+  window.addEventListener('keydown', markActive);
+
+  const spawn = () => {
+    // Skip if the user is actively doing something, or the tab is hidden.
+    const idleFor = Date.now() - lastActive;
+    if (document.hidden || idleFor < 45_000) {
+      timer = window.setTimeout(spawn, 60_000);
+      return;
+    }
+    const pony = document.createElement('div');
+    pony.className = 'hpa-idle-pony';
+    pony.innerHTML = PONY_SVG;
+    document.body.appendChild(pony);
+    window.setTimeout(() => pony.remove(), 8_000);
+    timer = window.setTimeout(spawn, delay(600_000, 1_500_000)); // 10–25 min
+  };
+
+  timer = window.setTimeout(spawn, delay(120_000, 300_000)); // first pass in 2–5 min
+
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener('pointermove', markActive);
+    window.removeEventListener('keydown', markActive);
+  };
+}
+
+function mountRainbow() {
+  let timer = 0;
+
+  const spawn = () => {
+    if (document.hidden) {
+      timer = window.setTimeout(spawn, 120_000);
+      return;
+    }
+    const arc = document.createElement('div');
+    arc.className = 'hpa-rainbow';
+    document.body.appendChild(arc);
+    window.setTimeout(() => arc.remove(), 14_000);
+    timer = window.setTimeout(spawn, delay(1_200_000, 2_400_000)); // 20–40 min
+  };
+
+  timer = window.setTimeout(spawn, delay(480_000, 1_200_000)); // first pass in 8–20 min
+
+  return () => window.clearTimeout(timer);
+}
+
 export function startEffects() {
   if (typeof window === 'undefined') return () => {};
   if (reduced || noFx) return () => {};
 
-  const cleanups: Array<() => void> = [mountRipple()];
+  const cleanups: Array<() => void> = [mountRipple(), mountIdlePony(), mountRainbow()];
   if (!touchFirst && window.matchMedia('(min-width: 900px)').matches) {
     cleanups.push(mountCursor());
   }

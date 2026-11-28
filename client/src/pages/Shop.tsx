@@ -18,7 +18,7 @@ import { Art } from '../components/Art';
 
 type CatalogItem = {
   key: string;
-  kind: 'avatar_frame' | 'title' | 'background' | 'glow';
+  kind: 'avatar_frame' | 'title' | 'background' | 'glow' | 'consumable';
   name: string;
   blurb: string | null;
   price: number;
@@ -26,12 +26,14 @@ type CatalogItem = {
   preview: string | null;
 };
 
-type Catalog = { slots: string[]; items: CatalogItem[] };
+type Catalog = { slots: string[]; items: CatalogItem[]; consumableMax?: number };
 
 type ShopMe = {
   coins: number;
   owned: Array<{ key: string; price_paid: number; acquired_at: string; kind: string; name: string; rarity: string }>;
   worn: Record<string, string | null>;
+  consumables?: Array<{ key: string; quantity: number; armed?: number; name: string; rarity: string; preview: string | null }>;
+  consumableMax?: number;
 };
 
 const SLOT_ORDER: Array<CatalogItem['kind']> = ['avatar_frame', 'title', 'background', 'glow'];
@@ -80,6 +82,12 @@ export function Shop() {
   };
 
   const items = catalog.data?.items || [];
+  const consumableItems = items.filter((item) => item.kind === 'consumable');
+  const heldCount = new Map((me.data?.consumables || []).map((c) => [c.key, c.quantity]));
+  const armedKeys = new Set(
+    (me.data?.consumables || []).filter((c) => Number(c.armed) > 0).map((c) => c.key)
+  );
+  const consumableMax = me.data?.consumableMax ?? catalog.data?.consumableMax ?? 5;
 
   return (
     <>
@@ -109,63 +117,142 @@ export function Shop() {
               ))}
             </div>
           ) : (
-            SLOT_ORDER.map((slot) => {
-              const slotItems = items.filter((item) => item.kind === slot);
-              if (!slotItems.length) return null;
-              return (
-                <div className="shop-slot" key={slot}>
+            <>
+              {SLOT_ORDER.map((slot) => {
+                const slotItems = items.filter((item) => item.kind === slot);
+                if (!slotItems.length) return null;
+                return (
+                  <div className="shop-slot" key={slot}>
+                    <div className="shop-slot-head">
+                      <h2>{t(`shop.slot.${slot}`)}</h2>
+                      <span className="mono shop-slot-hint">
+                        {worn[slot] ? t('shop.wearing') : t('shop.empty')}
+                      </span>
+                    </div>
+
+                    <div className="shop-grid">
+                      {slotItems.map((item) => {
+                        const owned = ownedKeys.has(item.key);
+                        const isWorn = worn[slot] === item.key;
+                        const affordable = coins >= item.price;
+                        return (
+                          <article
+                            key={item.key}
+                            className={`shop-card rarity-${item.rarity} ${owned ? 'is-owned' : ''} ${isWorn ? 'is-worn' : ''}`}
+                          >
+                            <div className="shop-swatch" aria-hidden="true">
+                              {cosmeticArt(item.key) && item.kind === 'avatar_frame' ? (
+                                <span className="shop-frame-stage" style={{ color: item.preview ?? undefined }}>
+                                  <span className="shop-frame-portrait">P</span>
+                                  <Art
+                                    className="shop-frame-art"
+                                    src={cosmeticArt(item.key)!}
+                                    fallback={<span className="shop-preview-avatar">P</span>}
+                                  />
+                                </span>
+                              ) : cosmeticArt(item.key) && item.kind === 'background' ? (
+                                <span
+                                  className="shop-preview shop-preview-background has-art"
+                                  style={{ backgroundImage: `url(${cosmeticArt(item.key)})` }}
+                                />
+                              ) : (
+                                <span
+                                  className={`shop-preview shop-preview-${item.kind}`}
+                                  style={
+                                    item.kind === 'title'
+                                      ? undefined
+                                      : item.kind === 'background'
+                                        ? { backgroundImage: item.preview ?? undefined }
+                                        : { borderColor: item.preview ?? undefined, color: item.preview ?? undefined }
+                                  }
+                                >
+                                  {item.kind === 'title' ? (
+                                    <span className="shop-swatch-title">{item.name}</span>
+                                  ) : item.kind === 'avatar_frame' ? (
+                                    <span className="shop-preview-avatar">P</span>
+                                  ) : item.kind === 'glow' ? (
+                                    <span className="shop-preview-name">PonyRider</span>
+                                  ) : null}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="shop-card-body">
+                              <div className="shop-card-top">
+                                <h3>{item.name}</h3>
+                                <span className={`rarity-tag rarity-${item.rarity}`}>{t(`shop.rarity.${item.rarity}`)}</span>
+                              </div>
+                              <div className="shop-price mono">
+                                {owned
+                                  ? t('shop.owned')
+                                  : `${item.price.toLocaleString('en-US')} ${t('shop.coinUnit')}`}
+                              </div>
+                              <p>{item.blurb}</p>
+
+                              <div className="shop-card-actions">
+                                {owned ? (
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm ${isWorn ? 'btn-ghost' : 'btn-primary'}`}
+                                    disabled={busy === item.key}
+                                    onClick={() => wear(item, !isWorn)}
+                                  >
+                                    {isWorn ? <Check size={13} /> : null}
+                                    {isWorn ? t('shop.worn') : t('shop.wear')}
+                                  </button>
+                                ) : !user ? (
+                                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('/login')}>
+                                    <Lock size={13} /> {t('shop.signInToBuy')}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-gold"
+                                    disabled={!affordable || busy === item.key}
+                                    onClick={() => buy(item)}
+                                    title={affordable ? undefined : t('shop.notEnough')}
+                                  >
+                                    {item.price.toLocaleString('en-US')} {t('shop.coinUnit')}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {consumableItems.length ? (
+                <div className="shop-slot" key="consumable">
                   <div className="shop-slot-head">
-                    <h2>{t(`shop.slot.${slot}`)}</h2>
-                    <span className="mono shop-slot-hint">
-                      {worn[slot] ? t('shop.wearing') : t('shop.empty')}
-                    </span>
+                    <h2>{t('shop.slot.consumable')}</h2>
+                    <span className="mono shop-slot-hint">{t('shop.consumableHint')}</span>
                   </div>
 
                   <div className="shop-grid">
-                    {slotItems.map((item) => {
-                      const owned = ownedKeys.has(item.key);
-                      const isWorn = worn[slot] === item.key;
+                    {consumableItems.map((item) => {
+                      const quantity = heldCount.get(item.key) ?? 0;
+                      const capped = quantity >= consumableMax;
                       const affordable = coins >= item.price;
                       return (
                         <article
                           key={item.key}
-                          className={`shop-card rarity-${item.rarity} ${owned ? 'is-owned' : ''} ${isWorn ? 'is-worn' : ''}`}
+                          className={`shop-card shop-card-consumable rarity-${item.rarity} ${quantity > 0 ? 'is-owned' : ''}`}
                         >
                           <div className="shop-swatch" aria-hidden="true">
-                            {cosmeticArt(item.key) && item.kind === 'avatar_frame' ? (
-                              <span className="shop-frame-stage" style={{ color: item.preview ?? undefined }}>
-                                <span className="shop-frame-portrait">P</span>
-                                <Art
-                                  className="shop-frame-art"
-                                  src={cosmeticArt(item.key)!}
-                                  fallback={<span className="shop-preview-avatar">P</span>}
-                                />
-                              </span>
-                            ) : cosmeticArt(item.key) && item.kind === 'background' ? (
-                              <span
-                                className="shop-preview shop-preview-background has-art"
-                                style={{ backgroundImage: `url(${cosmeticArt(item.key)})` }}
-                              />
-                            ) : (
-                              <span
-                                className={`shop-preview shop-preview-${item.kind}`}
-                                style={
-                                  item.kind === 'title'
-                                    ? undefined
-                                    : item.kind === 'background'
-                                      ? { backgroundImage: item.preview ?? undefined }
-                                      : { borderColor: item.preview ?? undefined, color: item.preview ?? undefined }
-                                }
-                              >
-                                {item.kind === 'title' ? (
-                                  <span className="shop-swatch-title">{item.name}</span>
-                                ) : item.kind === 'avatar_frame' ? (
-                                  <span className="shop-preview-avatar">P</span>
-                                ) : item.kind === 'glow' ? (
-                                  <span className="shop-preview-name">PonyRider</span>
-                                ) : null}
-                              </span>
-                            )}
+                            <span
+                              className="shop-preview shop-preview-consumable"
+                              style={{
+                                borderColor: item.preview ?? undefined,
+                                color: item.preview ?? undefined
+                              }}
+                            >
+                              <span className="shop-consumable-glyph" />
+                              {quantity > 0 ? <span className="shop-consumable-count mono">x{quantity}</span> : null}
+                            </span>
                           </div>
 
                           <div className="shop-card-body">
@@ -174,26 +261,23 @@ export function Shop() {
                               <span className={`rarity-tag rarity-${item.rarity}`}>{t(`shop.rarity.${item.rarity}`)}</span>
                             </div>
                             <div className="shop-price mono">
-                              {owned
-                                ? t('shop.owned')
+                              {quantity > 0
+                                ? `${t('shop.held')} ${quantity} / ${consumableMax}`
                                 : `${item.price.toLocaleString('en-US')} ${t('shop.coinUnit')}`}
                             </div>
                             <p>{item.blurb}</p>
+                            {armedKeys.has(item.key) ? (
+                              <span className="shop-armed mono">{t('shop.armed')}</span>
+                            ) : null}
 
                             <div className="shop-card-actions">
-                              {owned ? (
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm ${isWorn ? 'btn-ghost' : 'btn-primary'}`}
-                                  disabled={busy === item.key}
-                                  onClick={() => wear(item, !isWorn)}
-                                >
-                                  {isWorn ? <Check size={13} /> : null}
-                                  {isWorn ? t('shop.worn') : t('shop.wear')}
-                                </button>
-                              ) : !user ? (
+                              {!user ? (
                                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('/login')}>
                                   <Lock size={13} /> {t('shop.signInToBuy')}
+                                </button>
+                              ) : capped ? (
+                                <button type="button" className="btn btn-sm btn-ghost" disabled>
+                                  <Check size={13} /> {t('shop.capped')}
                                 </button>
                               ) : (
                                 <button
@@ -203,7 +287,7 @@ export function Shop() {
                                   onClick={() => buy(item)}
                                   title={affordable ? undefined : t('shop.notEnough')}
                                 >
-                                  {item.price.toLocaleString('en-US')} {t('shop.coinUnit')}
+                                  {t('shop.buyOne')} · {item.price.toLocaleString('en-US')} {t('shop.coinUnit')}
                                 </button>
                               )}
                             </div>
@@ -213,8 +297,8 @@ export function Shop() {
                     })}
                   </div>
                 </div>
-              );
-            })
+              ) : null}
+            </>
           )}
         </div>
       </section>

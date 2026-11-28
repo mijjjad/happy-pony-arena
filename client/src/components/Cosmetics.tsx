@@ -74,6 +74,7 @@ export const COSMETIC_ART: Record<string, string> = {
   'frame-gold-ring': '/shop/frame-gold-ring.webp',
   'frame-violet-pulse': '/shop/frame-violet-pulse.webp',
   'frame-pixel-halo': '/shop/frame-pixel-halo.webp',
+  'frame-founder-pixel': '/shop/frame-founder-pixel.svg',
   'bg-dusk-field': '/shop/bg-dusk-field.webp',
   'bg-neon-stable': '/shop/bg-neon-stable.webp'
 };

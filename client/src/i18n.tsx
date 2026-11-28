@@ -98,7 +98,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'arena.eyebrow': 'Arena',
     'arena.title': 'Play officially. Climb here.',
     'arena.lede':
-      'You queue in the game, the client reads the result off your own machine, and the server settles a rating on it. Nothing about the game changes, and your official trophies are untouched.',
+      'You queue in the game like always. The client reads the result on this PC, the server turns it into a rating. Nothing inside the game changes.',
     'arena.gateSignIn': 'Sign in first',
     'arena.gateSignInText':
       'You need an account before local results can be linked to a profile and placement can begin.',
@@ -107,7 +107,7 @@ const dict: Record<Lang, Record<string, string>> = {
       'Already registered but seeing "That email is already registered"? You are on the sign-up form. Use Sign in instead — it accepts your username or your email.',
     'arena.gateDesktop': 'Desktop client required',
     'arena.gateDesktopText':
-      'The piece that reads your results ships inside the desktop client — there is nothing extra to install. The browser version can browse the ladder and profiles, but it cannot read local results and cannot score matches.',
+      'The desktop client is what reads your results. Nothing extra to install. In the browser you can browse the ladder; scoring needs the client.',
     'arena.gateDownload': 'Download the client',
     'arena.status': 'My competitive status',
     'arena.placementTitle': 'Placement in progress',
@@ -209,7 +209,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'client.eyebrow': 'Desktop client',
     'client.title': 'One install. Nothing else to download.',
     'client.lede':
-      'The Windows client is the arena itself, plus the piece that reads your own match results so official Tournament games can be scored. The reader ships inside this installer — there is no second program, no plugin, and no separate agent to install.',
+      'The Windows client is the arena. It also reads your own match results so Tournament games can be scored. Everything ships in this one installer.',
     'client.download': 'Download for Windows',
     'client.openArena': 'Open the arena',
     'client.meta': 'WINDOWS 10/11 · 64-BIT · V{v} · UNSIGNED PROTOTYPE',
@@ -255,7 +255,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'shop.eyebrow': 'Pony Shop',
     'shop.title': 'Spend it on looks, never on power.',
     'shop.lede':
-      'Pony coins come from playing official Tournaments. Everything here is cosmetic: a frame, a title, a backdrop, a glow on your name. None of it changes a rating, a tier or a match.',
+      'Pony coins come from playing Tournaments. What you buy here is decoration — it never touches your rating.',
     'shop.balance': 'Your balance',
     'shop.coinUnit': 'coins',
     'shop.noPower': 'COSMETIC ONLY · NO RATING EFFECT',
@@ -263,6 +263,13 @@ const dict: Record<Lang, Record<string, string>> = {
     'shop.slot.title': 'Titles',
     'shop.slot.background': 'Profile backgrounds',
     'shop.slot.glow': 'Name glow',
+    'shop.slot.consumable': 'Consumables',
+    'shop.consumableHint': 'UP TO 5 EACH',
+    'shop.held': 'Held',
+    'shop.capped': 'At the cap',
+    'shop.buyOne': 'Buy one',
+    'shop.founderOnly': 'Founder reward',
+    'shop.armed': 'QUEUED · NEXT MATCH',
     'shop.wearing': 'IN USE',
     'shop.empty': 'NOTHING WORN',
     'shop.wear': 'Wear',
@@ -618,7 +625,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'rules.coins2': 'Win bonus:',
     'rules.coins3': 'Finishing placement:',
     'rules.coinsNote':
-      'Coins are spent on preset profile decorations — animated lightning, rainbows and similar. Player uploads are not accepted for backgrounds; everything selectable is made by the platform.',
+      'Coins buy preset decorations. Uploads are not accepted — every option is drawn by the platform.',
     'rules.fairBefore': 'A single bad match is not evidence of anything. Zero kills and a heavy death count can just mean a rough game, so ',
     'rules.fairStrong': 'no single match triggers a penalty',
     'rules.fairAfter': '.',
@@ -846,7 +853,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'arena.eyebrow': '竞技中心',
     'arena.title': '在官方打球，在这里爬榜。',
     'arena.lede':
-      '比赛还是在游戏里排队打。客户端从你这台机器上读结果，服务端据此算出一个分数。游戏那边什么都不改，官方奖杯照拿。',
+      '比赛还是在游戏里排队打。客户端从你本机读结果，服务端据此算分。游戏本身完全不动。',
     'arena.gateSignIn': '请先登录',
     'arena.gateSignInText': '需要先有账号，本地战绩才能挂到档案上，也才能开始定级。',
     'arena.gateCreate': '创建档案',
@@ -854,7 +861,7 @@ const dict: Record<Lang, Record<string, string>> = {
       '已经注册过，却看到「该邮箱已注册」？你现在在注册表单上。请点登录——登录接受用户名或邮箱。',
     'arena.gateDesktop': '需要桌面客户端',
     'arena.gateDesktopText':
-      '读取战绩的模块内置在桌面客户端里——不需要另外装任何东西。网页版可以浏览榜单和档案，但读不到本地战绩，无法计分。',
+      '读战绩的模块就在桌面客户端里，不用另外装。网页版能看榜单，计分得用客户端。',
     'arena.gateDownload': '下载客户端',
     'arena.status': '我的竞技状态',
     'arena.placementTitle': '定级进行中',
@@ -949,7 +956,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'client.eyebrow': '桌面客户端',
     'client.title': '装一次就够，不用再下别的东西。',
     'client.lede':
-      'Windows 客户端本身就是竞技平台，外加一个读你本人战绩的模块，好让官方锦标赛对局能被计分。读取器内置在安装包里——没有第二个程序、没有插件、没有单独需要安装的采集端。',
+      'Windows 客户端就是竞技平台，它还会读你本机的战绩，这样锦标赛对局才能计分。整套东西都在这一个安装包里。',
     'client.download': '下载 Windows 版',
     'client.openArena': '进入竞技中心',
     'client.meta': 'WINDOWS 10/11 · 64 位 · V{v} · 未签名测试版',
@@ -991,7 +998,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'shop.eyebrow': '小马商店',
     'shop.title': '钱只花在好看上，不花在战力上。',
     'shop.lede':
-      '小马币来自官方锦标赛的对局。这里卖的全是装饰：头像框、称号、主页背景、名字光效。任何一件都不会改变评分、段位或对局。',
+      '小马币来自锦标赛的对局。这里卖的只有装饰，不碰你的评分。',
     'shop.balance': '当前余额',
     'shop.coinUnit': '小马币',
     'shop.noPower': '纯装饰 · 不影响评分',
@@ -999,6 +1006,13 @@ const dict: Record<Lang, Record<string, string>> = {
     'shop.slot.title': '称号',
     'shop.slot.background': '主页背景',
     'shop.slot.glow': '名字光效',
+    'shop.slot.consumable': '消耗道具',
+    'shop.consumableHint': '每样最多 5 张',
+    'shop.held': '持有',
+    'shop.capped': '已达上限',
+    'shop.buyOne': '买一张',
+    'shop.founderOnly': '创始者奖励',
+    'shop.armed': '已排队 · 下一场生效',
     'shop.wearing': '佩戴中',
     'shop.empty': '未佩戴',
     'shop.wear': '佩戴',
@@ -1347,7 +1361,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'rules.coins2': '获胜奖励：',
     'rules.coins3': '完成定级：',
     'rules.coinsNote':
-      '币用来买预设的档案装饰——动态闪电、彩虹之类。背景不接受玩家上传，所有可选项都由平台制作。',
+      '币只用来买预设装饰。背景不接受玩家上传，所有可选项都由平台画的。',
     'rules.fairBefore': '一场打崩什么都证明不了。零杀加死得多，可能只是这局不顺，所以',
     'rules.fairStrong': '单场不会触发任何处罚',
     'rules.fairAfter': '。',

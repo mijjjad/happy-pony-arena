@@ -102,8 +102,9 @@ body {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(circle at 18% 24%, rgba(143, 92, 240, 0.16), transparent 40%),
-    radial-gradient(circle at 82% 78%, rgba(244, 201, 77, 0.09), transparent 36%);
+    radial-gradient(circle at 18% 24%, rgba(143, 92, 240, 0.26), transparent 46%),
+    radial-gradient(circle at 82% 78%, rgba(244, 201, 77, 0.12), transparent 40%),
+    radial-gradient(circle at 50% 118%, rgba(113, 59, 206, 0.24), transparent 56%);
 }
 
 /* The blueprint grid + noise veil belonged to the old dark esports look. */
@@ -5496,6 +5497,99 @@ th:hover .th-idle-icon { opacity: 0.45; }
   animation: frame-glow 6.4s ease-in-out infinite;
 }
 
+/* ---------- Founder Frame ----------
+   The only frame that is a status mark rather than a purchase, so it gets
+   two extra layers: eight sparks orbiting the frame, and a violet halo
+   breathing behind it. Both are pseudo-elements, so no extra DOM and no
+   React work. Sparks are tiny radial dots laid out around a circle; the
+   circle itself is round-symmetric, so rotating it reads as the dots
+   travelling around the avatar. */
+
+.frame-founder-pixel {
+  position: relative;
+  isolation: isolate;
+}
+
+.frame-founder-pixel .avatar {
+  position: relative;
+  z-index: 1;
+}
+
+.frame-founder-pixel .avatar-frame-art {
+  z-index: 2;
+  animation: founder-breathe 4.6s ease-in-out infinite;
+}
+
+@keyframes founder-breathe {
+  0%, 100% {
+    filter: drop-shadow(0 0 5px rgba(143, 92, 240, 0.35)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(160, 110, 255, 0.70)) drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+  }
+}
+
+/* Halo behind the frame. */
+.frame-founder-pixel::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  z-index: 0;
+  border-radius: 22px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(143, 92, 240, 0.30), rgba(143, 92, 240, 0) 68%);
+  animation: founder-halo 5.2s ease-in-out infinite;
+}
+
+@keyframes founder-halo {
+  0%, 100% { opacity: 0.55; transform: scale(0.96); }
+  50% { opacity: 0.95; transform: scale(1.02); }
+}
+
+/* Eight sparks orbiting on a slow ring. */
+.frame-founder-pixel::before {
+  content: '';
+  position: absolute;
+  inset: -15px;
+  z-index: 3;
+  border-radius: 50%;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(circle, rgba(244, 201, 77, 0.95) 0 2px, rgba(244, 201, 77, 0) 3px),
+    radial-gradient(circle, rgba(143, 92, 240, 0.90) 0 1.5px, rgba(143, 92, 240, 0) 2.5px),
+    radial-gradient(circle, rgba(244, 201, 77, 0.70) 0 1.5px, rgba(244, 201, 77, 0) 2.5px),
+    radial-gradient(circle, rgba(143, 92, 240, 0.95) 0 2px, rgba(143, 92, 240, 0) 3px),
+    radial-gradient(circle, rgba(244, 201, 77, 0.90) 0 1.5px, rgba(244, 201, 77, 0) 2.5px),
+    radial-gradient(circle, rgba(143, 92, 240, 0.70) 0 1.5px, rgba(143, 92, 240, 0) 2.5px),
+    radial-gradient(circle, rgba(244, 201, 77, 0.95) 0 2px, rgba(244, 201, 77, 0) 3px),
+    radial-gradient(circle, rgba(143, 92, 240, 0.90) 0 1.5px, rgba(143, 92, 240, 0) 2.5px);
+  background-position:
+    50% 0%, 85% 15%, 100% 50%, 85% 85%,
+    50% 100%, 15% 85%, 0% 50%, 15% 15%;
+  animation: founder-orbit 11s linear infinite;
+}
+
+@keyframes founder-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* On the shop card the frame is small and repeated, so drop the orbit there
+   and keep only the glow — otherwise the grid turns into a firefly swarm. */
+.shop-card .frame-founder-pixel::before {
+  animation: none;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-founder-pixel::before,
+  .frame-founder-pixel::after,
+  .frame-founder-pixel .avatar-frame-art {
+    animation: none;
+  }
+}
+
 /* The shop card comes alive on hover: the frame bobs, the backdrop pans. */
 .shop-card:hover .shop-frame-art,
 .shop-card:focus-within .shop-frame-art {
@@ -6208,4 +6302,157 @@ th:hover .th-idle-icon { opacity: 0.45; }
   border: 1px dashed rgba(244, 201, 77, 0.4);
   border-radius: 10px;
   user-select: all;
+}
+
+.shop-armed {
+  display: inline-block;
+  margin: 0 0 2px;
+  padding: 2px 7px;
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #9fe6c4;
+  background: rgba(110, 220, 160, 0.10);
+  border: 1px solid rgba(110, 220, 160, 0.34);
+  border-radius: 3px;
+}
+
+/* ---------- consumable shop cards ----------
+   Consumables are repeat-buyable, so their swatch is a card glyph with a
+   live "xN" stack counter instead of a one-shot cosmetic preview. */
+
+.shop-card-consumable .shop-preview-consumable {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.30) 0 6px, rgba(255, 255, 255, 0.03) 6px 12px),
+    rgba(0, 0, 0, 0.34);
+}
+
+.shop-consumable-glyph {
+  width: 36px;
+  height: 48px;
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0) 55%),
+    currentColor;
+  box-shadow:
+    inset 0 0 0 2px rgba(0, 0, 0, 0.42),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+  opacity: 0.9;
+}
+
+.shop-consumable-count {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.66);
+  border: 1px solid rgba(245, 242, 234, 0.30);
+  border-radius: 3px;
+}
+
+/* ---------- idle ambience: a pony that passes by, and a faint rainbow ----------
+   Both fire from fx.ts on long timers (10–25 min / 20–40 min) and only when
+   the tab is quiet. Pointer-events stay off so they can never eat a click. */
+
+.hpa-idle-pony {
+  position: fixed;
+  bottom: 72px;
+  left: -110px;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.32));
+  animation: hpa-trot 7.6s linear forwards;
+}
+
+.hpa-idle-pony svg {
+  display: block;
+  animation: hpa-bob 0.34s steps(2, end) infinite;
+}
+
+@keyframes hpa-trot {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  6% {
+    opacity: 0.92;
+  }
+  90% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(calc(100vw + 220px), 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes hpa-bob {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.hpa-rainbow {
+  position: fixed;
+  top: -150px;
+  right: -120px;
+  width: 580px;
+  height: 580px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  background: conic-gradient(
+    from 208deg,
+    rgba(255, 99, 132, 0) 0deg,
+    rgba(255, 99, 132, 0.20) 13deg,
+    rgba(255, 176, 94, 0.18) 24deg,
+    rgba(244, 201, 77, 0.16) 35deg,
+    rgba(110, 220, 160, 0.15) 46deg,
+    rgba(120, 180, 255, 0.15) 57deg,
+    rgba(143, 92, 240, 0.17) 68deg,
+    rgba(143, 92, 240, 0) 82deg
+  );
+  filter: blur(28px);
+  animation: hpa-rainbow-fade 14s ease-in-out forwards;
+}
+
+@keyframes hpa-rainbow-fade {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) rotate(-4deg);
+  }
+  22% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0deg);
+  }
+  72% {
+    opacity: 0.78;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05) rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hpa-idle-pony,
+  .hpa-rainbow {
+    display: none;
+  }
 }
