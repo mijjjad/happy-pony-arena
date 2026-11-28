@@ -19,6 +19,7 @@ import { isDesktop, readLocalResults } from '../desktop';
 import { useLang } from '../i18n';
 import { EloChart } from '../components/EloChart';
 import { EmptyState, ErrorState, StatCard, useToast } from '../components/UI';
+import { FirstRun } from '../components/FirstRun';
 
 function fmtTime(iso: string) {
   const d = new Date(iso);
@@ -148,7 +149,19 @@ export function Arena() {
 
                 {me.error ? <ErrorState message={me.error} /> : null}
 
-                {profile && !profile.placementDone ? (
+                {/* 第一场比赛之前，先告诉他这三步是什么关系。之后再出现就是噪音。 */}
+                {profile && !profile.matches ? (
+                  <FirstRun
+                    linked={Boolean(profile.linked)}
+                    matches={profile.matches}
+                    desktop={desktop}
+                    busy={busy}
+                    onStart={startScoring}
+                  />
+                ) : null}
+
+                {/* 第一场之前由 FirstRun 说明"五场定级"，这里不再重复一遍 0/5。 */}
+                {profile && !profile.placementDone && profile.matches > 0 ? (
                   <div className="arena-placement">
                     <div className="arena-placement-head">
                       <span className="arena-placement-title">{t('arena.placementTitle')}</span>

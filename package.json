@@ -11,7 +11,8 @@
     "build": "npm run build -w client",
     "start": "node server/index.js",
     "seed": "node server/seed.js --reset",
-    "test:assets": "node scripts/test-assets.mjs"
+    "test:assets": "node scripts/test-assets.mjs",
+    "test:seasons": "node scripts/test-seasons.mjs"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

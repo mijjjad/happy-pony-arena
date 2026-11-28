@@ -155,6 +155,7 @@ node scripts/test-card.mjs        # 67 条，分享卡 SVG
 | 套件 | 条数 | 怎么跑 |
 |---|---|---|
 | scoring | 17 | `node scripts/test-scoring.mjs`（不需要服务） |
+| seasons | 54 | `node scripts/test-seasons.mjs`（不需要服务，临时库） |
 | tourney | 54 | `node scripts/test-tourney.mjs`（不需要服务） |
 | tourney-api | 34 | 起实例 → `TEST_BASE=... node scripts/test-tourney-api.mjs` |
 | matches | 22 | `TEST_BASE=<有装饰数据的实例>` |
