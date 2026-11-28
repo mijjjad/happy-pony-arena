@@ -34,7 +34,8 @@
       "settings.html",
       "error.html",
       "default-server.txt",
-      "package.json"
+      "package.json",
+      "lib/**/*"
     ],
     "win": {
       "icon": "build/icon.png",

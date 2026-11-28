@@ -2,7 +2,15 @@ const { app, BrowserWindow, ipcMain, Menu, shell, dialog } = require('electron')
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
+const http = require('node:http');
+const https = require('node:https');
 const { URL } = require('node:url');
+const {
+  FALLBACK_SERVER,
+  absoluteUrl,
+  normalizeServerUrl,
+  pickUpdate
+} = require('./lib/util.cjs');
 
 const APP_NAME = 'Happy Pony Arena';
 
@@ -12,7 +20,7 @@ function readDefaultServerUrl() {
     const packagedDefault = fs.readFileSync(path.join(__dirname, 'default-server.txt'), 'utf8').trim();
     if (packagedDefault) return packagedDefault;
   } catch {}
-  return 'http://127.0.0.1:27311';
+  return FALLBACK_SERVER;
 }
 
 const DEFAULT_SERVER_URL = readDefaultServerUrl();
@@ -28,31 +36,36 @@ function settingsPath() {
   return path.join(app.getPath('userData'), 'client-settings.json');
 }
 
-function normalizeServerUrl(value) {
-  const input = String(value || '').trim();
-  if (!input) throw new Error('Enter a server address.');
-
-  const candidate = /^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : `https://${input}`;
-  const parsed = new URL(candidate);
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Only http:// or https:// addresses are supported.');
+function settingsFileExists() {
+  try {
+    fs.accessSync(settingsPath(), fs.constants.R_OK);
+    return true;
+  } catch {
+    return false;
   }
-  parsed.hash = '';
-  return parsed.toString().replace(/\/$/, '');
 }
 
 function readSettings() {
+  const fallback = { serverUrl: normalizeServerUrl(DEFAULT_SERVER_URL), dismissedUpdate: null };
   try {
     const raw = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    return { serverUrl: normalizeServerUrl(raw.serverUrl || DEFAULT_SERVER_URL) };
+    return {
+      ...fallback,
+      serverUrl: normalizeServerUrl(raw.serverUrl || DEFAULT_SERVER_URL),
+      // 用户点过「跳过这一版」就记住，别每次开都弹。
+      dismissedUpdate: typeof raw.dismissedUpdate === 'string' ? raw.dismissedUpdate : null
+    };
   } catch {
-    return { serverUrl: normalizeServerUrl(DEFAULT_SERVER_URL) };
+    return fallback;
   }
 }
 
-function writeSettings(settings) {
+/** 局部更新：一次只改一个字段，其余（比如跳过记录）不能丢。 */
+function writeSettings(patch) {
+  const next = { ...readSettings(), ...patch };
   fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-  fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8');
+  fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), 'utf8');
+  return next;
 }
 
 function showConnectionError(serverUrl, detail) {
@@ -78,6 +91,113 @@ function loadServer(serverUrl) {
       showConnectionError(serverUrl, error.message);
       return false;
     });
+}
+
+/* ------------------------------------------------------------------ *
+ * 版本提示
+ *
+ * 这个安装包不会自我更新：装上了就是那一版。所以唯一能做的是连上站之后
+ * 问一次 /api/client/release，比自己新就当场告诉用户去哪里下，别让人
+ * 拿着半年前的壳子一直用到某个页面突然不兼容。
+ *
+ * 后台检查要安静：站连不上、接口没发布、用户已经点过「跳过这一版」，都不弹窗。
+ * ------------------------------------------------------------------ */
+
+function fetchJson(url, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    let request = null;
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      try {
+        request?.destroy();
+      } catch {}
+      fn(value);
+    };
+
+    try {
+      const parsed = new URL(url);
+      const lib = parsed.protocol === 'http:' ? http : https;
+      request = lib.get(
+        parsed,
+        { headers: { accept: 'application/json' }, timeout: timeoutMs },
+        (res) => {
+          if (res.statusCode !== 200) {
+            res.resume();
+            finish(reject, new Error(`HTTP ${res.statusCode}`));
+            return;
+          }
+          let body = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            body += chunk;
+            if (body.length > 200000) finish(reject, new Error('Response too large'));
+          });
+          res.on('end', () => {
+            try {
+              finish(resolve, JSON.parse(body));
+            } catch {
+              finish(reject, new Error('The server did not return JSON.'));
+            }
+          });
+        }
+      );
+      request.on('timeout', () => finish(reject, new Error('Timed out.')));
+      request.on('error', (error) => finish(reject, error));
+    } catch (error) {
+      finish(reject, error);
+    }
+  });
+}
+
+async function checkForUpdates({ manual = false } = {}) {
+  const { serverUrl, dismissedUpdate } = readSettings();
+
+  let release;
+  try {
+    release = await fetchJson(`${serverUrl}/api/client/release`);
+  } catch (error) {
+    if (manual) {
+      dialog.showMessageBox(mainWindow || undefined, {
+        type: 'warning',
+        title: 'Check for updates',
+        message: 'Could not reach the arena.',
+        detail: `${serverUrl}\n\n${error.message}`
+      });
+    }
+    return { ok: false, error: error.message };
+  }
+
+  // 手动检查时不看「跳过」记录：用户主动问了，就该得到答案。
+  const update = pickUpdate(release, app.getVersion(), manual ? null : dismissedUpdate);
+  if (!update) {
+    if (manual) {
+      dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: 'Check for updates',
+        message: 'You are on the newest version.',
+        detail: `Client ${app.getVersion()}`
+      });
+    }
+    return { ok: true, update: null };
+  }
+
+  const downloadUrl = absoluteUrl(serverUrl, update.url);
+  const size = update.bytes ? ` about ${Math.round(update.bytes / 1048576)} MB` : '';
+  const { response } = await dialog.showMessageBox(mainWindow || undefined, {
+    type: 'info',
+    title: 'Update available',
+    message: `Happy Pony Arena ${update.version} is available`,
+    detail: `You have ${app.getVersion()}. The new installer is${size || ' ready'} to download.`,
+    buttons: ['Download', 'Later', 'Skip this version'],
+    defaultId: 0,
+    cancelId: 1
+  });
+
+  if (response === 0) await shell.openExternal(downloadUrl);
+  if (response === 2) writeSettings({ dismissedUpdate: update.version });
+  return { ok: true, update };
 }
 
 function createMainWindow() {
@@ -126,7 +246,11 @@ function createMainWindow() {
     showConnectionError(validatedUrl || settings.serverUrl, description);
   });
 
-  loadServer(settings.serverUrl);
+  loadServer(settings.serverUrl).then((ok) => {
+    // 第一次安装、默认地址又不通：直接把设置窗口摆出来，不要让用户对着
+    // 错误页自己找菜单。已经有设置的人不打扰（他们只是临时连不上）。
+    if (!ok && !settingsFileExists()) openSettingsWindow();
+  });
 }
 
 function openSettingsWindow() {
@@ -189,6 +313,7 @@ function buildMenu() {
       label: 'Help',
       submenu: [
         { label: 'Open in browser', click: () => shell.openExternal(readSettings().serverUrl) },
+        { label: 'Check for updates…', click: () => void checkForUpdates({ manual: true }) },
         {
           label: 'About',
           click: () =>
@@ -253,6 +378,8 @@ ipcMain.handle('app:open-external', async (event, url) => {
 });
 
 ipcMain.handle('app:version', () => app.getVersion());
+
+ipcMain.handle('app:check-updates', () => checkForUpdates({ manual: true }));
 
 /* ------------------------------------------------------------------ *
  * 本地战绩读取模块
@@ -353,6 +480,9 @@ if (!gotLock) {
   app.whenReady().then(() => {
     buildMenu();
     createMainWindow();
+
+    // 让页面先加载完再问，别和首屏的请求抢带宽。
+    setTimeout(() => void checkForUpdates().catch(() => {}), 6000);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
