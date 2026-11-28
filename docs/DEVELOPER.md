@@ -123,6 +123,23 @@ node scripts/claim-device.js --release --user PonyDev
 
 ---
 
+## 部署交接
+
+改完代码要交给发布者时，先跑：
+
+```bash
+node scripts/deploy-note.js
+```
+
+它会输出一份清单并写进 `server/data/DEPLOY-<branch>.txt`（已 gitignore）：合哪个分支、
+要不要 `npm install`、要不要重启、要不要重新打包安装包、下载按钮指向哪个文件、
+生产库要不要动、怎么冒烟验证。
+
+写它的原因很直接：这五件事每次都要交代，口头说一遍每次都会漏一条。
+脚本不打印任何密码。
+
+---
+
 ## 测试
 
 ```bash
