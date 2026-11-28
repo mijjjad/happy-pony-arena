@@ -24,6 +24,7 @@ import {
 } from '../tourney.js';
 import { listSeasons, seasonDetail, currentSeasonFor, playerSeasons } from '../season-tourney.js';
 import { hallOfFame } from '../hall-of-fame.js';
+import { ingestLimiter, rateLimit } from '../ratelimit.js';
 
 const router = express.Router();
 
@@ -122,25 +123,31 @@ router.get('/me', requireAuth, (req, res) => {
  * 请求体是本地读取模块的原始输出（只含本人行）。
  * 判定与结算全部在服务端，客户端不参与打分。
  */
-router.post('/ingest', requireAuth, (req, res) => {
-  try {
-    const result = ingest(req.user.id, req.body);
-    if (result.settled.length) {
-      audit(req.user.id, 'tourney-ingest', `scored ${result.settled.length} match(es), trophy delta ${result.trophyDelta}`);
-      // Refresh this player's career row for the current month. Pure side
-      // ledger: a failure here must never fail the ingest the player waited for.
-      try {
-        writeSnapshots(undefined, { onlyPlaced: true });
-      } catch (snapshotError) {
-        console.error('career snapshot failed', snapshotError);
+router.post(
+  '/ingest',
+  requireAuth,
+  // 正常节奏是一场一次；10 分钟 30 次够用，也够挡住拿脚本连着灌的人。
+  rateLimit(ingestLimiter, (req) => String(req.user.id), 'Too many reports in a short time. Wait a few minutes.'),
+  (req, res) => {
+    try {
+      const result = ingest(req.user.id, req.body);
+      if (result.settled.length) {
+        audit(req.user.id, 'tourney-ingest', `scored ${result.settled.length} match(es), trophy delta ${result.trophyDelta}`);
+        // Refresh this player's career row for the current month. Pure side
+        // ledger: a failure here must never fail the ingest the player waited for.
+        try {
+          writeSnapshots(undefined, { onlyPlaced: true });
+        } catch (snapshotError) {
+          console.error('career snapshot failed', snapshotError);
+        }
       }
+      res.json(result);
+    } catch (error) {
+      if (error.code === 'UID_TAKEN') return res.status(409).json({ error: error.message });
+      res.status(400).json({ error: error.message || 'Could not process the report.' });
     }
-    res.json(result);
-  } catch (error) {
-    if (error.code === 'UID_TAKEN') return res.status(409).json({ error: error.message });
-    res.status(400).json({ error: error.message || 'Could not process the report.' });
   }
-});
+);
 
 /**
  * 首页用的锦标赛总览。公开接口，只给聚合数字和公开用户名，绝不带游戏 UID。

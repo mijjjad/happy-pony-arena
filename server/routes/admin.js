@@ -4,6 +4,7 @@ import { requireAdmin } from '../auth.js';
 import { audit, getActiveSeason, loadMatchRows, matchShape, seasonShape } from '../lib.js';
 import { closeSeason, startNextSeason } from '../season.js';
 import { settleSeason } from '../season-tourney.js';
+import { clearReview, pendingReview } from '../review.js';
 import { rejectMatch, verifyMatch } from '../verify.js';
 
 const router = express.Router();
@@ -136,6 +137,26 @@ router.post('/matches/:id/review', (req, res) => {
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
+});
+
+/**
+ * 复核队列：谁的行为标记在等着人看。
+ *
+ * 这是"信任"唯一能落地的地方 —— 自动处罚会先打死自己人（0 杀打辅助也算标记），
+ * 所以这里只列证据，摘人这一步由人按。
+ */
+router.get('/review', (req, res) => {
+  res.json({ rows: pendingReview(100) });
+});
+
+/** 复核通过：清掉这个人的待复核标记。不改分数、不发通知。 */
+router.post('/review/:userId/clear', (req, res) => {
+  const userId = Number(req.params.userId);
+  const user = db.prepare('SELECT id, username FROM users WHERE id = ?').get(userId);
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+  const cleared = clearReview(userId);
+  audit(req.user.id, 'review.clear', `${cleared} signal(s) cleared for ${user.username}`);
+  res.json({ ok: true, cleared });
 });
 
 router.post('/seasons/:id/close', (req, res) => {

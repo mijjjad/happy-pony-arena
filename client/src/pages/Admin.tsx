@@ -6,6 +6,7 @@ import {
   Check,
   MessageSquare,
   ExternalLink,
+  Flag,
   Play,
   RefreshCw,
   Search,
@@ -15,7 +16,7 @@ import {
   X
 } from 'lucide-react';
 import { api, useApi } from '../api';
-import type { AdminOverview, AdminUser, AuditEntry, TourneySeasonsResponse, UserRole } from '../api';
+import type { AdminOverview, AdminUser, AuditEntry, ReviewRow, TourneySeasonsResponse, UserRole } from '../api';
 import { useAuth } from '../auth';
 import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
@@ -23,7 +24,7 @@ import { VoxelAvatar } from '../components/Voxel';
 import { PlayerIdentity } from '../components/PlayerIdentity';
 import { ForumReview } from '../components/ForumReview';
 
-type Tab = 'overview' | 'queue' | 'players' | 'seasons' | 'forum' | 'audit';
+type Tab = 'overview' | 'queue' | 'signals' | 'players' | 'seasons' | 'forum' | 'audit';
 
 type ConfirmAction =
   | { kind: 'verify' | 'reject'; matchId: number; title: string }
@@ -35,6 +36,7 @@ type ConfirmAction =
 const TABS: { key: Tab; label: string; icon: typeof Activity }[] = [
   { key: 'overview', label: 'Overview', icon: Activity },
   { key: 'queue', label: 'Review queue', icon: Swords },
+  { key: 'signals', label: 'Signals', icon: Flag },
   { key: 'players', label: 'Players', icon: Users },
   { key: 'seasons', label: 'Seasons', icon: Calendar },
   { key: 'forum', label: 'Content review', icon: MessageSquare },
@@ -93,12 +95,15 @@ export function Admin() {
   const usersApi = useApi<{ users: AdminUser[] }>(`/api/admin/users?search=${encodeURIComponent(search)}`);
   // 赛季列表读锦标赛赛季（有真实场次、冠军），旧 5v5 的 /api/seasons 只留接口。
   const seasonsApi = useApi<TourneySeasonsResponse>('/api/tourney/seasons');
+  // 行为标记：谁的上报看起来可疑。只列证据，不自动处罚。
+  const reviewApi = useApi<{ rows: ReviewRow[] }>('/api/admin/review');
   const auditApi = useApi<{ audit: AuditEntry[] }>('/api/admin/audit');
 
   const refreshAll = () => {
     overviewApi.reload();
     usersApi.reload();
     seasonsApi.reload();
+    reviewApi.reload();
     auditApi.reload();
   };
 
@@ -161,6 +166,19 @@ export function Admin() {
       }
       setAction(null);
       setReason('');
+      refreshAll();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearSignals = async (row: ReviewRow) => {
+    setBusy(true);
+    try {
+      const res = await api.post<{ cleared: number }>(`/api/admin/review/${row.userId}/clear`, {});
+      toast(`${res.cleared} signal(s) cleared for ${row.username}.`);
       refreshAll();
     } catch (err) {
       toast((err as Error).message, 'error');
@@ -415,6 +433,64 @@ export function Admin() {
                   </div>
                 </div>
               ))}
+            </div>
+          ) : null}
+
+          {tab === 'signals' ? (
+            <div className="admin-panel">
+              <div className="panel-head">
+                <span className="panel-label">Signals</span>
+                <span className="mono panel-season">{reviewApi.data?.rows.length ?? 0} waiting</span>
+              </div>
+
+              {/*
+                说明放在页面里，因为它决定了这里是"证据"还是"判决"：
+                这些标记只说明上报看起来不寻常。0 杀打辅助也会被标 low-output。
+                所以这里不给"封禁"按钮，只有"看过、没问题"和"去他的主页"。
+              */}
+              <p className="admin-note">
+                Reports are self-read from the player&apos;s own registry, so nothing here is proof. A burst of
+                matches in one report is also what a normal player does when they forget to press Start scoring
+                after every match. Read it; do not convict on it.
+              </p>
+
+              {reviewApi.loading ? <Skeleton height={160} /> : null}
+
+              {!reviewApi.loading && reviewApi.data?.rows.length === 0 ? (
+                <div className="admin-empty">
+                  <Check size={22} />
+                  <h3>Nothing waiting</h3>
+                  <p>Every flagged report has been looked at.</p>
+                </div>
+              ) : null}
+
+              <div className="signal-list">
+                {(reviewApi.data?.rows ?? []).map((row) => (
+                  <div className="signal-row" key={row.userId}>
+                    <Link to={`/players/${row.username}`} className="signal-who">
+                      <VoxelAvatar username={row.username} size={28} />
+                      <span>{row.username}</span>
+                    </Link>
+                    <div className="signal-kinds">
+                      {row.kinds.map((kind) => (
+                        <span key={kind} className="signal-kind mono">
+                          {kind}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="mono signal-meta">{row.matches} matches</span>
+                    <span className="mono signal-meta">{formatDateTime(row.since)}</span>
+                    <div className="signal-actions">
+                      <button type="button" className="btn btn-xs btn-ghost" disabled={busy} onClick={() => void clearSignals(row)}>
+                        Looks fine
+                      </button>
+                      <Link to={`/players/${row.username}`} className="btn btn-xs btn-ghost">
+                        Profile
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : null}
 

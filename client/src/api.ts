@@ -538,6 +538,18 @@ export type TourneySeasonDetailResponse = {
   awards: { kind: string; label: string; detail: string | null; userId: number; username: string }[];
 };
 
+/** 复核队列里的一行：一个人的待复核信号。 */
+export type ReviewRow = {
+  userId: number;
+  username: string;
+  status: string;
+  flags: number;
+  since: string;
+  latest: string;
+  kinds: string[];
+  matches: number;
+};
+
 export type AdminOverview = {
   season: Season | null;
   counts: {

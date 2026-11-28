@@ -81,7 +81,35 @@ Do **not** leave an old installer as the button target after a shell change: ret
 
 A clone has no `server/data/`. On first start the server creates the tournament schema; it does **not** create content. Expect an empty ladder, no accounts, and a landing page full of zeros. That is correct behaviour, not a bug — do not "fix" it by inventing seed data into the production path.
 
-`npm run seed` resets the database and creates demo accounts with the password `admin1234`. Never run it on production.
+`npm run seed` resets the database. There is no demo password any more: the founding admin gets a
+**random password printed once in the console** (or whatever you pass as `HPA_ADMIN_PASSWORD`).
+Never run `--reset` on production.
+
+## Going public — the checklist
+
+Run through this once, in order, on the machine that will be reachable from the internet.
+
+1. **Environment**
+   - `DB_PATH=/var/lib/hpa/pg3d.db` — outside the repo, on a volume that survives redeploys.
+   - `JWT_SECRET=<64 hex chars>` — otherwise a secret file is generated next to the DB; fine, but an
+     explicit value survives a host rebuild.
+   - `PORT=27311` and nothing else.
+2. **Admin password** — if the DB was created before 2026-11-28 it may still have `admin1234`.
+   The server prints a `WARNING` at boot when it finds one. Sign in and change it
+   (`POST /api/auth/change-password`), then restart and confirm the warning is gone.
+3. **TLS + proxy** — terminate TLS in front (Caddy/Cloudflare tunnel). `app.set('trust proxy', 1)`
+   is already on, so rate limits and cookies see the real client IP. If you put **two** proxies in
+   front, raise that number; if there is **no** proxy, lower it to `false` or clients can spoof `X-Forwarded-For`
+   and walk around the login limiter.
+4. **Backups** — `node scripts/backup-db.js` before every release; copy the file off the machine.
+5. **Checks after boot**
+   ```
+   curl -s localhost:27311/api/health
+   node scripts/test-security.mjs
+   npm run test:assets && npm run test:seasons
+   ```
+6. **Say it honestly** — the public line is "self-reported results, reviewed by a human, rules published".
+   Do not claim results cannot be faked; see `docs/AUDIT-2026-11.md` §2.5.
 
 ## What a release is not
 
