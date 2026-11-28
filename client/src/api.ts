@@ -485,12 +485,139 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/* ------------------------------------------------------------------ */
+/* Forum（阶段 7）                                                      */
+/* ------------------------------------------------------------------ */
+
+export type CosmeticsBadge = { key: string; name: string; rarity: string } | null;
+
+export type ForumAuthor = {
+  id: number | null;
+  username: string;
+  country: string | null;
+  role: string;
+  isAdmin: boolean;
+  title: CosmeticsBadge;
+  glow: CosmeticsBadge;
+};
+
+export type ForumCategory = { key: string; name: string; zh: string };
+
+export type ForumThread = {
+  id: number;
+  category: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  locked: boolean;
+  createdAt: string;
+  editedAt: string | null;
+  edited: boolean;
+  replies: number;
+  lastActivityAt: string;
+  author: ForumAuthor;
+  /* 详情页才有 */
+  deleted?: boolean;
+  hidden?: boolean;
+  hiddenReason?: string | null;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canPin?: boolean;
+  canReply?: boolean;
+};
+
+export type ForumPost = {
+  id: number;
+  threadId: number;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  edited: boolean;
+  deleted: boolean;
+  hidden: boolean;
+  hiddenReason: string | null;
+  author: ForumAuthor;
+  canEdit: boolean;
+  canDelete: boolean;
+};
+
+export type ForumMeta = {
+  categories: ForumCategory[];
+  adminOnlyCategories: string[];
+  counts: Record<string, number>;
+  total: number;
+  limits: { titleMax: number; bodyMax: number; noteMax: number; threadLimit: number; postLimit: number };
+  reasons: string[];
+  viewer: {
+    id: number;
+    isAdmin: boolean;
+    newAccount: { isNew: boolean; allowedCategory?: string };
+    newAccountCategory: string;
+    threadQuota: { used: number; limit: number; remaining: number };
+    replyQuota: { used: number; limit: number; remaining: number };
+  } | null;
+};
+
+export type ForumThreadList = {
+  threads: ForumThread[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type ForumThreadDetail = {
+  thread: ForumThread;
+  posts: ForumPost[];
+  blockedCount: number;
+};
+
+export type ForumBlock = {
+  id: number;
+  username: string;
+  country: string | null;
+  blockedAt: string;
+  title: CosmeticsBadge;
+  glow: CosmeticsBadge;
+};
+
+export type ForumReport = {
+  id: number;
+  targetType: 'thread' | 'post';
+  targetId: number;
+  reason: string;
+  note: string | null;
+  status: string;
+  action: string | null;
+  createdAt: string;
+  reporter: string;
+  handledBy: string | null;
+  handledAt: string | null;
+  target: {
+    kind: string;
+    id: number;
+    title?: string;
+    threadTitle?: string | null;
+    excerpt: string;
+    author: string;
+    removed: boolean;
+  } | null;
+};
+
+export type ForumReportList = { reports: ForumReport[]; total: number; page: number; pageSize: number; status: string };
+
+export type ForumModeration = {
+  open: number;
+  hidden: Array<{ id: number; title: string; category: string; reason: string | null; hiddenAt: string; author: string }>;
+  blocked: Array<{ id: number; username: string; blockedBy: number }>;
+};
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
   patch: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) })
+    request<T>(path, { method: 'PATCH', body: JSON.stringify(body ?? {}) }),
+  del: <T>(path: string) => request<T>(path, { method: 'DELETE' })
 };
 
 export function useApi<T>(path: string | null) {

@@ -4,6 +4,7 @@ import {
   Activity,
   Calendar,
   Check,
+  MessageSquare,
   ExternalLink,
   Play,
   RefreshCw,
@@ -20,8 +21,9 @@ import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
 import { VoxelAvatar } from '../components/Voxel';
 import { PlayerIdentity } from '../components/PlayerIdentity';
+import { ForumReview } from '../components/ForumReview';
 
-type Tab = 'overview' | 'queue' | 'players' | 'seasons' | 'audit';
+type Tab = 'overview' | 'queue' | 'players' | 'seasons' | 'forum' | 'audit';
 
 type ConfirmAction =
   | { kind: 'verify' | 'reject'; matchId: number; title: string }
@@ -35,6 +37,7 @@ const TABS: { key: Tab; label: string; icon: typeof Activity }[] = [
   { key: 'queue', label: 'Review queue', icon: Swords },
   { key: 'players', label: 'Players', icon: Users },
   { key: 'seasons', label: 'Seasons', icon: Calendar },
+  { key: 'forum', label: 'Content review', icon: MessageSquare },
   { key: 'audit', label: 'Audit log', icon: Shield }
 ];
 
@@ -583,6 +586,8 @@ export function Admin() {
               </div>
             </>
           ) : null}
+
+          {tab === 'forum' ? <ForumReview onChanged={refreshAll} /> : null}
 
           {tab === 'audit' ? (
             <div className="admin-panel">

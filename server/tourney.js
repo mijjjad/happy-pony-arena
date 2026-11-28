@@ -18,6 +18,7 @@ import { db } from './db.js';
 import { matchDelta, placementRating, PLACEMENT_COUNT, MIN_RATING } from './scoring.js';
 import { tierSummary } from './ranks.js';
 import { awardBadges } from './badges.js';
+import { wornForUsers } from './worn.js';
 
 export const DETECT = {
   /**
@@ -769,38 +770,6 @@ const LEADER_SORTS = {
 export const LEADER_MIN_MATCHES = 10;
 
 export const LEADER_SORT_KEYS = Object.keys(LEADER_SORTS);
-
-/**
- * Cosmetics for a batch of users, in one query.
- *
- * The ladder shows title and glow on every row (docs/DECORATION.md F4: a
- * decoration nobody else sees is worth nothing). Fetching this per row would be
- * N+1, so it is a single join with an IN list.
- */
-function wornForUsers(userIds) {
-  if (!userIds.length) return new Map();
-  const rows = db
-    .prepare(
-      `SELECT w.user_id, i.kind, i.key, i.name, i.rarity
-       FROM cosmetic_worn w
-       JOIN users u ON u.id = w.user_id
-       JOIN cosmetic_items i
-         ON (i.key = w.title AND i.kind = 'title')
-         OR (i.key = w.glow AND i.kind = 'glow')
-       WHERE w.user_id IN (${userIds.map(() => '?').join(',')})
-         AND u.status = 'active'`
-    )
-    .all(...userIds);
-
-  const map = new Map();
-  for (const row of rows) {
-    const entry = map.get(row.user_id) || { title: null, glow: null };
-    if (row.kind === 'title') entry.title = { key: row.key, name: row.name, rarity: row.rarity };
-    if (row.kind === 'glow') entry.glow = { key: row.key, name: row.name, rarity: row.rarity };
-    map.set(row.user_id, entry);
-  }
-  return map;
-}
 
 export function tourneyLeaderboard(page = 1, pageSize = 50, search = '', sort = 'elo') {
   const key = LEADER_SORTS[sort] ? sort : 'elo';
