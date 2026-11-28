@@ -27,6 +27,7 @@ import {
   cosmeticArt,
   useWornCosmetics
 } from '../components/Cosmetics';
+import { Art } from '../components/Art';
 import { useLang } from '../i18n';
 
 const TABS = [
@@ -168,7 +169,7 @@ export function Profile() {
             <div className="profile-avatar-block">
               <span className={`avatar-frame ${frameClass(worn)} ${frameArt ? 'has-art' : ''}`}>
                 <VoxelAvatar username={player.username} size={104} />
-                {frameArt ? <img className="avatar-frame-art" src={frameArt} alt="" aria-hidden="true" /> : null}
+                {frameArt ? <Art className="avatar-frame-art" src={frameArt} aria-hidden="true" /> : null}
               </span>
               <span className="profile-avatar-tier mono" style={{ color: tier.color }}>
                 {tier.name}

@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { useLang } from '../i18n';
 import { Skeleton, useToast } from '../components/UI';
 import { cosmeticArt } from '../components/Cosmetics';
+import { Art } from '../components/Art';
 
 /**
  * Pony Shop。
@@ -134,12 +135,10 @@ export function Shop() {
                             {cosmeticArt(item.key) && item.kind === 'avatar_frame' ? (
                               <span className="shop-frame-stage" style={{ color: item.preview ?? undefined }}>
                                 <span className="shop-frame-portrait">P</span>
-                                <img
+                                <Art
                                   className="shop-frame-art"
                                   src={cosmeticArt(item.key)!}
-                                  alt=""
-                                  loading="lazy"
-                                  decoding="async"
+                                  fallback={<span className="shop-preview-avatar">P</span>}
                                 />
                               </span>
                             ) : cosmeticArt(item.key) && item.kind === 'background' ? (

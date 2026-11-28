@@ -6,6 +6,7 @@ import {
   useRef,
   useState
 } from 'react';
+import { Art } from './Art';
 import type { CSSProperties, ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { countdown } from '../format';
@@ -186,7 +187,7 @@ export function EmptyState({ title, text, art }: { title: string; text?: ReactNo
   return (
     <div className={`empty-state ${art ? 'has-art' : ''}`}>
       {art ? (
-        <img className="empty-art" data-scene={scene} src={art} alt="" loading="lazy" decoding="async" />
+        <Art className="empty-art" data-scene={scene} src={art} fallback={<div className="empty-mark" />} />
       ) : (
         <div className="empty-mark" />
       )}

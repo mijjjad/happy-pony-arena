@@ -8,6 +8,7 @@ import { timeAgo } from '../format';
 import { EmptyState, ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { PlayerIdentity } from '../components/PlayerIdentity';
 import { useLang } from '../i18n';
+import { Art } from '../components/Art';
 
 /**
  * 论坛列表（docs/ROADMAP.md 阶段 7a-4）。
@@ -39,7 +40,7 @@ export function ThreadCategoryChip({
 }) {
   return (
     <button type="button" className={`forum-chip ${active ? 'is-active' : ''}`} onClick={onClick}>
-      {icon ? <img className="forum-chip-icon" src={icon} alt="" aria-hidden="true" loading="lazy" /> : null}
+      {icon ? <Art className="forum-chip-icon" src={icon} aria-hidden="true" /> : null}
       <span>{label}</span>
       {typeof count === 'number' ? <span className="forum-chip-count mono">{count}</span> : null}
     </button>
@@ -220,7 +221,7 @@ export function Forum() {
                     </div>
                     <div className="forum-row-meta">
                       <span className="forum-cat mono">
-                        <img className="forum-cat-icon" src={`/forum/cat-${thread.category}.webp`} alt="" aria-hidden="true" loading="lazy" />
+                        <Art className="forum-cat-icon" src={`/forum/cat-${thread.category}.webp`} aria-hidden="true" />
                         {categoryName(thread.category)}
                       </span>
                       <PlayerIdentity

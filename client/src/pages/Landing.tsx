@@ -6,6 +6,7 @@ import type { TourneyConfig, TourneyOverview } from '../api';
 import { signed } from '../format';
 import { Reveal, SectionHead } from '../components/UI';
 import { VoxelAvatar, VoxelBadge } from '../components/Voxel';
+import { Art } from '../components/Art';
 import { useLang } from '../i18n';
 
 export function Landing() {
@@ -155,19 +156,19 @@ export function Landing() {
 
           <div className="record-grid">
             <Reveal className="record-card">
-              <img className="record-icon" src="/steps/step-trophy.webp" alt="" aria-hidden="true" loading="lazy" />
+              <Art className="record-icon" src="/steps/step-trophy.webp" aria-hidden="true" />
               <span className="mono record-step">01</span>
               <span className="panel-label">{t('landing.step1Title')}</span>
               <p className="body-copy">{t('landing.step1Text')}</p>
             </Reveal>
             <Reveal delay={80} className="record-card">
-              <img className="record-icon" src="/steps/step-client.webp" alt="" aria-hidden="true" loading="lazy" />
+              <Art className="record-icon" src="/steps/step-client.webp" aria-hidden="true" />
               <span className="mono record-step">02</span>
               <span className="panel-label">{t('landing.step2Title')}</span>
               <p className="body-copy">{t('landing.step2Text')}</p>
             </Reveal>
             <Reveal delay={160} className="record-card">
-              <img className="record-icon" src="/steps/step-rating.webp" alt="" aria-hidden="true" loading="lazy" />
+              <Art className="record-icon" src="/steps/step-rating.webp" aria-hidden="true" />
               <span className="mono record-step">03</span>
               <span className="panel-label">{t('landing.step3Title')}</span>
               <p className="body-copy">{t('landing.step3Text')}</p>

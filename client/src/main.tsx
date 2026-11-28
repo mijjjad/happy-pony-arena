@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { startEffects } from './fx';
 import { LangProvider } from './i18n';
 import './styles/app.css';
@@ -11,8 +12,10 @@ startEffects();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <LangProvider>
-      <App />
-    </LangProvider>
+    <ErrorBoundary>
+      <LangProvider>
+        <App />
+      </LangProvider>
+    </ErrorBoundary>
   </StrictMode>
 );
