@@ -322,6 +322,7 @@ sed -n '10,32p' docs/ROADMAP.md
 | `docs/FORUM.md` | 论坛可见性矩阵、权限矩阵 | 碰论坛之前 |
 | `docs/DEVELOPER.md` | 三档角色、设备绑定、接口 | 碰账号之前 |
 | `docs/DECORATION.md` | 装饰系统的设计约束 | 碰商店之前 |
+| `docs/ART.md` | 像素素材的目录、画风、断图规则、动效约束 | 加图或改视觉之前 |
 | `docs/DISTRIBUTION.md` | 发布流程、安装包状态 | 发布之前 |
 
 ---

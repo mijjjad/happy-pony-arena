@@ -15,6 +15,10 @@ const dict: Record<Lang, Record<string, string>> = {
 
     /* ---------- 导航与页脚 ---------- */
     'nav.arena': 'Arena',
+
+    /* ---------- 连接状态 ---------- */
+    'net.down': 'Can\u2019t reach the arena server. Scores and matches will not load until it is back \u2014 retrying automatically.',
+    'net.retry': 'Retry now',
     'nav.ladder': 'Ladder',
     'nav.matches': 'Matches',
     'nav.seasons': 'Seasons',
@@ -732,6 +736,10 @@ const dict: Record<Lang, Record<string, string>> = {
     'lang.title': '切换语言（Ctrl+Shift+L）',
 
     'nav.arena': '竞技中心',
+
+    /* ---------- 连接状态 ---------- */
+    'net.down': '连不上竞技服务器。恢复前比分和比赛记录都读不到——正在自动重试。',
+    'net.retry': '立即重试',
     'nav.ladder': '排行榜',
     'nav.matches': '比赛',
     'nav.seasons': '赛季',

@@ -6,6 +6,7 @@ import type { TourneyConfig, TourneyMeResponse } from '../api';
 import { useAuth } from '../auth';
 import { useLang } from '../i18n';
 import { BrandMark, VoxelAvatar } from './Voxel';
+import { useServerHealth } from '../health';
 
 const NAV = [
   { to: '/arena', key: 'nav.arena' },
@@ -22,6 +23,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { t, lang, toggle } = useLang();
   const location = useLocation();
   const [open, setOpen] = useState(false);
+  const health = useServerHealth();
 
   // 顶栏分数必须来自锦赛积分（tourney_ratings），不能再用旧 5v5 的 ratings。
   const tourney = useApi<TourneyMeResponse>(user ? '/api/tourney/me' : null);
@@ -47,6 +49,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <div className="atmos" aria-hidden="true" />
+
+      {health.state === 'down' ? (
+        <div className="server-banner" role="status" aria-live="polite">
+          <span className="server-banner-dot" aria-hidden="true" />
+          <span className="server-banner-text">{t('net.down')}</span>
+          <button type="button" className="server-banner-retry mono" onClick={() => void health.checkNow()}>
+            {t('net.retry')}
+          </button>
+        </div>
+      ) : null}
 
       <header className="nav">
         <div className="nav-inner">
