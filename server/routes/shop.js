@@ -259,6 +259,35 @@ router.get('/me', requireAuth, (req, res) => {
 });
 
 /**
+ * 手动把一张消耗品排进队列。
+ *
+ * 买卡时已经自动排过了，这个接口是给"别人送的卡"用的 —— 新手福利直接写
+ * 库存、不排队的，否则那两张卡会一直躺在背包里，永远没有生效的机会。
+ */
+router.post('/arm/:key', requireAuth, (req, res) => {
+  const item = db
+    .prepare('SELECT key FROM cosmetic_items WHERE key = ? AND kind = ? AND active = 1')
+    .get(req.params.key, 'consumable');
+  if (!item) {
+    res.status(404).json({ error: 'Not a consumable.' });
+    return;
+  }
+  const row = db
+    .prepare('SELECT quantity, armed FROM user_consumables WHERE user_id = ? AND item_key = ?')
+    .get(req.user.id, req.params.key);
+  if (!row || row.quantity <= 0) {
+    res.status(409).json({ error: 'You do not hold this.' });
+    return;
+  }
+  if (row.armed) {
+    res.json({ ok: true, armed: true, already: true });
+    return;
+  }
+  armAfterPurchase(db, req.user.id, req.params.key);
+  res.json({ ok: true, armed: true, already: false });
+});
+
+/**
  * 购买。事务内完成"查余额 -> 扣币 -> 记账 -> 写入持有"，
  * 任何一步失败全部回滚，不存在扣了钱没拿到东西的窗口。
  */

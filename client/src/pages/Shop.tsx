@@ -81,6 +81,24 @@ export function Shop() {
     }
   };
 
+  // 福利送的卡不会自动排队，给她一个手动入口，否则那几张卡永远用不掉。
+  const arm = async (item: CatalogItem) => {
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setBusy(`arm:${item.key}`);
+    try {
+      await api.post(`/api/shop/arm/${item.key}`);
+      toast(t('shop.armedToast'));
+      me.reload();
+    } catch (error) {
+      toast((error as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const items = catalog.data?.items || [];
   const consumableItems = items.filter((item) => item.kind === 'consumable');
   const heldCount = new Map((me.data?.consumables || []).map((c) => [c.key, c.quantity]));
@@ -275,20 +293,34 @@ export function Shop() {
                                 <button type="button" className="btn btn-sm btn-ghost" onClick={() => navigate('/login')}>
                                   <Lock size={13} /> {t('shop.signInToBuy')}
                                 </button>
-                              ) : capped ? (
-                                <button type="button" className="btn btn-sm btn-ghost" disabled>
-                                  <Check size={13} /> {t('shop.capped')}
-                                </button>
                               ) : (
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-gold"
-                                  disabled={!affordable || busy === item.key}
-                                  onClick={() => buy(item)}
-                                  title={affordable ? undefined : t('shop.notEnough')}
-                                >
-                                  {t('shop.buyOne')} · {item.price.toLocaleString('en-US')} {t('shop.coinUnit')}
-                                </button>
+                                <>
+                                  {quantity > 0 && !armedKeys.has(item.key) ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-ghost"
+                                      disabled={busy === `arm:${item.key}`}
+                                      onClick={() => arm(item)}
+                                    >
+                                      {t('shop.arm')}
+                                    </button>
+                                  ) : null}
+                                  {capped ? (
+                                    <button type="button" className="btn btn-sm btn-ghost" disabled>
+                                      <Check size={13} /> {t('shop.capped')}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-gold"
+                                      disabled={!affordable || busy === item.key}
+                                      onClick={() => buy(item)}
+                                      title={affordable ? undefined : t('shop.notEnough')}
+                                    >
+                                      {t('shop.buyOne')} · {item.price.toLocaleString('en-US')} {t('shop.coinUnit')}
+                                    </button>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
