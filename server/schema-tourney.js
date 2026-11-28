@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS tourney_matches (
 );
 CREATE INDEX IF NOT EXISTS idx_tourney_matches_user_time ON tourney_matches(user_id, played_ts DESC);
 CREATE INDEX IF NOT EXISTS idx_tourney_matches_flag ON tourney_matches(flag);
+-- 赛季窗口按 played_at 过滤，每一次赛季页/页头都要扫它。
+CREATE INDEX IF NOT EXISTS idx_tourney_matches_played ON tourney_matches(played_at);
 
 -- One rating row per player. Separate from the legacy team ratings table on purpose.
 CREATE TABLE IF NOT EXISTS tourney_ratings (
