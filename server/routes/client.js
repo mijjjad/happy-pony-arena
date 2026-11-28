@@ -24,6 +24,35 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const downloadsDir = path.resolve(here, '..', 'downloads');
 
+/**
+ * 托管平台（Railway 等）上仓库里没有 119 MB 的安装包，而平台的出口流量是
+ * 按 GB 计费的 —— 让用户在应用服务器上下载安装包会把免费额度烧光。
+ * 所以云端用一组环境变量指向外部对象存储（GitHub Release / R2）：
+ *
+ *   RELEASE_VERSION=0.4.1
+ *   RELEASE_FILE=Happy-Pony-Arena-Setup-0.4.1.exe
+ *   RELEASE_URL=https://.../Happy-Pony-Arena-Setup-0.4.1.exe
+ *   RELEASE_SHA256=...
+ *   RELEASE_BYTES=125225408
+ *
+ * 本地（Windows 上）没有这些变量，仍然走目录扫描，行为不变。
+ */
+function readExternalRelease() {
+  const url = process.env.RELEASE_URL;
+  if (!url) return null;
+  const name = process.env.RELEASE_FILE || url.split('/').pop() || 'installer.exe';
+  return {
+    name,
+    version: process.env.RELEASE_VERSION || '0.0.0',
+    url,
+    bytes: Number(process.env.RELEASE_BYTES) || null,
+    sha256: process.env.RELEASE_SHA256 || null,
+    publishedAt: process.env.RELEASE_PUBLISHED_AT || null,
+  };
+}
+
+const externalRelease = readExternalRelease();
+
 const router = express.Router();
 const FILE_PATTERN = /^Happy-Pony-Arena-Setup-(\d+)\.(\d+)\.(\d+)\.exe$/i;
 
@@ -105,6 +134,24 @@ export function listReleases() {
 router.get('/release', (req, res) => {
   const releases = listReleases();
   const latest = releases[0] || null;
+
+  // Hosted deployment: no installer on disk, the manifest points at external storage.
+  if (!latest && externalRelease) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ready: true,
+      version: externalRelease.version,
+      fileName: externalRelease.name,
+      url: externalRelease.url,
+      sha256: externalRelease.sha256,
+      bytes: externalRelease.bytes,
+      publishedAt: externalRelease.publishedAt,
+      older: [],
+      external: true,
+      checkedAt: new Date().toISOString(),
+    });
+    return;
+  }
 
   if (!latest) {
     res.setHeader('Cache-Control', 'no-store');

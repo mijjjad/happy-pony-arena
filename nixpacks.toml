@@ -1,0 +1,21 @@
+# Railway / Nixpacks build for Happy Pony Arena.
+# Node 22 is required: better-sqlite3 ships prebuilt binaries for it, and the
+# client build runs `tsc --noEmit` before Vite.
+#
+# Runtime env vars that matter on a hosted deploy:
+#   PORT          injected by the platform
+#   DB_PATH       /data/pg3d.db      (mount a volume at /data)
+#   JWT_SECRET    fixed random string (otherwise every restart logs everyone out)
+#   RELEASE_*     external installer manifest (see server/routes/client.js)
+
+[phases.setup]
+nixPkgs = ["nodejs_22", "python3", "gcc", "gnumake"]
+
+[phases.install]
+cmds = ["npm ci --include=dev"]
+
+[phases.build]
+cmds = ["npm run build"]
+
+[start]
+cmd = "node server/index.js"
