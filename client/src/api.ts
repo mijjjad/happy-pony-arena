@@ -498,6 +498,38 @@ export type TourneySeasonsResponse = {
   seasons: SeasonRecord[];
 };
 
+export type HallOfFameResponse = {
+  champions: {
+    seasonId: number;
+    number: number;
+    seasonName: string;
+    closedAt: string;
+    userId: number;
+    username: string;
+    country: string | null;
+    elo: number;
+    matches: number;
+    wins: number;
+    tier: TierSummary;
+  }[];
+  records: { key: string; value: number; userId: number; username: string; unit: string }[];
+  legends: {
+    userId: number;
+    username: string;
+    country: string | null;
+    elo: number;
+    careerPeak: number;
+    matches: number;
+    wins: number;
+    bestStreak: number;
+    tier: TierSummary;
+    idleDays: number | null;
+    retired: boolean;
+  }[];
+  counts: { seasons: number; legends: number };
+  seeded: boolean;
+};
+
 export type TourneySeasonDetailResponse = {
   season: SeasonRecord;
   standings: SeasonBoardRow[];

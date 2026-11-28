@@ -23,6 +23,7 @@ import {
   COINS
 } from '../tourney.js';
 import { listSeasons, seasonDetail, currentSeasonFor, playerSeasons } from '../season-tourney.js';
+import { hallOfFame } from '../hall-of-fame.js';
 
 const router = express.Router();
 
@@ -93,6 +94,11 @@ router.get('/seasons/:id', (req, res) => {
   const detail = seasonDetail(req.params.id);
   if (!detail) return res.status(404).json({ error: 'Season not found.' });
   res.json(detail);
+});
+
+/** 荣誉墙。公开只读：历届冠军、历史纪录、历史顶尖。 */
+router.get('/hall-of-fame', (req, res) => {
+  res.json(hallOfFame());
 });
 
 router.get('/me', requireAuth, (req, res) => {

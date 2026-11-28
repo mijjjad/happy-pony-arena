@@ -5929,3 +5929,177 @@ th:hover .th-idle-icon { opacity: 0.45; }
   color: var(--muted);
   opacity: 0.75;
 }
+
+/* ---------- hall of fame ---------- */
+
+/* Gold on deep black, no neon. The rest of the site is purple; this wall is
+   deliberately a different room. */
+.hof-hero {
+  position: relative;
+  padding: 54px 0 38px;
+  border-bottom: 1px solid rgba(244, 201, 77, 0.18);
+  background:
+    radial-gradient(90% 140% at 50% -30%, rgba(244, 201, 77, 0.16), transparent 62%),
+    linear-gradient(180deg, rgba(20, 16, 8, 0.9), transparent);
+}
+
+.hof-hero .eyebrow {
+  color: var(--gold);
+}
+
+.hof-hero-stats {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 201, 77, 0.75);
+}
+
+.hof-dot {
+  opacity: 0.4;
+}
+
+.hof-records {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.hof-record {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 16px 14px;
+  border: 1px solid rgba(244, 201, 77, 0.18);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(244, 201, 77, 0.07), rgba(255, 255, 255, 0.012));
+  text-decoration: none;
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.hof-record:hover {
+  border-color: rgba(244, 201, 77, 0.45);
+  transform: translateY(-2px);
+}
+
+.hof-record-icon {
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.hof-record-label {
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.5);
+}
+
+.hof-record-value {
+  font-size: 30px;
+  line-height: 1.1;
+  color: var(--gold);
+}
+
+.hof-record-unit {
+  font-size: 10.5px;
+  color: rgba(245, 242, 234, 0.45);
+}
+
+.hof-record-holder {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hof-champions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.hof-champion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid rgba(244, 201, 77, 0.22);
+  border-radius: 14px;
+  background: radial-gradient(120% 100% at 20% 0%, rgba(244, 201, 77, 0.12), transparent 60%);
+  text-decoration: none;
+  transition: border-color 0.18s ease;
+}
+
+.hof-champion:hover {
+  border-color: rgba(244, 201, 77, 0.5);
+}
+
+.hof-champion-season {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(244, 201, 77, 0.8);
+}
+
+.hof-champion-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hof-champion-elo {
+  font-size: 11px;
+  color: rgba(245, 242, 234, 0.6);
+}
+
+.hof-champion-record {
+  font-size: 10.5px;
+  color: rgba(245, 242, 234, 0.4);
+}
+
+.hof-table tbody tr.is-retired {
+  opacity: 0.55;
+}
+
+.hof-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hof-player a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.hof-player a:hover {
+  text-decoration: underline;
+}
+
+.hof-retired {
+  padding: 1px 6px;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(245, 242, 234, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.seasons-hall-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 12.5px;
+}

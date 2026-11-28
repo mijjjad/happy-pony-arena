@@ -213,6 +213,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link to="/arena">{t('nav.arena')}</Link>
             <Link to="/ladder">{t('footer.globalLadder')}</Link>
             <Link to="/seasons">{t('footer.seasons')}</Link>
+            <Link to="/hall-of-fame">{t('footer.hall')}</Link>
             <Link to="/client">{t('footer.desktopClient')}</Link>
             <Link to="/rules">{t('footer.scoringRules')}</Link>
           </div>

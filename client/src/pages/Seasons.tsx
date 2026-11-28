@@ -29,6 +29,9 @@ export function Seasons() {
             Every season ends with a champion and a frozen table. The table never changes after that —
             not when someone hits a new peak, not when they stop playing.
           </p>
+          <Link to="/hall-of-fame" className="text-link seasons-hall-link">
+            See the Hall of Fame <ArrowUpRight size={14} />
+          </Link>
         </div>
       </section>
 

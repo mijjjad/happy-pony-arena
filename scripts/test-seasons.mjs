@@ -17,6 +17,7 @@ const { db } = await import('../server/db.js');
 const { listSeasons, seasonDetail, seasonBoard, settleSeason, playerSeasons, currentSeasonFor } = await import(
   '../server/season-tourney.js'
 );
+const { hallOfFame, champions, records, legends } = await import('../server/hall-of-fame.js');
 
 let pass = 0;
 let fail = 0;
@@ -174,6 +175,33 @@ const mineNow = currentSeasonFor(alice);
 check('返回进行中的赛季', mineNow?.season.id === thirdId);
 check('这季打过的玩家在榜上', mineNow?.you?.userId === alice && typeof mineNow.you.rank === 'number');
 check('没在本季打过的玩家 you 为 null', currentSeasonFor(carol) === null || currentSeasonFor(carol).you === null);
+
+head('荣誉墙');
+const champs = champions();
+check('冠军墙收录了结算过的赛季', champs.length === 1, `got ${champs.length}`);
+check('冠军是冻结时的第 1 名', champs[0]?.username === 'alice' && champs[0]?.elo === 1420);
+check('冠军带上赛季名', champs[0]?.seasonName === 'Season 01');
+check('冠军带上段位', Boolean(champs[0]?.tier?.name));
+const recs = records();
+check('有峰值 ELO 纪录', recs.some((r) => r.key === 'peak'));
+check('峰值只算完成定级的人', recs.find((r) => r.key === 'peak')?.value === 1440, String(recs.find((r) => r.key === 'peak')?.value));
+check('没定级的人不进纪录', recs.every((r) => r.username !== 'carol'));
+const board = legends();
+check('历史顶尖只列定级玩家', board.length === 2, `got ${board.length}`);
+check('按生涯峰值排', board[0].careerPeak >= board[1].careerPeak);
+const hall = hallOfFame();
+check('有内容时 seeded 为真', hall.seeded === true);
+check('counts 与实际一致', hall.counts.seasons === 1 && hall.counts.legends === 2);
+check('空库里墙上什么都不挂', (() => {
+  const before = hall;
+  db.prepare('DELETE FROM season_standings').run();
+  const empty = hallOfFame();
+  const ok = empty.champions.length === 0;
+  // 复原：后面的用例还要用这张冻结表
+  db.prepare('INSERT INTO season_standings (season_id,user_id,rank,elo,peak_elo,season_matches,season_wins,season_gain,frozen_at) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(activeId, alice, 1, 1420, 1440, 2, 2, 30, new Date().toISOString());
+  return ok && before.champions.length === 1;
+})());
 
 head('隐藏的赛季不出现在公开列表');
 db.prepare('UPDATE seasons SET is_public = 0 WHERE id = ?').run(secondId);

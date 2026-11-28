@@ -66,6 +66,9 @@ See `docs/DEVELOPER.md` for what it does and does not defend against.
 | GET | `/api/tourney/player/:username` | optional | Public profile + match list + ELO history; game UID only for the owner |
 | GET | `/api/tourney/me` | required | Own profile, linked account, matches, history, behavior summary |
 | POST | `/api/tourney/ingest` | required | The "Start scoring" payload |
+| GET | `/api/tourney/seasons` | none | Season list: the running season (live board) plus every settled archive |
+| GET | `/api/tourney/seasons/:id` | none | One season: frozen table after settlement, live table while running, plus awards |
+| GET | `/api/tourney/hall-of-fame` | none | Champions, all-time records, career peaks |
 
 **Auth**
 
