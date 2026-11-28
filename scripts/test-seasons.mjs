@@ -165,9 +165,10 @@ const staleEnd = iso(new Date(now.getTime() - 10 * 864e5));
 const staleId = season(90, 'active', staleStart, staleEnd);
 const stale = listSeasons().seasons.find((row) => row.id === staleId);
 check('窗口已过但未结算的赛季标成 overdue', stale?.overdue === true);
-const normal = listSeasons().seasons.find((row) => row.id === thirdId);
+const normalId = season(91, 'active', start, end);
+const normal = listSeasons().seasons.find((row) => row.id === normalId);
 check('进行中的正常赛季不标 overdue', normal?.overdue === false);
-db.prepare("UPDATE seasons SET status = 'upcoming' WHERE id = ?").run(staleId);
+db.prepare("UPDATE seasons SET status = 'upcoming' WHERE id IN (?, ?)").run(staleId, normalId);
 
 head('个人赛季记录');
 const mine = playerSeasons(alice);
