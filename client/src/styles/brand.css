@@ -4333,3 +4333,116 @@ th:hover .th-idle-icon { opacity: 0.45; }
 @media (max-width: 640px) {
   .badge-grid { grid-template-columns: 1fr; }
 }
+
+/* =========================================================
+   Share card (docs/ROADMAP.md stage 6)
+   ========================================================= */
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.share-wrap { position: relative; }
+
+/* Share 按钮在页面很靠上的位置：向下弹会盖住 profile-strip 的数字，
+   向上弹会穿过导航栏（两种都试过，截图确认）。改成居中浮层 + 遮罩，
+   也是这类"选一个导出格式"面板的常规做法。 */
+.share-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(6, 7, 11, 0.72);
+  backdrop-filter: blur(2px);
+  border: 0;
+  cursor: default;
+}
+
+.share-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 91;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid rgba(245, 242, 234, 0.16);
+  background: #12141d;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  animation: shareIn 0.16s var(--ease);
+}
+
+@keyframes shareIn {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.share-close {
+  appearance: none;
+  width: 100%;
+  margin-top: 12px;
+  padding: 7px;
+  border: 1px solid rgba(245, 242, 234, 0.14);
+  background: transparent;
+  color: rgba(245, 242, 234, 0.6);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.share-close:hover { border-color: rgba(244, 201, 77, 0.45); color: var(--gold); }
+
+.share-row { padding: 7px 0; }
+.share-row + .share-row { border-top: 1px solid rgba(245, 242, 234, 0.07); }
+
+.share-row-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.share-row-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--paper);
+  letter-spacing: 0.02em;
+}
+
+.share-row-size { font-size: 10px; color: rgba(245, 242, 234, 0.32); letter-spacing: 0.06em; }
+
+.share-row-actions { display: flex; gap: 6px; }
+
+.share-action {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(245, 242, 234, 0.16);
+  background: rgba(245, 242, 234, 0.03);
+  color: rgba(245, 242, 234, 0.72);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+.share-action:hover:not(:disabled) { border-color: rgba(244, 201, 77, 0.5); color: var(--gold); }
+.share-action:disabled { opacity: 0.55; cursor: default; }
+
+.share-note {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid rgba(245, 242, 234, 0.07);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: rgba(245, 242, 234, 0.34);
+}
+
+.spin { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

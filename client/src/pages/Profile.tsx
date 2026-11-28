@@ -15,6 +15,7 @@ import { useAuth } from '../auth';
 import { formatDate, pct, streakLabel } from '../format';
 import { EloChart } from '../components/EloChart';
 import { BadgeWall } from '../components/BadgeWall';
+import { ShareCardButton } from '../components/ShareCard';
 import { CareerChart } from '../components/CareerChart';
 import { ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { TierBar, VoxelAvatar, VoxelBadge } from '../components/Voxel';
@@ -175,11 +176,14 @@ export function Profile() {
                 {player.isDemo ? <span className="profile-demo">{t('profile.demo')}</span> : null}
               </div>
               {player.bio ? <p className="profile-bio">{player.bio}</p> : null}
-              {isSelf ? (
-                <button type="button" className="btn btn-sm btn-ghost profile-edit" onClick={openEditor}>
-                  <Settings size={14} /> {t('profile.edit')}
-                </button>
-              ) : null}
+              <div className="profile-actions">
+                <ShareCardButton username={player.username} />
+                {isSelf ? (
+                  <button type="button" className="btn btn-sm btn-ghost profile-edit" onClick={openEditor}>
+                    <Settings size={14} /> {t('profile.edit')}
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             <div className="profile-tier-block">

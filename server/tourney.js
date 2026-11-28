@@ -619,6 +619,23 @@ export function getTourneyMatches(userId, limit = 20) {
 }
 
 /**
+ * 最近 N 场的胜负序列，供分享卡画 W/L 方块。
+ *
+ * 只取已结算的行：未结算的（挂起、归属不明）没有分数，不该出现在"最近战绩"里。
+ * 与 tourneyMatchFeed 共用 SETTLED_METHOD_LIST，避免两处定义漂移。
+ */
+export function tourneyRecentForm(userId, limit = 5) {
+  return db
+    .prepare(
+      `SELECT won FROM tourney_matches
+       WHERE user_id = ? AND detect_method IN (${SETTLED_METHOD_LIST.map((m) => `'${m}'`).join(', ')})
+       ORDER BY played_ts DESC LIMIT ?`
+    )
+    .all(userId, Math.max(1, Math.min(20, Number(limit) || 5)))
+    .map((row) => (row.won ? 'W' : 'L'));
+}
+
+/**
  * Public match feed. One row per settled tournament match, newest first.
  *
  * Deliberately does NOT expose game_uid: a public archive must never leak

@@ -4,6 +4,7 @@ import { requireAuth, currentUser } from '../auth.js';
 import { audit } from '../lib.js';
 import { TIERS } from '../ranks.js';
 import { SCORING, PLACEMENT_REF, PLACEMENT_COUNT } from '../scoring.js';
+import { buildCard } from '../card.js';
 import { writeSnapshots, careerTimeline, careerTotals, periodKey as periodKeyOf } from '../career.js';
 import {
   ingest,
@@ -16,6 +17,7 @@ import {
   LEADER_MIN_MATCHES,
   tourneyMatchFeed,
   tourneyMatchById,
+  tourneyRecentForm,
   getLinkedAccount,
   DETECT,
   COINS
@@ -36,6 +38,36 @@ router.get('/config', (req, res) => {
     coins: COINS,
     detectMode: Array.isArray(DETECT.modeAllowlist) && DETECT.modeAllowlist.length ? 'mode-id' : 'trophy-delta'
   });
+});
+
+/**
+ * 分享卡。返回 SVG，公开可访问（分享出去的东西不可能要求登录）。
+ *
+ * 路径带 .svg 后缀不是装饰：Discord 这类抓取器靠 Content-Type 与后缀判断，
+ * 没有后缀的 URL 常被当成 HTML 拒收。
+ *
+ * 不存在的玩家返回 404 而不是兜底卡片 —— 分享一张"查无此人"的图没有意义。
+ */
+router.get('/card/:username', (req, res) => {
+  const raw = String(req.params.username || '').replace(/\.svg$/i, '');
+  const user = db
+    .prepare("SELECT id, username, country FROM users WHERE username = ? COLLATE NOCASE AND status = 'active'")
+    .get(raw);
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+
+  const profile = getTourneyProfile(user.id);
+  const shape = req.query.shape === 'square' ? 'square' : 'wide';
+  const svg = buildCard(
+    { username: user.username, country: user.country },
+    { ...profile, recentForm: tourneyRecentForm(user.id, 5) },
+    { shape }
+  );
+
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  // 卡片跟着数字变，但不需要逐秒精确；5 分钟足够救回分享时的抖动。
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(svg);
 });
 
 router.get('/leaderboard', (req, res) => {
