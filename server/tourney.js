@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { db } from './db.js';
 import { matchDelta, placementRating, PLACEMENT_COUNT, MIN_RATING } from './scoring.js';
 import { tierSummary } from './ranks.js';
+import { awardBadges } from './badges.js';
 
 export const DETECT = {
   /**
@@ -501,6 +502,10 @@ export function ingest(userId, rawPayload) {
   });
   run();
 
+  // 徽章在结算事务之外发放：它读的是结算后的聚合值，自己开事务。
+  // 只有这一轮真的写进了新对局才需要检查，否则纯读一次库没有任何意义。
+  const badges = settled.length ? awardBadges(userId) : [];
+
   const messages = {
     'ambiguous-batch': 'Several new matches arrived at once, so the trophy gain cannot be attributed to one of them. Press Start scoring after each match. These matches were logged but not scored.',
     'trophy-only': 'Your official trophy count changed, but no new match appeared in the local history. This signal was logged for review.',
@@ -519,6 +524,7 @@ export function ingest(userId, rawPayload) {
     trophyChanged: delta.changed,
     settled,
     skipped,
+    badges,
     rating: getTourneyProfile(userId)
   };
 }

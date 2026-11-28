@@ -154,6 +154,18 @@ export type Achievement = {
   earnedAt: string;
 };
 
+/** 徽章墙的一项：门禁、进度、是否已获得。未获得的也要下发，用来讲「还差什么」。 */
+export type Badge = {
+  kind: string;
+  label: string;
+  detail: string;
+  tier: 'bronze' | 'steel' | 'gold' | 'violet' | 'platinum';
+  earned: boolean;
+  earnedAt: string | null;
+  progress: number;
+  goal: number | null;
+};
+
 export type ProfileSeason = {
   seasonId: number;
   number: number;
@@ -196,6 +208,7 @@ export type ProfileResponse = {
   };
   history: { at: string; elo: number }[];
   achievements: Achievement[];
+  badges: Badge[];
   seasons: ProfileSeason[];
   matches: Match[];
 };

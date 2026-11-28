@@ -14,6 +14,7 @@ import type {
 import { useAuth } from '../auth';
 import { formatDate, pct, streakLabel } from '../format';
 import { EloChart } from '../components/EloChart';
+import { BadgeWall } from '../components/BadgeWall';
 import { CareerChart } from '../components/CareerChart';
 import { ErrorState, Modal, Skeleton, useToast } from '../components/UI';
 import { TierBar, VoxelAvatar, VoxelBadge } from '../components/Voxel';
@@ -334,6 +335,10 @@ export function Profile() {
               </div>
             </div>
           ) : null}
+
+          {/* 徽章墙跟着 overview 走：它回答的是「这个人取得过什么」，
+              和 ELO / 击杀 / 胜率是同一层的问题。 */}
+          {tab === 'overview' && data.badges?.length ? <BadgeWall badges={data.badges} /> : null}
 
           {tab === 'career' ? (
             !ranked ? (
