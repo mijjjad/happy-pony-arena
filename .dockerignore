@@ -1,0 +1,16 @@
+# 进镜像的东西要克制：桌面客户端、安装包、本地数据库都不该进去。
+.git
+.gitignore
+node_modules
+client/node_modules
+client/dist
+desktop-client
+server/downloads
+server/data
+tools
+brand-source
+captures
+screenshots
+*.log
+*.exe
+*.blockmap
