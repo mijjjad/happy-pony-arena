@@ -103,7 +103,7 @@ function loadServer(serverUrl) {
  * 后台检查要安静：站连不上、接口没发布、用户已经点过「跳过这一版」，都不弹窗。
  * ------------------------------------------------------------------ */
 
-function fetchJson(url, timeoutMs = 8000) {
+function fetchJson(url, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     let request = null;
     let settled = false;
@@ -246,10 +246,18 @@ function createMainWindow() {
     showConnectionError(validatedUrl || settings.serverUrl, description);
   });
 
-  loadServer(settings.serverUrl).then((ok) => {
-    // 第一次安装、默认地址又不通：直接把设置窗口摆出来，不要让用户对着
-    // 错误页自己找菜单。已经有设置的人不打扰（他们只是临时连不上）。
-    if (!ok && !settingsFileExists()) openSettingsWindow();
+  loadServer(settings.serverUrl).then(async (ok) => {
+    if (ok) return;
+    // 已经有设置文件的人只是临时连不上，不打扰。
+    if (settingsFileExists()) return;
+    // 第一次安装 + 默认地址不通。免费托管最常见的失败原因是服务器正从
+    // 休眠里启动，要 20~40 秒。先别急着让用户填地址，给三次重试。
+    for (const waitMs of [15000, 20000, 20000]) {
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (await loadServer(settings.serverUrl)) return;
+    }
+    openSettingsWindow();
   });
 }
 

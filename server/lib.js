@@ -66,7 +66,7 @@ export function playerSummary(user, seasonId, season) {
     winRate: played ? Math.round((wins / played) * 1000) / 10 : 0,
     streak: rating ? rating.streak : 0,
     bestStreak: rating ? rating.best_streak : 0,
-    placementsLeft: rating ? rating.placements_left : 10,
+    placementsLeft: rating ? rating.placements_left : 5,
     tier: tierSummary(elo),
     rank: seasonId ? rankOf(user.id, seasonId) : null,
     seasonId,

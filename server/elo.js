@@ -1,5 +1,5 @@
 export const BASE_ELO = 1200;
-export const PLACEMENT_MATCHES = 10;
+export const PLACEMENT_MATCHES = 5;
 export const MIN_ELO = 100;
 
 /**
