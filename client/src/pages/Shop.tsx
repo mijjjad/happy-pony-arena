@@ -30,7 +30,15 @@ type Catalog = { slots: string[]; items: CatalogItem[]; consumableMax?: number }
 
 type ShopMe = {
   coins: number;
-  owned: Array<{ key: string; price_paid: number; acquired_at: string; kind: string; name: string; rarity: string }>;
+  owned: Array<{
+    key: string;
+    price_paid: number;
+    acquired_at: string;
+    kind: string;
+    name: string;
+    rarity: string;
+    preview: string | null;
+  }>;
   worn: Record<string, string | null>;
   consumables?: Array<{ key: string; quantity: number; armed?: number; name: string; rarity: string; preview: string | null }>;
   consumableMax?: number;
@@ -69,7 +77,9 @@ export function Shop() {
     }
   };
 
-  const wear = async (item: CatalogItem, on: boolean) => {
+  // 已拥有的装饰和商店卡片不是同一个类型（前者没有 price 字段），
+  // 但佩戴只需要 key 和槽位，所以收窄成最小接口。
+  const wear = async (item: { key: string; kind: string }, on: boolean) => {
     setBusy(item.key);
     try {
       await api.post('/api/shop/wear', { slot: item.kind, key: on ? item.key : null });
@@ -105,6 +115,10 @@ export function Shop() {
   const armedKeys = new Set(
     (me.data?.consumables || []).filter((c) => Number(c.armed) > 0).map((c) => c.key)
   );
+  // 福利发的、或不再出售的装饰只存在于 owned 里，目录里没有它们，
+  // 所以单独列一块，否则玩家拿到了却找不到佩戴入口。
+  const ownedList = me.data?.owned || [];
+  const ownedOnly = ownedList.filter((o) => !items.some((i) => i.key === o.key));
   const consumableMax = me.data?.consumableMax ?? catalog.data?.consumableMax ?? 5;
 
   return (
@@ -322,6 +336,88 @@ export function Shop() {
                                   )}
                                 </>
                               )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {ownedOnly.length ? (
+                <div className="shop-slot" key="owned">
+                  <div className="shop-slot-head">
+                    <h2>{t('shop.slot.owned')}</h2>
+                    <span className="mono shop-slot-hint">{t('shop.ownedHint')}</span>
+                  </div>
+
+                  <div className="shop-grid">
+                    {ownedOnly.map((item) => {
+                      const isWorn = worn[item.kind] === item.key;
+                      return (
+                        <article
+                          key={item.key}
+                          className={`shop-card rarity-${item.rarity} is-owned ${isWorn ? 'is-worn' : ''}`}
+                        >
+                          <div className="shop-swatch" aria-hidden="true">
+                            {cosmeticArt(item.key) && item.kind === 'avatar_frame' ? (
+                              <span className="shop-frame-stage" style={{ color: item.preview ?? undefined }}>
+                                <span className="shop-frame-portrait">P</span>
+                                <Art
+                                  className="shop-frame-art"
+                                  src={cosmeticArt(item.key)!}
+                                  fallback={<span className="shop-preview-avatar">P</span>}
+                                />
+                              </span>
+                            ) : cosmeticArt(item.key) && item.kind === 'background' ? (
+                              <span
+                                className="shop-preview shop-preview-background has-art"
+                                style={{ backgroundImage: `url(${cosmeticArt(item.key)})` }}
+                              />
+                            ) : (
+                              <span
+                                className={`shop-preview shop-preview-${item.kind}`}
+                                style={
+                                  item.kind === 'title'
+                                    ? undefined
+                                    : item.kind === 'background'
+                                      ? { backgroundImage: item.preview ?? undefined }
+                                      : { borderColor: item.preview ?? undefined, color: item.preview ?? undefined }
+                                }
+                              >
+                                {item.kind === 'title' ? (
+                                  <span className="shop-swatch-title">{item.name}</span>
+                                ) : item.kind === 'avatar_frame' ? (
+                                  <span className="shop-preview-avatar">P</span>
+                                ) : item.kind === 'glow' ? (
+                                  <span className="shop-preview-name">PonyRider</span>
+                                ) : null}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="shop-card-body">
+                            <div className="shop-card-top">
+                              <h3>{item.name}</h3>
+                              <span className={`rarity-tag rarity-${item.rarity}`}>{t(`shop.rarity.${item.rarity}`)}</span>
+                            </div>
+                            <div className="shop-price mono">
+                              {item.price_paid > 0
+                                ? `${item.price_paid.toLocaleString('en-US')} ${t('shop.coinUnit')}`
+                                : t('shop.founderOnly')}
+                            </div>
+
+                            <div className="shop-card-actions">
+                              <button
+                                type="button"
+                                className={`btn btn-sm ${isWorn ? 'btn-ghost' : 'btn-primary'}`}
+                                disabled={busy === item.key}
+                                onClick={() => wear(item, !isWorn)}
+                              >
+                                {isWorn ? <Check size={13} /> : null}
+                                {isWorn ? t('shop.worn') : t('shop.wear')}
+                              </button>
                             </div>
                           </div>
                         </article>
