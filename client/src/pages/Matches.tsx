@@ -4,6 +4,7 @@ import { Search } from 'lucide-react';
 import { useApi } from '../api';
 import { formatDateTime } from '../format';
 import { EmptyState, ErrorState, Skeleton } from '../components/UI';
+import { PlayerIdentity } from '../components/PlayerIdentity';
 import { useLang } from '../i18n';
 
 /**
@@ -20,6 +21,8 @@ type FeedRow = {
   username: string;
   userId: number;
   country: string | null;
+  title: { key: string; name: string; rarity: string } | null;
+  glow: { key: string; name: string; rarity: string } | null;
   playedAt: string;
   won: boolean;
   kills: number;
@@ -147,10 +150,14 @@ export function Matches() {
                     {data.rows.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          <Link to={`/players/${encodeURIComponent(row.username)}`} className="matches-player">
-                            {row.username}
-                          </Link>
-                          {row.country ? <span className="matches-country mono">{row.country}</span> : null}
+                          <PlayerIdentity
+                            username={row.username}
+                            size={26}
+                            title={row.title}
+                            glow={row.glow}
+                            truncate
+                            meta={[row.country]}
+                          />
                         </td>
                         <td className="num mono matches-when">{formatDateTime(row.playedAt)}</td>
                         <td>

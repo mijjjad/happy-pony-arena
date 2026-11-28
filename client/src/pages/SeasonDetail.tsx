@@ -6,6 +6,7 @@ import { formatSeasonRange, pct } from '../format';
 import { MatchList } from '../components/MatchList';
 import { EmptyState, ErrorState, SeasonCountdown, Skeleton } from '../components/UI';
 import { TierPill, VoxelAvatar } from '../components/Voxel';
+import { PlayerIdentity } from '../components/PlayerIdentity';
 
 export function SeasonDetail() {
   const { id } = useParams();
@@ -140,13 +141,12 @@ export function SeasonDetail() {
                         </span>
                       </td>
                       <td>
-                        <Link to={`/players/${row.username}`} className="player-cell">
-                          <VoxelAvatar username={row.username} size={30} />
-                          <span className="player-cell-id">
-                            <span className="player-cell-name">{row.username}</span>
-                            <span className="player-cell-country mono">{row.country || 'GLOBAL'}</span>
-                          </span>
-                        </Link>
+                        <PlayerIdentity
+                          username={row.username}
+                          size={30}
+                          truncate
+                          meta={[row.country || 'GLOBAL']}
+                        />
                       </td>
                       <td>
                         <TierPill tier={row.tier} />

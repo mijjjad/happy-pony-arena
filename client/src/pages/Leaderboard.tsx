@@ -7,14 +7,8 @@ import { pct, streakLabel } from '../format';
 import { useLang } from '../i18n';
 import { EmptyState, ErrorState, Reveal, Skeleton } from '../components/UI';
 import { TierPill, VoxelAvatar } from '../components/Voxel';
+import { PlayerIdentity, glowClassOf } from '../components/PlayerIdentity';
 
-
-/**
- * 榜单行只带 title / glow 两个槽位，比完整的 WornCosmetics 窄。
- * 这里按同一份 key→class 规则摊平，避免复制第二份前缀映射。
- */
-const glowOf = (row: { glow: { key: string } | null }) =>
-  row.glow ? `glow-${row.glow.key.replace(/^glow-/, '')}` : '';
 
 function useDebounced(value: string, delay = 260) {
   const [debounced, setDebounced] = useState(value);
@@ -150,7 +144,7 @@ export function Leaderboard() {
                   >
                     <span className="podium-number mono">{String(row.rank).padStart(2, '0')}</span>
                     <VoxelAvatar username={row.username} size={row.rank === 1 ? 72 : 54} />
-                    <span className={`podium-name ${glowOf(row)}`}>
+                    <span className={`podium-name ${glowClassOf(row.glow)}`}>
                       {row.username}
                     </span>
                     {row.title ? <span className="podium-title-chip">{row.title.name}</span> : null}
@@ -232,20 +226,14 @@ export function Leaderboard() {
                         </span>
                       </td>
                       <td>
-                        <Link to={`/players/${row.username}`} className="player-cell">
-                          <VoxelAvatar username={row.username} size={32} />
-                          <span className="player-cell-id">
-                            <span className="player-cell-line">
-                              <span className={`player-cell-name ${glowOf(row)}`}>
-                                {row.username}
-                              </span>
-                              {row.title ? <span className="player-title-chip">{row.title.name}</span> : null}
-                            </span>
-                            <span className="player-cell-country mono">
-                              {row.country || 'GLOBAL'} · {t('ladder.played', { n: row.matches })}
-                            </span>
-                          </span>
-                        </Link>
+                        <PlayerIdentity
+                          username={row.username}
+                          size={32}
+                          title={row.title}
+                          glow={row.glow}
+                          truncate
+                          meta={[row.country || 'GLOBAL', t('ladder.played', { n: row.matches })]}
+                        />
                       </td>
                       <td>
                         <TierPill tier={row.tier} />

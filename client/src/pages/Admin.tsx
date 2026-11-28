@@ -19,6 +19,7 @@ import { useAuth } from '../auth';
 import { formatDate, formatDateTime, formatSeasonRange } from '../format';
 import { ErrorState, Modal, Skeleton, StatusPill, useToast } from '../components/UI';
 import { VoxelAvatar } from '../components/Voxel';
+import { PlayerIdentity } from '../components/PlayerIdentity';
 
 type Tab = 'overview' | 'queue' | 'players' | 'seasons' | 'audit';
 
@@ -447,15 +448,12 @@ export function Admin() {
                         return (
                           <tr key={account.id}>
                             <td>
-                              <div className="player-cell">
-                                <VoxelAvatar username={account.username} size={30} />
-                                <span className="player-cell-id">
-                                  <Link to={`/players/${account.username}`} className="player-cell-name">
-                                    {account.username}
-                                  </Link>
-                                  <span className="player-cell-country mono">{account.email || 'no email'}</span>
-                                </span>
-                              </div>
+                              <PlayerIdentity
+                                username={account.username}
+                                size={30}
+                                truncate
+                                meta={[account.email || 'no email']}
+                              />
                             </td>
                             <td>
                               <span className={`admin-role ${account.role === 'admin' ? 'is-admin' : ''}`}>{account.role}</span>

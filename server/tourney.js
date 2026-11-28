@@ -615,7 +615,7 @@ export function getTourneyMatches(userId, limit = 20) {
       eloDelta: m.elo_delta,
       coins: m.coins_awarded,
       flag: m.flag
-    }));
+  }));
 }
 
 /**
@@ -661,7 +661,7 @@ export function tourneyMatchFeed({ page = 1, pageSize = 20, username = '' } = {}
 
   const total = db.prepare(`SELECT COUNT(*) n ${base}`).get(...args).n;
 
-  const rows = db
+  const raw = db
     .prepare(
       `SELECT m.id, m.user_id, m.played_at, m.played_ts, m.won, m.kills, m.score,
               m.is_placement, m.elo_delta, m.elo_after, m.coins_awarded, m.flag,
@@ -670,22 +670,29 @@ export function tourneyMatchFeed({ page = 1, pageSize = 20, username = '' } = {}
        ORDER BY m.played_ts DESC, m.id DESC
        LIMIT ? OFFSET ?`
     )
-    .all(...args, size, offset)
-    .map((m) => ({
-      id: m.id,
-      username: m.username,
-      userId: m.user_id,
-      country: m.country,
-      playedAt: m.played_at,
-      won: Boolean(m.won),
-      kills: m.kills,
-      score: m.score,
-      isPlacement: Boolean(m.is_placement),
-      eloDelta: m.is_placement ? null : m.elo_delta,
-      eloAfter: m.elo_after,
-      coins: m.coins_awarded,
-      flag: m.flag
-    }));
+    .all(...args, size, offset);
+
+  // 一页最多 30 行，但可能只有十几个人：按 user_id 去重后一次查完，
+  // 不是每行查一次。wornForUsers 就是为这个场景写的。
+  const worn = wornForUsers([...new Set(raw.map((m) => m.user_id))]);
+
+  const rows = raw.map((m) => ({
+    id: m.id,
+    username: m.username,
+    userId: m.user_id,
+    country: m.country,
+    title: worn.get(m.user_id)?.title || null,
+    glow: worn.get(m.user_id)?.glow || null,
+    playedAt: m.played_at,
+    won: Boolean(m.won),
+    kills: m.kills,
+    score: m.score,
+    isPlacement: Boolean(m.is_placement),
+    eloDelta: m.is_placement ? null : m.elo_delta,
+    eloAfter: m.elo_after,
+    coins: m.coins_awarded,
+    flag: m.flag
+  }));
 
   return { rows, total, page: Number(page) || 1, pageSize: size };
 }

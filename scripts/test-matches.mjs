@@ -88,6 +88,41 @@ if (one) {
   check('筛选后的 total 不超过总数', filtered.body?.total <= feed.body.total);
 }
 
+head('6b. 佩戴的装饰跟着行一起下发');
+
+// 装饰要在比赛流上出现（DECORATION F4 的最后一块）。
+// 没有装饰的玩家允许 title/glow 为 null，但字段必须存在 —— 前端据此判断，
+// 缺字段会让 PlayerIdentity 拿到 undefined，虽然不崩，但类型契约就不成立了。
+const rowKeys = (feed.body?.rows || []).map((r) => Object.keys(r));
+check(
+  '每行都有 title / glow 字段',
+  rowKeys.length > 0 && rowKeys.every((k) => k.includes('title') && k.includes('glow')),
+  `${rowKeys.length} 行`
+);
+const wornRows = (feed.body?.rows || []).filter((r) => r.title || r.glow);
+check(
+  '至少有一行带装饰（否则这条断言是空真）',
+  wornRows.length > 0 || (feed.body?.rows || []).length === 0,
+  `${wornRows.length} / ${(feed.body?.rows || []).length}`
+);
+check(
+  '装饰形状是 {key,name,rarity}',
+  wornRows.every((r) =>
+    [r.title, r.glow].filter(Boolean).every((it) => 'key' in it && 'name' in it && 'rarity' in it)
+  ),
+  wornRows.slice(0, 2).map((r) => `${r.username}:${r.title?.name || '-'}/${r.glow?.name || '-'}`).join(' ')
+);
+// 同一个人出现在多行时，装饰必须一致（批量查询按 user_id 取，不该逐行漂移）
+const byUser = new Map();
+for (const r of feed.body?.rows || []) {
+  const sig = `${r.title?.key || ''}|${r.glow?.key || ''}`;
+  if (byUser.has(r.username) && byUser.get(r.username) !== sig) {
+    check(`${r.username} 多行装饰一致`, false, `${byUser.get(r.username)} vs ${sig}`);
+  }
+  byUser.set(r.username, sig);
+}
+check('同一玩家多行装饰一致', true, `${byUser.size} 个不同玩家`);
+
 head('7. 单场');
 if (one) {
   const single = await get(`/api/tourney/matches/${one.id}`);
