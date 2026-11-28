@@ -6,11 +6,7 @@
  */
 import express from 'express';
 import { currentUser, requireAuth, requireAdmin } from '../auth.js';
-import {
-  ADMIN_ONLY_CATEGORIES,
-  FORUM_CATEGORIES,
-  NEW_ACCOUNT_CATEGORY
-} from '../schema-forum.js';
+import { ADMIN_ONLY_CATEGORIES, FORUM_CATEGORIES } from '../schema-forum.js';
 import {
   BODY_MAX,
   NOTE_MAX,
@@ -34,7 +30,6 @@ import {
   listReports,
   listThreads,
   lockThread,
-  newAccountGate,
   openReportCount,
   pinThread,
   replyQuota,
@@ -70,8 +65,6 @@ router.get('/meta', (req, res) => {
       ? {
           id: viewer.id,
           isAdmin: isAdmin(viewer),
-          newAccount: newAccountGate(viewer),
-          newAccountCategory: NEW_ACCOUNT_CATEGORY,
           threadQuota: threadQuota(viewer),
           replyQuota: replyQuota(viewer)
         }

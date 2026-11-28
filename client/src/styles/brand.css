@@ -2514,6 +2514,21 @@ label {
 .btn:hover:not(:disabled) { transform: translateY(-2px); }
 .btn:active:not(:disabled) { transform: translateY(0); }
 
+/**
+ * 禁用态必须看起来是禁用的。
+ *
+ * 补这条之前，disabled 按钮和可用按钮长得一模一样：同样的填充、同样的光标，
+ * 唯一的区别是「点了没反应、鼠标放上去也不动」。
+ * 拥有者就是这样被误导的 —— 他以为自己遇到的是点击 bug，
+ * 实际情况是一个看不见原因的死按钮。按钮禁用却不说为什么，比报错更糟。
+ */
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: saturate(0.5);
+  box-shadow: none;
+}
+
 .btn-primary {
   background: linear-gradient(135deg, var(--violet-bright), var(--violet));
   color: #fff;
@@ -3084,6 +3099,7 @@ body.hpa-cursor :focus-visible { outline-offset: 4px; }
    ========================================================= */
 
 /* --- status hues: keep semantics, change hue family --- */
+.btn-danger:disabled { opacity: 0.45; cursor: not-allowed; filter: saturate(0.5); }
 .btn-danger:hover:not(:disabled) { filter: brightness(1.12); }
 .btn-danger-solid:hover:not(:disabled) { filter: brightness(1.1); }
 
@@ -4510,6 +4526,12 @@ th:hover .th-idle-icon { opacity: 0.45; }
   flex-wrap: wrap;
   gap: 7px;
   margin-bottom: 16px;
+}
+
+.forum-chip:disabled,
+.forum-chip.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .forum-chip {
