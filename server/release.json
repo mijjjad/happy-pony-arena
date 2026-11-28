@@ -1,8 +1,8 @@
 {
-  "version": "0.6.1",
-  "file": "Happy-Pony-Arena-Setup-0.6.1.exe",
-  "url": "https://furnished-profit-cottage-mpg.trycloudflare.com/downloads/Happy-Pony-Arena-Setup-0.6.1.exe",
-  "sha256": "67d97eb4f51cdabaf3f9938fdfea5b49908b243755bf19cade97318c8779326c",
-  "bytes": 125227829,
-  "publishedAt": "2026-11-28T07:05:56Z"
+  "publishedAt": "2026-11-28T07:58:00Z",
+  "sha256": "708c022930ef2e18830f6b559048883cc8a85d320a6d9b51e10ee0cdbd70cb77",
+  "bytes": 125227653,
+  "file": "Happy-Pony-Arena-Setup-0.6.2.exe",
+  "url": "https://github.com/mijjjad/happy-pony-arena-downloads/releases/download/v0.6.2/Happy-Pony-Arena-Setup-0.6.2.exe",
+  "version": "0.6.2"
 }

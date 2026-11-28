@@ -1,7 +1,7 @@
 {
   "name": "happy-pony-arena-client",
   "productName": "Happy Pony Arena",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Desktop client for the Happy Pony Arena community ladder.",
   "main": "main.cjs",
