@@ -5461,3 +5461,90 @@ th:hover .th-idle-icon { opacity: 0.45; }
   image-rendering: pixelated;
   margin-bottom: 6px;
 }
+
+/* =========================================================
+   MOTION PASS — idle life for the art
+   Everything here is transform / opacity / filter(brightness) only, durations
+   are deliberately slow, and the global prefers-reduced-motion rule above
+   already freezes all of it. Nothing animates a number or a table.
+   ========================================================= */
+
+/* Worn avatar frames breathe. The frame is a picture, so the motion is on the
+   picture, not on a gradient behind it. */
+@keyframes frame-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes frame-glow {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+
+/* Pixel halo: a two-step bob, so it reads as 8-bit rather than smooth. */
+.frame-pixel-halo .avatar-frame-art {
+  animation: frame-bob 4.2s steps(2, end) infinite;
+}
+
+/* Violet pulse: slow breathing, matching the CSS ring it replaced. */
+.frame-violet-pulse .avatar-frame-art {
+  animation: frame-glow 3.6s ease-in-out infinite;
+}
+
+/* Gold ring: barely moves, just warms and cools. */
+.frame-gold-ring .avatar-frame-art {
+  animation: frame-glow 6.4s ease-in-out infinite;
+}
+
+/* The shop card comes alive on hover: the frame bobs, the backdrop pans. */
+.shop-card:hover .shop-frame-art,
+.shop-card:focus-within .shop-frame-art {
+  animation: frame-bob 2.6s steps(2, end) infinite;
+}
+
+@keyframes art-pan {
+  from { background-position: 40% 50%; }
+  to { background-position: 60% 50%; }
+}
+
+.shop-card:hover .shop-preview-background.has-art,
+.shop-card:focus-within .shop-preview-background.has-art {
+  animation: art-pan 7s ease-in-out infinite alternate;
+}
+
+/* Empty scenes: only the ones with a light source move. The noticeboard and
+   the ledger stay perfectly still on purpose. */
+@keyframes fire-flicker {
+  0%, 100% { filter: brightness(1) saturate(1); }
+  40% { filter: brightness(1.08) saturate(1.06); }
+  70% { filter: brightness(0.96) saturate(0.98); }
+}
+
+.empty-art[data-scene="empty-forum"] { animation: fire-flicker 2.8s steps(3, end) infinite; }
+
+@keyframes lantern-breathe {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.05); }
+}
+
+.empty-art[data-scene="empty-arena"] { animation: lantern-breathe 5.6s ease-in-out infinite; }
+
+@keyframes spot-breathe {
+  0%, 100% { filter: brightness(0.98) contrast(1); }
+  50% { filter: brightness(1.06) contrast(1.02); }
+}
+
+.empty-art[data-scene="empty-ladder"] { animation: spot-breathe 7.2s ease-in-out infinite; }
+
+/* Profile hero: the backdrop drifts a hair over ~45s. Fast enough to notice if
+   you stare, slow enough that reading never fights it. */
+@keyframes hero-drift {
+  from { background-position: 50% 46%; }
+  to { background-position: 50% 54%; }
+}
+
+.profile-hero.has-default-bg,
+.profile-hero.has-cosmetic-bg {
+  background-position: 50% 50%;
+  animation: hero-drift 46s ease-in-out infinite alternate;
+}

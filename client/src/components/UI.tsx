@@ -180,10 +180,13 @@ export function StatusPill({ status }: { status: string }) {
 }
 
 export function EmptyState({ title, text, art }: { title: string; text?: ReactNode; art?: string }) {
+  // The scene name drives which (if any) idle animation the picture gets, so the
+  // fire can flicker without every illustration moving for no reason.
+  const scene = art ? art.split('/').pop()?.replace(/\.\w+$/, '') : undefined;
   return (
     <div className={`empty-state ${art ? 'has-art' : ''}`}>
       {art ? (
-        <img className="empty-art" src={art} alt="" loading="lazy" decoding="async" />
+        <img className="empty-art" data-scene={scene} src={art} alt="" loading="lazy" decoding="async" />
       ) : (
         <div className="empty-mark" />
       )}
