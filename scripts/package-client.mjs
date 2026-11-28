@@ -88,9 +88,13 @@ fs.writeFileSync(serverFile, serverUrl);
 /* ------------------------------------------------------------------ */
 const pkg = JSON.parse(fs.readFileSync(path.join(clientDir, 'package.json'), 'utf8'));
 
+// Windows 上 npm / npx 是 .cmd 批处理，execFileSync 直接调 "npx" 会 ENOENT。
+const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const NPX = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+
 if (!fs.existsSync(path.join(clientDir, 'node_modules', 'electron-builder'))) {
   console.log('2/4  installing desktop-client dependencies (first run, a few minutes)');
-  execFileSync('npm', ['ci'], { cwd: clientDir, stdio: 'inherit' });
+  execFileSync(NPM, ['ci'], { cwd: clientDir, stdio: 'inherit', shell: process.platform === 'win32' });
 } else {
   console.log('2/4  dependencies present');
 }
@@ -99,10 +103,16 @@ if (!fs.existsSync(path.join(clientDir, 'node_modules', 'electron-builder'))) {
 const target = has('--portable') ? ['--win', 'portable'] : ['--win', 'nsis'];
 console.log(`3/4  electron-builder ${target.join(' ')} (version ${pkg.version})`);
 try {
-  execFileSync('npx', ['electron-builder', ...target, '--x64'], { cwd: clientDir, stdio: 'inherit' });
-} catch {
+  execFileSync(NPX, ['electron-builder', ...target, '--x64'], {
+    cwd: clientDir,
+    stdio: 'inherit',
+    // .cmd 不是可执行文件，Windows 上必须交给 cmd.exe 解释，否则 EINVAL
+    shell: process.platform === 'win32'
+  });
+} catch (error) {
   die(
-    'electron-builder failed. On Linux this is usually the missing Windows toolchain —\n' +
+    `electron-builder failed: ${error?.message ?? error}\n\n` +
+      'On Linux this is usually the missing Windows toolchain —\n' +
       'build on Windows, or let the GitHub workflow do it.'
   );
 }

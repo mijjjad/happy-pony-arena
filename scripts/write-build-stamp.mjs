@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -26,12 +27,23 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) {
 }
 
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
+// CI 会直接给环境变量；本机构建没有，就去问一下仓库自己在哪个提交上。
+// 否则本地重新构建的页面会永远写着 "commit: null"，而这恰恰是最需要看清的场景。
+function localCommit() {
+  try {
+    return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  } catch {
+    return null;
+  }
+}
+
 const commit =
   process.env.RAILWAY_GIT_COMMIT_SHA ||
   process.env.GIT_COMMIT ||
   process.env.GITHUB_SHA ||
   process.env.VERCEL_GIT_COMMIT_SHA ||
-  null;
+  localCommit();
 
 const stamp = {
   version: pkg.version,
