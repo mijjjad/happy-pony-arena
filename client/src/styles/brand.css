@@ -6196,3 +6196,16 @@ th:hover .th-idle-icon { opacity: 0.45; }
   display: flex;
   gap: 6px;
 }
+
+.temp-password {
+  margin:  0 0 10px;
+  padding: 14px 16px;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--gold);
+  background: rgba(244, 201, 77, 0.08);
+  border: 1px dashed rgba(244, 201, 77, 0.4);
+  border-radius: 10px;
+  user-select: all;
+}

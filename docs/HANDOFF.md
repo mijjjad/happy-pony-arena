@@ -80,6 +80,9 @@ grep -n 'path=' client/src/App.tsx
 
 ```bash
 node scripts/test-scoring.mjs      # 17 条
+node scripts/test-seasons.mjs      # 68 条
+node scripts/test-security.mjs     # 31 条
+node scripts/test-assets.mjs       # 76 条
 ```
 
 ### 3.3 反作弊现状（重要）
@@ -155,7 +158,9 @@ node scripts/test-card.mjs        # 67 条，分享卡 SVG
 | 套件 | 条数 | 怎么跑 |
 |---|---|---|
 | scoring | 17 | `node scripts/test-scoring.mjs`（不需要服务） |
-| seasons | 54 | `node scripts/test-seasons.mjs`（不需要服务，临时库） |
+| seasons | 68 | `node scripts/test-seasons.mjs`（不需要服务，临时库） |
+| security | 31 | `node scripts/test-security.mjs`（不需要服务，临时库） |
+| assets | 76 | `node scripts/test-assets.mjs`（不需要服务，查 `public/images` 与裁切脚本） |
 | tourney | 54 | `node scripts/test-tourney.mjs`（不需要服务） |
 | tourney-api | 34 | 起实例 → `TEST_BASE=... node scripts/test-tourney-api.mjs` |
 | matches | 22 | `TEST_BASE=<有装饰数据的实例>` |

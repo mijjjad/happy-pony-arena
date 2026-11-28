@@ -105,7 +105,7 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 
 **Admin**
 
-`/api/admin/*`: overview, users, user patch (role/ban), match review, season close/start, fixture simulation, audit log.
+`/api/admin/*`: overview, users, user patch (role/ban), one-time password reset (`POST /users/:id/reset-password`, returns a temporary password once — there is no email service), match review, season close/start, fixture simulation, audit log.
 
 > Treat the legacy block as frozen. Do not build new features on it, and do not assume its tables describe the current ladder. If you must touch it, say so explicitly in your change description.
 

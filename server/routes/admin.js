@@ -1,4 +1,6 @@
 import express from 'express';
+import bcrypt from 'bcryptjs';
+import { randomBytes } from 'node:crypto';
 import { db } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { audit, getActiveSeason, loadMatchRows, matchShape, seasonShape } from '../lib.js';
@@ -103,6 +105,25 @@ router.patch('/users/:id', (req, res) => {
   );
   audit(req.user.id, 'user.update', `${target.username}: role=${role || target.role}, status=${status || target.status}`);
   res.json({ ok: true });
+});
+
+/**
+ * 重置某个人的密码。
+ *
+ * 没有邮件服务，所以"忘记密码"只能由管理员发一个临时密码，口头或私信交给本人，
+ * 让他登录后自己改掉。密码只在这次响应里出现一次，库里只存 hash。
+ */
+router.post('/users/:id/reset-password', (req, res) => {
+  const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!user) return res.status(404).json({ error: 'Player not found.' });
+  if (user.role === 'dev' && req.user.role !== 'dev') {
+    return res.status(403).json({ error: 'Only a developer can reset a developer account.' });
+  }
+
+  const password = randomBytes(9).toString('base64url'); // 12 位，够一次登录用
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(bcrypt.hashSync(password, 10), user.id);
+  audit(req.user.id, 'user.password.reset', `password reset for ${user.username}`);
+  res.json({ ok: true, username: user.username, password });
 });
 
 router.get('/matches', (req, res) => {

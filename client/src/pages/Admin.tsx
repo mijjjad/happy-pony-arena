@@ -90,6 +90,8 @@ export function Admin() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [simCount, setSimCount] = useState('1');
+  // 重置密码后只显示这一次：库里只有 hash，关掉就再也看不到。
+  const [tempPassword, setTempPassword] = useState<{ username: string; password: string } | null>(null);
 
   const overviewApi = useApi<AdminOverview>('/api/admin/overview');
   const usersApi = useApi<{ users: AdminUser[] }>(`/api/admin/users?search=${encodeURIComponent(search)}`);
@@ -167,6 +169,18 @@ export function Admin() {
       setAction(null);
       setReason('');
       refreshAll();
+    } catch (err) {
+      toast((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetPassword = async (account: AdminUser) => {
+    setBusy(true);
+    try {
+      const res = await api.post<{ username: string; password: string }>(`/api/admin/users/${account.id}/reset-password`, {});
+      setTempPassword({ username: res.username, password: res.password });
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
@@ -549,6 +563,15 @@ export function Admin() {
                             <td className="mono">{formatDate(account.createdAt)}</td>
                             <td className="num">
                               <div className="admin-row-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-xs btn-ghost"
+                                  disabled={isSelf || busy}
+                                  title="Generate a temporary password to hand over manually"
+                                  onClick={() => void resetPassword(account)}
+                                >
+                                  Reset password
+                                </button>
                                 {account.role === 'player' ? (
                                   <button
                                     type="button"
@@ -684,6 +707,19 @@ export function Admin() {
           ) : null}
         </div>
       </section>
+
+      <Modal open={Boolean(tempPassword)} title={`New password for ${tempPassword?.username ?? ''}`} onClose={() => setTempPassword(null)}>
+        <p className="modal-text">
+          Give this to the player through a channel you trust. It is shown once and cannot be looked up later.
+        </p>
+        <p className="temp-password mono">{tempPassword?.password}</p>
+        <p className="modal-text">They should change it after signing in.</p>
+        <div className="modal-actions">
+          <button type="button" className="btn btn-primary" onClick={() => setTempPassword(null)}>
+            Done
+          </button>
+        </div>
+      </Modal>
 
       <Modal open={Boolean(action)} title={action?.title || ''} onClose={() => setAction(null)}>
         <p className="modal-text">{actionCopy(action)}</p>
