@@ -222,7 +222,11 @@ export function Arena() {
                       {season.name}
                     </Link>
                     <span className="mono arena-season-days">
-                      {days !== null ? t('arena.seasonDays', { n: days }) : '—'}
+                      {season.overdue
+                        ? t('arena.seasonOverdue')
+                        : days !== null
+                          ? t('arena.seasonDays', { n: days })
+                          : '—'}
                     </span>
                     <span className="mono arena-season-line">
                       {you

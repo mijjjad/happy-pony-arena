@@ -118,6 +118,8 @@ function shape(season, extra = {}) {
     endAt: season.end_at,
     description: season.description,
     settled: Boolean(season.closed_at),
+    /** 窗口已经过了但还没结算：页面要能说出"在等结算"，而不是显示倒计时归零。 */
+    overdue: season.status === 'active' && Date.now() > new Date(season.end_at).getTime(),
     championId: season.champion_user_id,
     ...extra
   };

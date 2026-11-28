@@ -115,6 +115,7 @@ const dict: Record<Lang, Record<string, string>> = {
       'Placement judges performance, not win count. Going 0–{total} with strong kills and score still lands you in a respectable band. Placement caps at {max}.',
     'arena.peak': 'Peak {peak} · Rank #{rank}',
     'arena.seasonDays': '{n}d left',
+    'arena.seasonOverdue': 'window ended · awaiting settlement',
 
     /* ---------- first run ---------- */
     'first.title': 'Your first recorded match',
@@ -410,6 +411,10 @@ const dict: Record<Lang, Record<string, string>> = {
     'landing.finalTitleA': 'The board is',
     'landing.finalTitleB': 'open.',
     'landing.finalText': 'Link your game account once, play an official Tournament, and your first placement starts the record.',
+    'landing.bookTitle': 'The record book',
+    'landing.bookText': 'Official seasons end and take their tables with them. Settled seasons and career peaks stay here, frozen on the day they were earned.',
+    'landing.bookSeasons': 'Season archive',
+    'landing.bookHall': 'Hall of Fame',
     'landing.finalCta': 'Create your profile',
     'landing.finalSecondary': 'Download the client',
 
@@ -857,6 +862,7 @@ const dict: Record<Lang, Record<string, string>> = {
       '定级看的是表现，不是胜场。0 胜 {total} 负但击杀和得分够高，照样能定到不错的区间。定级上限 {max}。',
     'arena.peak': '峰值 {peak} · 排名 #{rank}',
     'arena.seasonDays': '赛季还剩 {n} 天',
+    'arena.seasonOverdue': '本赛季已结束 · 等待结算',
 
     /* ---------- first run ---------- */
     'first.title': '你的第一场记录',
@@ -1136,6 +1142,10 @@ const dict: Record<Lang, Record<string, string>> = {
     'landing.finalTitleA': '榜已经',
     'landing.finalTitleB': '开着。',
     'landing.finalText': '绑一次游戏账号，打一场官方锦标赛，第一次定级就开始记录。',
+    'landing.bookTitle': '记录簿',
+    'landing.bookText': '官方赛季结束，成绩也跟着消失。已结算的赛季和生涯峰值留在这里，冻结在拿到它的那一天。',
+    'landing.bookSeasons': '赛季档案',
+    'landing.bookHall': '名人堂',
     'landing.finalCta': '创建档案',
     'landing.finalSecondary': '下载客户端',
 

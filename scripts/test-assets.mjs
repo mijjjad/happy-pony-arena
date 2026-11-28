@@ -179,9 +179,15 @@ for (const file of publicFiles) {
 const referencedNames = new Set([...explicitRefs.keys()].map((p) => p.replace(/^\//, '')));
 const templateParts = [...templateRefs.keys()].map(parsePattern);
 
+/**
+ * 不通过 URL 引用的文件：源文件母版（打包时由图标生成器取用）和 favicon 备选。
+ * 这些不是"漏了引用"，是"本来就不由页面引用"，所以单独列出来，不污染提醒。
+ */
+const SOURCE_ONLY = new Set(['brand/pony-icon.png', 'brand/pony-icon-1024.png', 'favicon.svg']);
+
 for (const file of publicFiles) {
   const name = relative(PUBLIC, file).split(sep).join('/');
-  if (referencedNames.has(name)) continue;
+  if (referencedNames.has(name) || SOURCE_ONLY.has(name)) continue;
 
   const covered = templateParts.some(
     (parts) =>

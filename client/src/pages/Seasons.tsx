@@ -90,7 +90,11 @@ export function Seasons() {
                         <span className="meta-label">
                           <Radio size={11} /> {season.leader ? `Led by ${season.leader.username}` : 'Nobody on the board yet'}
                         </span>
-                        <SeasonCountdown endAt={season.endAt} />
+                        {season.overdue ? (
+                          <span className="meta-label">Window ended — waiting to be settled</span>
+                        ) : (
+                          <SeasonCountdown endAt={season.endAt} />
+                        )}
                       </div>
                     ) : (
                       <span className="meta-label">No champion recorded</span>

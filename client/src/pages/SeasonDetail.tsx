@@ -79,8 +79,12 @@ export function SeasonDetail() {
                 </div>
               ) : season.status === 'active' ? (
                 <div className="season-hero-countdown">
-                  <span className="meta-label">Season closes in</span>
-                  <SeasonCountdown endAt={season.endAt} />
+                  <span className="meta-label">{season.overdue ? 'Window ended' : 'Season closes in'}</span>
+                  {season.overdue ? (
+                    <span className="mono">Waiting to be settled</span>
+                  ) : (
+                    <SeasonCountdown endAt={season.endAt} />
+                  )}
                 </div>
               ) : (
                 <span className="meta-label">No champion recorded</span>

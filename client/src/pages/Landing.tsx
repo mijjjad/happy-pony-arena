@@ -265,6 +265,26 @@ export function Landing() {
           </div>
         </div>
       </section>
+
+      {/* 官方赛季一结束成绩就没了。这一条是那条主张唯一的实际去处。 */}
+      <section className="section section-tight">
+        <div className="wrap">
+          <div className="book-strip">
+            <div className="book-strip-copy">
+              <span className="panel-label">{t('landing.bookTitle')}</span>
+              <p className="body-copy">{t('landing.bookText')}</p>
+            </div>
+            <div className="book-strip-links">
+              <Link to="/seasons" className="btn btn-ghost btn-sm">
+                {t('landing.bookSeasons')}
+              </Link>
+              <Link to="/hall-of-fame" className="btn btn-ghost btn-sm">
+                {t('landing.bookHall')}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
     </>
   );
 }

@@ -159,6 +159,16 @@ check('没有玩家也能收尾', empty.settled === true && empty.players === 0)
 check('没有冠军时 champion 为空', db.prepare('SELECT champion_user_id c FROM seasons WHERE id = ?').get(secondId).c === null);
 check('不发成就', db.prepare('SELECT COUNT(*) n FROM achievements WHERE season_id = ?').get(secondId).n === 0);
 
+head('过期的赛季');
+const staleStart = iso(new Date(now.getTime() - 40 * 864e5));
+const staleEnd = iso(new Date(now.getTime() - 10 * 864e5));
+const staleId = season(90, 'active', staleStart, staleEnd);
+const stale = listSeasons().seasons.find((row) => row.id === staleId);
+check('窗口已过但未结算的赛季标成 overdue', stale?.overdue === true);
+const normal = listSeasons().seasons.find((row) => row.id === thirdId);
+check('进行中的正常赛季不标 overdue', normal?.overdue === false);
+db.prepare("UPDATE seasons SET status = 'upcoming' WHERE id = ?").run(staleId);
+
 head('个人赛季记录');
 const mine = playerSeasons(alice);
 check('只返回结算过的赛季', mine.length === 1 && mine[0].seasonId === activeId, `got ${mine.length}`);

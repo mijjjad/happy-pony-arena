@@ -470,6 +470,8 @@ export type SeasonRecord = {
   description: string | null;
   /** 已结算：榜已冻结，冠军已定。 */
   settled: boolean;
+  /** 窗口过了但还没结算。 */
+  overdue: boolean;
   championId: number | null;
   champion: { userId: number; username: string; elo: number } | null;
   /** 进行中的赛季第一名叫领先者，不是冠军。 */
