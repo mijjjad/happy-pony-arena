@@ -265,6 +265,7 @@ export function Leaderboard() {
             <EmptyState
               title={debouncedSearch ? t('ladder.noMatchTitle', { q: debouncedSearch }) : t('ladder.emptyTitle')}
               text={debouncedSearch ? t('ladder.noMatchText') : t('ladder.emptyText')}
+              art={debouncedSearch ? undefined : '/empty/empty-ladder.webp'}
             />
           )}
 

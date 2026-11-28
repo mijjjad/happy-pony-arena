@@ -248,7 +248,7 @@ export function Forum() {
             search || category ? (
               <EmptyState title={t('forum.noResults')} text={t('forum.noResultsText')} />
             ) : (
-              <EmptyState title={t('forum.empty')} text={t('forum.emptyText')} />
+              <EmptyState title={t('forum.empty')} text={t('forum.emptyText')} art="/empty/empty-forum.webp" />
             )
           ) : null}
 

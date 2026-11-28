@@ -364,7 +364,7 @@ export function Arena() {
                   ))}
                 </div>
               ) : (
-                <EmptyState title={t('arena.emptyTitle')} text={t('arena.emptyText')} />
+                <EmptyState title={t('arena.emptyTitle')} text={t('arena.emptyText')} art="/empty/empty-arena.webp" />
               )}
             </article>
           </div>

@@ -5435,3 +5435,29 @@ th:hover .th-idle-icon { opacity: 0.45; }
 }
 
 .profile-hero.has-default-bg .wrap { position: relative; z-index: 1; }
+
+/* ---------- empty states with art ---------- */
+
+/* An empty screen is the first screen a new player sees, so it gets a picture
+   instead of a dashed box. The art is a 16:9 vignette drawn on the page colour,
+   framed like a screenshot so it reads as a picture rather than a bleed. */
+.empty-state.has-art {
+  border-style: solid;
+  border-color: var(--line);
+  padding: 26px 26px 34px;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 0%, rgba(143, 92, 240, 0.10), transparent 70%),
+    rgba(23, 26, 38, 0.45);
+}
+
+.empty-art {
+  width: 100%;
+  max-width: 320px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45);
+  image-rendering: pixelated;
+  margin-bottom: 6px;
+}

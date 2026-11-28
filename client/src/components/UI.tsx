@@ -179,10 +179,14 @@ export function StatusPill({ status }: { status: string }) {
   return <span className={`status status-${status}`}>{label}</span>;
 }
 
-export function EmptyState({ title, text }: { title: string; text?: ReactNode }) {
+export function EmptyState({ title, text, art }: { title: string; text?: ReactNode; art?: string }) {
   return (
-    <div className="empty-state">
-      <div className="empty-mark" />
+    <div className={`empty-state ${art ? 'has-art' : ''}`}>
+      {art ? (
+        <img className="empty-art" src={art} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <div className="empty-mark" />
+      )}
       <div className="empty-title">{title}</div>
       {text ? <p>{text}</p> : null}
     </div>
