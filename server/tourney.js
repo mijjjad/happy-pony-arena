@@ -602,10 +602,15 @@ export function ingest(userId, rawPayload) {
 export function tourneyRankOf(userId) {
   const row = db.prepare('SELECT elo FROM tourney_ratings WHERE user_id = ?').get(userId);
   if (!row || !row.elo) return null;
+  // 不上榜的账号（开发者展示号）不给自己算名次，否则个人页会顶着 #1，
+  // 而榜单上翻遍找不到这个人。
+  const hidden = db.prepare('SELECT ladder_hidden FROM users WHERE id = ?').get(userId);
+  if (hidden?.ladder_hidden) return null;
   const better = db
     .prepare(
       `SELECT COUNT(*) n FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1 AND r.elo > ?`
+       WHERE u.status = 'active' AND u.is_demo = 0 AND u.ladder_hidden = 0
+         AND r.placement_done = 1 AND r.elo > ?`
     )
     .get(row.elo);
   return better.n + 1;
@@ -850,7 +855,8 @@ export function tourneyLeaderboard(page = 1, pageSize = 50, search = '', sort = 
   const total = db
     .prepare(
       `SELECT COUNT(*) n FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1
+       WHERE u.status = 'active' AND u.is_demo = 0 AND u.ladder_hidden = 0
+         AND r.placement_done = 1
        ${minClause} ${filter}`
     )
     .get(...args).n;
@@ -858,7 +864,8 @@ export function tourneyLeaderboard(page = 1, pageSize = 50, search = '', sort = 
   const raw = db
     .prepare(
       `SELECT r.*, u.username, u.country FROM tourney_ratings r JOIN users u ON u.id = r.user_id
-       WHERE u.status = 'active' AND u.is_demo = 0 AND r.placement_done = 1
+       WHERE u.status = 'active' AND u.is_demo = 0 AND u.ladder_hidden = 0
+         AND r.placement_done = 1
        ${minClause} ${filter}
        ORDER BY ${spec.order} LIMIT ? OFFSET ?`
     )

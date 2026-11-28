@@ -223,7 +223,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link to="/register">{t('nav.createProfile')}</Link>
             <Link to="/login">{t('nav.signIn')}</Link>
             <Link to="/arena">{t('nav.startScoring')}</Link>
-            <Link to="/players/Pony">{t('footer.founderProfile')}</Link>
+            {/* 创始者档案指向平台所有者本人。原名 Pony 是初始管理员占位，
+                所有者已改用 PolokLOL 作为自己的账号。 */}
+            <Link to="/players/PolokLOL">{t('footer.founderProfile')}</Link>
           </div>
 
           <div className="footer-col footer-status">

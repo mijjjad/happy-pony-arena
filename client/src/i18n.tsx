@@ -50,7 +50,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'footer.detection': 'Tournament detection: {mode}',
     'footer.legal':
       '© 2026 Happy Pony Arena. Independent fan-run project. Not affiliated with, endorsed by, or sponsored by the game\u2019s publisher or rights holders.',
-    'footer.builtBy': 'BUILT BY PONY',
+    'footer.builtBy': 'BUILT BY POLOKLOL',
 
     /* ---------- 登录 / 注册 ---------- */
     'auth.kicker': 'HAPPY PONY ARENA',
@@ -811,7 +811,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'footer.detection': '锦标赛识别：{mode}',
     'footer.legal':
       '© 2026 快乐小马竞技平台。独立的玩家自办项目，与游戏发行方及权利方无隶属、无背书、无赞助关系。',
-    'footer.builtBy': 'BUILT BY PONY',
+    'footer.builtBy': 'BUILT BY POLOKLOL',
 
     'auth.kicker': '快乐小马竞技平台',
     'auth.titleA': '天梯',
