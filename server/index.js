@@ -79,7 +79,10 @@ const distDir = path.join(here, '..', 'client', 'dist');
 const indexPath = path.join(distDir, 'index.html');
 
 if (fs.existsSync(indexPath)) {
-  app.use(express.static(distDir, { maxAge: '1h', index: false }));
+  // redirect:false 很关键。client/public 里的 shop/、forum/ 目录会被整份复制进
+  // dist/，和页面路由同名；开着 redirect 时 GET /shop 会 301 到 /shop/，
+  // 地址栏凭空多出斜杠。关掉之后它直接落到下面的 SPA 兜底。
+  app.use(express.static(distDir, { maxAge: '1h', index: false, redirect: false }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api')) return next();
     res.sendFile(indexPath);
