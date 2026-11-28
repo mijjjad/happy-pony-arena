@@ -70,6 +70,25 @@ router.post(
           now
         );
       }
+      // 新手福利：注册序号前 100 的账号，送 2 张双倍加分卡 + 创始者头像框。
+      // 用 founder_grants 的主键保证只发一次；id 判断用 <= 100 是因为 SQLite 自增不回填。
+      if (Number(userId) <= 100) {
+        const granted = db
+          .prepare(`INSERT OR IGNORE INTO founder_grants (user_id, kind, granted_at) VALUES (?, 'founder-launch', ?)`)
+          .run(userId, now);
+        if (granted.changes > 0) {
+          db.prepare(
+            `INSERT INTO user_consumables (user_id, item_key, quantity, updated_at)
+             VALUES (?, 'card-double-score', 2, ?)
+             ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = quantity + 2, updated_at = excluded.updated_at`
+          ).run(userId, now);
+          db.prepare(
+            `INSERT OR IGNORE INTO cosmetic_owned (user_id, item_key, price_paid, acquired_at)
+             VALUES (?, 'frame-founder-pixel', 0, ?)`
+          ).run(userId, now);
+        }
+      }
+
       return userId;
     });
 

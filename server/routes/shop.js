@@ -1,18 +1,26 @@
 /**
- * Pony Shop —— 小马币只买装饰，不买战力。
+ * Pony Shop —— 小马币主要买装饰，消耗品是唯一的例外。
  *
- * 设计约束（来自项目蓝图 §5）：
- *   1. 装饰品不影响 ELO、段位、匹配、任何计分。
- *   2. 防刷：扣币走数据库事务，余额不足直接拒绝；同一件物品只能买一次
+ * 设计约束（原蓝图 §5 + 后续追加）：
+ *   1. 装饰品（avatar_frame / title / background / glow）不影响 ELO、段位、匹配、任何计分。
+ *   2. 防刷：扣币走数据库事务，余额不足直接拒绝；同一件装饰只能买一次
  *      （主键约束兜底），重复请求不会重复扣款。
  *   3. 价格与目录由服务端决定，前端只负责展示，改不了价格。
+ *   4. 【例外】consumable 类消耗品可以影响自己下一场的 ELO 变动，限制如下：
+ *      - 每账号每种最多持有 5 张（CONSUMABLE_MAX）
+ *      - 只作用于自己的比赛，不影响对手、不影响排位撮合
+ *      - 双倍卡正负都翻倍，不是"赢了才翻"，所以它买不到排名，只放大波动
+ *      - 保分卡只把负分兜到 0，不加分
+ *      这两条是为了让"花钱"买不到榜位，只买到容错。改动此处前先想清楚这一点。
  *
  * 数据落在三张表：cosmetic_items（目录）、cosmetic_owned（已购）、
  * cosmetic_worn（当前佩戴）。佩戴是纯展示状态，读取时不做任何权限换算。
+ * 消耗品库存落在 user_consumables。
  */
 import express from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../auth.js';
+import { armAfterPurchase } from '../consumables.js';
 
 const router = express.Router();
 
@@ -109,8 +117,41 @@ export const CATALOG = [
     price: 340,
     rarity: 'rare',
     preview: '#8f5cf0'
+  },
+  {
+    key: 'card-double-score',
+    kind: 'consumable',
+    name: 'Double Score Card',
+    blurb: 'Your next rated match counts double. Up to five in the bag.',
+    price: 1000,
+    rarity: 'epic',
+    preview: '#ffd166'
+  },
+  {
+    key: 'card-score-shield',
+    kind: 'consumable',
+    name: 'Score Shield',
+    blurb: 'One match with nothing to lose. Points stay put.',
+    price: 1000,
+    rarity: 'epic',
+    preview: '#7fd7f0'
+  },
+  {
+    key: 'frame-founder-pixel',
+    kind: 'avatar_frame',
+    name: 'Founder Frame',
+    blurb: 'Given to the first hundred. Never sold.',
+    price: 0,
+    rarity: 'legendary',
+    preview: '#b07cff'
   }
 ];
+
+/** 消耗品每账号最多持有的张数。 */
+export const CONSUMABLE_MAX = 5;
+
+/** 新手福利：前多少名注册算"创始成员"。 */
+export const FOUNDER_LIMIT = 100;
 
 const nowIso = () => new Date().toISOString();
 
@@ -160,10 +201,10 @@ function balanceOf(userId) {
 /** 公开：目录 + 每个槽位。不需要登录。 */
 router.get('/catalog', (req, res) => {
   const items = db
-    .prepare('SELECT key, kind, name, blurb, price, rarity, preview FROM cosmetic_items WHERE active = 1 ORDER BY kind, price')
+    .prepare('SELECT key, kind, name, blurb, price, rarity, preview FROM cosmetic_items WHERE active = 1 AND price > 0 ORDER BY kind, price')
     .all();
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ slots: COSMETIC_SLOTS, items, balanceDigest: null });
+  res.json({ slots: COSMETIC_SLOTS, items, consumableMax: CONSUMABLE_MAX, balanceDigest: null });
 });
 
 /** 公开：某个玩家佩戴了什么。资料页用它渲染，不需要登录。 */
@@ -197,7 +238,7 @@ router.get('/worn/:username', (req, res) => {
   });
 });
 
-/** 私有：我的余额、已购、当前佩戴。 */
+/** 私有：我的余额、已购、当前佩戴、消耗品库存。 */
 router.get('/me', requireAuth, (req, res) => {
   const owned = db
     .prepare(
@@ -206,8 +247,15 @@ router.get('/me', requireAuth, (req, res) => {
        WHERE o.user_id = ? ORDER BY o.acquired_at DESC`
     )
     .all(req.user.id);
+  const consumables = db
+    .prepare(
+      `SELECT c.item_key AS key, c.quantity, c.armed, i.name, i.rarity, i.preview
+       FROM user_consumables c JOIN cosmetic_items i ON i.key = c.item_key
+       WHERE c.user_id = ? AND c.quantity > 0 ORDER BY c.item_key`
+    )
+    .all(req.user.id);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ coins: balanceOf(req.user.id), owned, worn: wornFor(req.user.id) });
+  res.json({ coins: balanceOf(req.user.id), owned, worn: wornFor(req.user.id), consumables, consumableMax: CONSUMABLE_MAX });
 });
 
 /**
@@ -218,6 +266,55 @@ router.post('/buy/:key', requireAuth, (req, res) => {
   const item = db.prepare('SELECT * FROM cosmetic_items WHERE key = ? AND active = 1').get(req.params.key);
   if (!item) {
     res.status(404).json({ error: 'Item not found.' });
+    return;
+  }
+
+  // 消耗品走库存制：可以重复买，但有上限，每次扣币独立记账。
+  if (item.kind === 'consumable') {
+    const held = db
+      .prepare('SELECT quantity FROM user_consumables WHERE user_id = ? AND item_key = ?')
+      .get(req.user.id, item.key);
+    const current = held ? held.quantity : 0;
+    if (current >= CONSUMABLE_MAX) {
+      res.status(409).json({ error: `You already hold the maximum of ${CONSUMABLE_MAX}.`, quantity: current });
+      return;
+    }
+
+    const result = db.transaction(() => {
+      const rating = db
+        .prepare('SELECT coins FROM tourney_ratings WHERE user_id = ?')
+        .get(req.user.id);
+      const balance = rating ? rating.coins : 0;
+      if (balance < item.price) {
+        return { ok: false, status: 402, error: 'Not enough pony coins.', balance, price: item.price };
+      }
+
+      db.prepare('UPDATE tourney_ratings SET coins = coins - ? WHERE user_id = ?').run(item.price, req.user.id);
+      const after = balance - item.price;
+      const stamp = `${item.key}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+
+      db.prepare(
+        `INSERT OR IGNORE INTO coin_ledger (user_id, amount, balance_after, reason, ref_type, ref_id, created_at)
+         VALUES (?, ?, ?, 'shop-purchase', 'consumable', ?, ?)`
+      ).run(req.user.id, -item.price, after, stamp, nowIso());
+
+      db.prepare(
+        `INSERT INTO user_consumables (user_id, item_key, quantity, updated_at)
+         VALUES (?, ?, 1, ?)
+         ON CONFLICT(user_id, item_key) DO UPDATE SET quantity = quantity + 1, updated_at = excluded.updated_at`
+      ).run(req.user.id, item.key, nowIso());
+
+      // 买完就把一张排进队列，不用玩家再点"使用"；已经在队列里的就不动。
+      const armed = armAfterPurchase(db, req.user.id, item.key);
+
+      return { ok: true, balance: after, quantity: current + 1, item, armed };
+    })();
+
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error, balance: result.balance, price: result.price });
+      return;
+    }
+    res.json({ ok: true, balance: result.balance, quantity: result.quantity, item: result.item, armed: result.armed });
     return;
   }
 

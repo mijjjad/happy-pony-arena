@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { ensureTourneySchema } from './schema-tourney.js';
 import { ensureForumSchema } from './schema-forum.js';
 import { ensureAccountSchema } from './schema-account.js';
+import { ensureShopSchema } from './schema-shop.js';
+import { ensureConsumableColumns } from './consumables.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.join(here, 'data');
@@ -148,3 +150,5 @@ CREATE INDEX IF NOT EXISTS idx_achievements_user ON achievements(user_id);
 ensureTourneySchema(db);
 ensureForumSchema(db);
 ensureAccountSchema(db);
+ensureShopSchema(db);
+ensureConsumableColumns(db);

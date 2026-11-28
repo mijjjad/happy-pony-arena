@@ -17,6 +17,7 @@ import { tierSummary, tierForElo } from './ranks.js';
 import { createHash } from 'node:crypto';
 import { db } from './db.js';
 import { matchDelta, placementRating, PLACEMENT_COUNT, MIN_RATING } from './scoring.js';
+import { applyConsumables } from './consumables.js';
 import { awardBadges } from './badges.js';
 import { wornForUsers } from './worn.js';
 
@@ -330,9 +331,17 @@ function settleOne(userId, uid, match, trophyBefore, trophyAfter, sourceKey) {
   } else {
     const result = matchDelta({ rating: rating.elo, won: match.won, kills: match.kills, score: match.score });
     eloBefore = result.before;
-    eloAfter = result.after;
-    eloDelta = result.delta;
-    breakdown = result.breakdown;
+
+    // 消耗品：排队的双倍卡把 delta ×2，保分卡兜住负分。
+    // 这一调用会扣库存，跑在 settleOne 的事务里，结算失败会一起回滚。
+    const applied = applyConsumables(db, userId, result.delta);
+    eloDelta = applied.delta;
+    eloAfter = Math.max(MIN_RATING, result.before + eloDelta);
+    breakdown = {
+      ...result.breakdown,
+      rawDelta: result.delta,
+      consumables: applied.used
+    };
 
     const streak = match.won ? Math.max(0, rating.streak) + 1 : Math.min(0, rating.streak) - 1;
     const best = Math.max(rating.best_streak, streak);
