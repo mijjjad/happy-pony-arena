@@ -5,6 +5,7 @@ import { api, useApi } from '../api';
 import { useAuth } from '../auth';
 import { useLang } from '../i18n';
 import { Skeleton, useToast } from '../components/UI';
+import { cosmeticArt } from '../components/Cosmetics';
 
 /**
  * Pony Shop。
@@ -130,24 +131,42 @@ export function Shop() {
                           className={`shop-card rarity-${item.rarity} ${owned ? 'is-owned' : ''} ${isWorn ? 'is-worn' : ''}`}
                         >
                           <div className="shop-swatch" aria-hidden="true">
-                            <span
-                              className={`shop-preview shop-preview-${item.kind}`}
-                              style={
-                                item.kind === 'title'
-                                  ? undefined
-                                  : item.kind === 'background'
-                                    ? { backgroundImage: item.preview ?? undefined }
-                                    : { borderColor: item.preview ?? undefined, color: item.preview ?? undefined }
-                              }
-                            >
-                              {item.kind === 'title' ? (
-                                <span className="shop-swatch-title">{item.name}</span>
-                              ) : item.kind === 'avatar_frame' ? (
-                                <span className="shop-preview-avatar">P</span>
-                              ) : item.kind === 'glow' ? (
-                                <span className="shop-preview-name">PonyRider</span>
-                              ) : null}
-                            </span>
+                            {cosmeticArt(item.key) && item.kind === 'avatar_frame' ? (
+                              <span className="shop-frame-stage" style={{ color: item.preview ?? undefined }}>
+                                <span className="shop-frame-portrait">P</span>
+                                <img
+                                  className="shop-frame-art"
+                                  src={cosmeticArt(item.key)!}
+                                  alt=""
+                                  loading="lazy"
+                                  decoding="async"
+                                />
+                              </span>
+                            ) : cosmeticArt(item.key) && item.kind === 'background' ? (
+                              <span
+                                className="shop-preview shop-preview-background has-art"
+                                style={{ backgroundImage: `url(${cosmeticArt(item.key)})` }}
+                              />
+                            ) : (
+                              <span
+                                className={`shop-preview shop-preview-${item.kind}`}
+                                style={
+                                  item.kind === 'title'
+                                    ? undefined
+                                    : item.kind === 'background'
+                                      ? { backgroundImage: item.preview ?? undefined }
+                                      : { borderColor: item.preview ?? undefined, color: item.preview ?? undefined }
+                                }
+                              >
+                                {item.kind === 'title' ? (
+                                  <span className="shop-swatch-title">{item.name}</span>
+                                ) : item.kind === 'avatar_frame' ? (
+                                  <span className="shop-preview-avatar">P</span>
+                                ) : item.kind === 'glow' ? (
+                                  <span className="shop-preview-name">PonyRider</span>
+                                ) : null}
+                              </span>
+                            )}
                           </div>
 
                           <div className="shop-card-body">

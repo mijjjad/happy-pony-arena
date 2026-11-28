@@ -24,6 +24,7 @@ import {
   backgroundStyle,
   frameClass,
   glowClass,
+  cosmeticArt,
   useWornCosmetics
 } from '../components/Cosmetics';
 import { useLang } from '../i18n';
@@ -143,6 +144,7 @@ export function Profile() {
     key: 'unranked', name: t('common.unranked'), min: 0, max: null, color: '#98a1b0',
     progress: 0, toNext: 0, nextName: null
   };
+  const frameArt = cosmeticArt(worn.avatar_frame?.key);
   const elo = ranked ? tp!.elo : null;
   const shownElo = ranked ? tp!.elo : 0;
 
@@ -155,8 +157,9 @@ export function Profile() {
         <div className="wrap">
           <div className="profile-hero-inner">
             <div className="profile-avatar-block">
-              <span className={`avatar-frame ${frameClass(worn)}`}>
+              <span className={`avatar-frame ${frameClass(worn)} ${frameArt ? 'has-art' : ''}`}>
                 <VoxelAvatar username={player.username} size={104} />
+                {frameArt ? <img className="avatar-frame-art" src={frameArt} alt="" aria-hidden="true" /> : null}
               </span>
               <span className="profile-avatar-tier mono" style={{ color: tier.color }}>
                 {tier.name}

@@ -5333,3 +5333,67 @@ th:hover .th-idle-icon { opacity: 0.45; }
   padding: 0 34px 0 12px;
   align-self: center;
 }
+
+/* ---------- pixel art that ships with the shop ---------- */
+
+/* Frames are real art now. The asset has a hollow centre, so it sits over the
+   avatar as an overlay instead of painting a gradient border behind it.
+   Kept as a grace: any catalogue key without art falls back to the CSS frames
+   above, so the shop never ships a broken image. */
+.avatar-frame.has-art {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.avatar-frame-art {
+  position: absolute;
+  inset: -9px;
+  width: calc(100% + 18px);
+  height: calc(100% + 18px);
+  pointer-events: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+}
+
+/* Shop card: a frame preview is a portrait with the actual frame on top. */
+.shop-frame-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+}
+
+.shop-frame-portrait {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: linear-gradient(160deg, rgba(245, 242, 234, 0.22), rgba(17, 18, 27, 0.92));
+  color: var(--soft);
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.shop-frame-art {
+  position: absolute;
+  inset: -10px;
+  width: calc(100% + 20px);
+  height: calc(100% + 20px);
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+/* Background preview: when there is art, the art is the card. */
+.shop-preview-background.has-art {
+  border-color: rgba(245, 242, 234, 0.22);
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+}
+
+/* A purchased backdrop is a pixel scene; keep the pixels hard when it scales. */
+.profile-hero.has-cosmetic-bg { image-rendering: pixelated; }
