@@ -5548,3 +5548,35 @@ th:hover .th-idle-icon { opacity: 0.45; }
   background-position: 50% 50%;
   animation: hero-drift 46s ease-in-out infinite alternate;
 }
+
+/* ---------- landing: the three steps get pictures ---------- */
+
+.record-icon {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+  margin-bottom: 2px;
+}
+
+/* ---------- forum rows: same icons as the chips ---------- */
+
+.forum-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.forum-cat-icon {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  opacity: 0.7;
+}
+
+/* ---------- build stamp ---------- */
+
+.footer-build {
+  font-size: 11px;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+}

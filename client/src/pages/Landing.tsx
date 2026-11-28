@@ -155,16 +155,19 @@ export function Landing() {
 
           <div className="record-grid">
             <Reveal className="record-card">
+              <img className="record-icon" src="/steps/step-trophy.webp" alt="" aria-hidden="true" loading="lazy" />
               <span className="mono record-step">01</span>
               <span className="panel-label">{t('landing.step1Title')}</span>
               <p className="body-copy">{t('landing.step1Text')}</p>
             </Reveal>
             <Reveal delay={80} className="record-card">
+              <img className="record-icon" src="/steps/step-client.webp" alt="" aria-hidden="true" loading="lazy" />
               <span className="mono record-step">02</span>
               <span className="panel-label">{t('landing.step2Title')}</span>
               <p className="body-copy">{t('landing.step2Text')}</p>
             </Reveal>
             <Reveal delay={160} className="record-card">
+              <img className="record-icon" src="/steps/step-rating.webp" alt="" aria-hidden="true" loading="lazy" />
               <span className="mono record-step">03</span>
               <span className="panel-label">{t('landing.step3Title')}</span>
               <p className="body-copy">{t('landing.step3Text')}</p>

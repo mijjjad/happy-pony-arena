@@ -225,7 +225,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         <div className="footer-bottom">
           <span>{t('footer.legal')}</span>
-          <span className="mono">{t('footer.builtBy')}</span>
+          <span className="mono footer-build" title={__HPA_BUILT_AT__}>
+            {t('footer.builtBy')} · v{__HPA_VERSION__} ·{' '}
+            {new Date(__HPA_BUILT_AT__).toLocaleString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit'
+            })}
+          </span>
         </div>
       </footer>
     </div>

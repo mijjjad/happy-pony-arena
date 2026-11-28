@@ -219,7 +219,10 @@ export function Forum() {
                       <span className="forum-row-name">{thread.title}</span>
                     </div>
                     <div className="forum-row-meta">
-                      <span className="forum-cat mono">{categoryName(thread.category)}</span>
+                      <span className="forum-cat mono">
+                        <img className="forum-cat-icon" src={`/forum/cat-${thread.category}.webp`} alt="" aria-hidden="true" loading="lazy" />
+                        {categoryName(thread.category)}
+                      </span>
                       <PlayerIdentity
                         username={thread.author.username}
                         size={20}
