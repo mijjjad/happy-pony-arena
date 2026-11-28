@@ -13,10 +13,10 @@
  *   等实测拿到锦标赛局的真实 modeId，把 DETECT.modeAllowlist 填上，
  *   判定立刻收紧，且不需要重新发布客户端。
  */
+import { tierSummary, tierForElo } from './ranks.js';
 import { createHash } from 'node:crypto';
 import { db } from './db.js';
 import { matchDelta, placementRating, PLACEMENT_COUNT, MIN_RATING } from './scoring.js';
-import { tierSummary } from './ranks.js';
 import { awardBadges } from './badges.js';
 import { wornForUsers } from './worn.js';
 
@@ -407,11 +407,57 @@ function settleOne(userId, uid, match, trophyBefore, trophyAfter, sourceKey) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 上报数据的合理性闸门                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 这些上限不是"评分规则"，是**物理上限**：
+ *   - 游戏注册表本身只保留最近 10 场，一次上报不可能多过这个量级；
+ *   - 单场击杀、单场得分在真实对局里到不了四位数；
+ *   - 时间戳不可能落在未来。
+ * 超过任何一条，说明这份数据不是这台机器上的注册表读出来的，直接拒收。
+ *
+ * 注意边界：它能挡掉"拿 curl 手写的 JSON"，挡不掉"照着格式认真编一份"。
+ * 后者只能靠人工复核 —— 见 server/review.js 里的说明。
+ */
+export const REPORT_LIMITS = {
+  matches: 12,
+  kills: 100,
+  score: 50_000,
+  /** 单场时间戳最多可以比"读取时刻"晚这么久（时钟漂移的余量）。 */
+  futureSkew: 3600,
+  /** 上报时刻本身最多可以比服务器时间晚这么久。 */
+  captureSkew: 600
+};
+
+export function assertPlausible(payload) {
+  const nowTs = Math.floor(Date.now() / 1000);
+
+  if (payload.matches.length > REPORT_LIMITS.matches) {
+    throw new Error(
+      `This report contains ${payload.matches.length} matches. The game only keeps the most recent ${REPORT_LIMITS.matches}.`
+    );
+  }
+  if (payload.capturedAt > nowTs + REPORT_LIMITS.captureSkew) {
+    throw new Error('The report is timestamped in the future. Check this machine\'s clock and try again.');
+  }
+
+  for (const match of payload.matches) {
+    if (match.kills > REPORT_LIMITS.kills) throw new Error('One of the matches has an impossible kill count.');
+    if (match.score > REPORT_LIMITS.score) throw new Error('One of the matches has an impossible score.');
+    if (match.ts > payload.capturedAt + REPORT_LIMITS.futureSkew) {
+      throw new Error('One of the matches is dated in the future.');
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* 主入口：一次「开始计算」                                              */
 /* ------------------------------------------------------------------ */
 
 export function ingest(userId, rawPayload) {
   const payload = normalizePayload(rawPayload);
+  assertPlausible(payload);
   linkAccount(userId, payload.uid, payload.playerName);
   ensureRating(userId);
 
@@ -506,6 +552,16 @@ export function ingest(userId, rawPayload) {
   // 徽章在结算事务之外发放：它读的是结算后的聚合值，自己开事务。
   // 只有这一轮真的写进了新对局才需要检查，否则纯读一次库没有任何意义。
   const badges = settled.length ? awardBadges(userId) : [];
+
+  // 留痕，不处罚。一次上报塞进五场以上、或者靠一次上报直接定级完，
+  // 都可能只是"攒着一起同步"的正常行为；但也是伪造最省事的做法。
+  // 所以进复核队列让人看一眼，而不是自动把谁从榜上摘掉。
+  if (settled.length >= 5) {
+    flagBehavior(userId, null, 'burst-ingest', 4, `${settled.length} matches settled in one report`);
+  }
+  if (settled.some((row) => row.placement) && settled.length >= PLACEMENT_COUNT) {
+    flagBehavior(userId, null, 'fast-placement', 4, `placement finished inside a single report of ${settled.length}`);
+  }
 
   const messages = {
     'ambiguous-batch': 'Several new matches arrived at once, so the trophy gain cannot be attributed to one of them. Press Start scoring after each match. These matches were logged but not scored.',

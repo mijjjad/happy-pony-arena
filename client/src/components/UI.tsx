@@ -6,6 +6,7 @@ import {
   useRef,
   useState
 } from 'react';
+import { Art } from './Art';
 import type { CSSProperties, ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { countdown } from '../format';
@@ -179,12 +180,31 @@ export function StatusPill({ status }: { status: string }) {
   return <span className={`status status-${status}`}>{label}</span>;
 }
 
-export function EmptyState({ title, text }: { title: string; text?: ReactNode }) {
+export function EmptyState({
+  title,
+  text,
+  art,
+  action
+}: {
+  title: string;
+  text?: ReactNode;
+  art?: string;
+  /** 可选的下一步。空状态最容易变成死胡同，能给出"那就现在开始"的就给。 */
+  action?: ReactNode;
+}) {
+  // The scene name drives which (if any) idle animation the picture gets, so the
+  // fire can flicker without every illustration moving for no reason.
+  const scene = art ? art.split('/').pop()?.replace(/\.\w+$/, '') : undefined;
   return (
-    <div className="empty-state">
-      <div className="empty-mark" />
+    <div className={`empty-state ${art ? 'has-art' : ''}`}>
+      {art ? (
+        <Art className="empty-art" data-scene={scene} src={art} fallback={<div className="empty-mark" />} />
+      ) : (
+        <div className="empty-mark" />
+      )}
       <div className="empty-title">{title}</div>
       {text ? <p>{text}</p> : null}
+      {action ? <div className="empty-action">{action}</div> : null}
     </div>
   );
 }

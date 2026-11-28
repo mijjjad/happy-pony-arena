@@ -22,6 +22,9 @@ import {
   DETECT,
   COINS
 } from '../tourney.js';
+import { listSeasons, seasonDetail, currentSeasonFor, playerSeasons } from '../season-tourney.js';
+import { hallOfFame } from '../hall-of-fame.js';
+import { ingestLimiter, rateLimit } from '../ratelimit.js';
 
 const router = express.Router();
 
@@ -78,6 +81,27 @@ router.get('/leaderboard', (req, res) => {
   res.json(tourneyLeaderboard(page, pageSize, req.query.search || '', req.query.sort || 'elo'));
 });
 
+/**
+ * 赛季。公开接口，只读。
+ *
+ * 进行中的赛季读实时积分榜，结束的赛季读结算时冻结的截面 —— 两种都从
+ * server/season-tourney.js 出，前端不需要知道区别，只看 `settled`。
+ */
+router.get('/seasons', (req, res) => {
+  res.json(listSeasons());
+});
+
+router.get('/seasons/:id', (req, res) => {
+  const detail = seasonDetail(req.params.id);
+  if (!detail) return res.status(404).json({ error: 'Season not found.' });
+  res.json(detail);
+});
+
+/** 荣誉墙。公开只读：历届冠军、历史纪录、历史顶尖。 */
+router.get('/hall-of-fame', (req, res) => {
+  res.json(hallOfFame());
+});
+
 router.get('/me', requireAuth, (req, res) => {
   const account = getLinkedAccount(req.user.id);
   res.json({
@@ -89,7 +113,8 @@ router.get('/me', requireAuth, (req, res) => {
     history: getTourneyHistory(req.user.id, 60),
     behavior: behaviorSummary(req.user.id),
     career: careerTimeline(req.user.id),
-    careerTotals: careerTotals(req.user.id)
+    careerTotals: careerTotals(req.user.id),
+    season: currentSeasonFor(req.user.id)
   });
 });
 
@@ -98,25 +123,31 @@ router.get('/me', requireAuth, (req, res) => {
  * 请求体是本地读取模块的原始输出（只含本人行）。
  * 判定与结算全部在服务端，客户端不参与打分。
  */
-router.post('/ingest', requireAuth, (req, res) => {
-  try {
-    const result = ingest(req.user.id, req.body);
-    if (result.settled.length) {
-      audit(req.user.id, 'tourney-ingest', `scored ${result.settled.length} match(es), trophy delta ${result.trophyDelta}`);
-      // Refresh this player's career row for the current month. Pure side
-      // ledger: a failure here must never fail the ingest the player waited for.
-      try {
-        writeSnapshots(undefined, { onlyPlaced: true });
-      } catch (snapshotError) {
-        console.error('career snapshot failed', snapshotError);
+router.post(
+  '/ingest',
+  requireAuth,
+  // 正常节奏是一场一次；10 分钟 30 次够用，也够挡住拿脚本连着灌的人。
+  rateLimit(ingestLimiter, (req) => String(req.user.id), 'Too many reports in a short time. Wait a few minutes.'),
+  (req, res) => {
+    try {
+      const result = ingest(req.user.id, req.body);
+      if (result.settled.length) {
+        audit(req.user.id, 'tourney-ingest', `scored ${result.settled.length} match(es), trophy delta ${result.trophyDelta}`);
+        // Refresh this player's career row for the current month. Pure side
+        // ledger: a failure here must never fail the ingest the player waited for.
+        try {
+          writeSnapshots(undefined, { onlyPlaced: true });
+        } catch (snapshotError) {
+          console.error('career snapshot failed', snapshotError);
+        }
       }
+      res.json(result);
+    } catch (error) {
+      if (error.code === 'UID_TAKEN') return res.status(409).json({ error: error.message });
+      res.status(400).json({ error: error.message || 'Could not process the report.' });
     }
-    res.json(result);
-  } catch (error) {
-    if (error.code === 'UID_TAKEN') return res.status(409).json({ error: error.message });
-    res.status(400).json({ error: error.message || 'Could not process the report.' });
   }
-});
+);
 
 /**
  * 首页用的锦标赛总览。公开接口，只给聚合数字和公开用户名，绝不带游戏 UID。
@@ -172,7 +203,8 @@ router.get('/player/:username', (req, res) => {
     matches: getTourneyMatches(user.id, 20),
     history: getTourneyHistory(user.id, 60),
     career: careerTimeline(user.id),
-    careerTotals: careerTotals(user.id)
+    careerTotals: careerTotals(user.id),
+    seasons: playerSeasons(user.id)
   });
 });
 

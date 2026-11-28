@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ChevronsUpDown, Search } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, ChevronsUpDown, Search } from 'lucide-react';
 import { useApi } from '../api';
 import type { LeaderSortKey, TourneyLeaderboardResponse } from '../api';
 import { pct, streakLabel } from '../format';
@@ -124,6 +124,10 @@ export function Leaderboard() {
             <div className="filter-count mono">
               {loading ? '—' : t('ladder.rated', { n: total })}
             </div>
+
+            <Link to="/seasons" className="text-link ladder-seasons-link">
+              {t('ladder.seasonArchive')} <ArrowUpRight size={14} />
+            </Link>
           </div>
 
         </div>
@@ -265,6 +269,14 @@ export function Leaderboard() {
             <EmptyState
               title={debouncedSearch ? t('ladder.noMatchTitle', { q: debouncedSearch }) : t('ladder.emptyTitle')}
               text={debouncedSearch ? t('ladder.noMatchText') : t('ladder.emptyText')}
+              art={debouncedSearch ? undefined : '/empty/empty-ladder.webp'}
+              action={
+                debouncedSearch ? null : (
+                  <Link className="btn btn-primary btn-sm" to="/arena">
+                    {t('ladder.emptyCta')}
+                  </Link>
+                )
+              }
             />
           )}
 

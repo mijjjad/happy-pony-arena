@@ -63,8 +63,32 @@ export function glowClass(worn: WornCosmetics) {
   return worn.glow ? `glow-${worn.glow.key.replace(/^glow-/, '')}` : '';
 }
 
+/**
+ * 商店里真正有画的那几件。
+ *
+ * 服务端继续拥有目录（名字、价格、稀有度），像素画由前端按 key 对应——
+ * 这样加一张图不用改表、不用迁移、也不用碰测试。
+ * key 不在表里 = 回落到原来的 CSS 外观，不会出现破图。
+ */
+export const COSMETIC_ART: Record<string, string> = {
+  'frame-gold-ring': '/shop/frame-gold-ring.webp',
+  'frame-violet-pulse': '/shop/frame-violet-pulse.webp',
+  'frame-pixel-halo': '/shop/frame-pixel-halo.webp',
+  'bg-dusk-field': '/shop/bg-dusk-field.webp',
+  'bg-neon-stable': '/shop/bg-neon-stable.webp'
+};
+
+export function cosmeticArt(key: string | undefined | null): string | null {
+  return key ? COSMETIC_ART[key] ?? null : null;
+}
+
 export function backgroundStyle(worn: WornCosmetics): React.CSSProperties | undefined {
-  const preview = worn.background?.preview;
-  if (!preview) return undefined;
-  return { backgroundImage: preview, backgroundSize: 'cover' };
+  const bg = worn.background;
+  if (!bg) return undefined;
+  const art = cosmeticArt(bg.key);
+  if (art) {
+    return { backgroundImage: `url(${art})`, backgroundSize: 'cover', backgroundPosition: 'center' };
+  }
+  if (!bg.preview) return undefined;
+  return { backgroundImage: bg.preview, backgroundSize: 'cover' };
 }

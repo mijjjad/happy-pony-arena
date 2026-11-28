@@ -85,6 +85,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_forum_reports_once
 CREATE INDEX IF NOT EXISTS idx_forum_reports_queue ON forum_reports(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_forum_reports_target ON forum_reports(target_type, target_id);
 
+-- 自动过滤扣下的内容（server/moderation.js）。
+-- 不进 forum_threads / forum_posts，所以作者本人和管理台之外谁都看不到；
+-- 管理员点 Approve 时按原分类/楼层真的插入，等于「晚几分钟发布」。
+-- reasons 是 JSON 数组，存的是命中的规则码和具体数字，方便回头看规则是不是太粗。
+CREATE TABLE IF NOT EXISTS content_holds (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  category TEXT,
+  thread_id INTEGER,
+  title TEXT,
+  body TEXT NOT NULL,
+  reasons TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TEXT NOT NULL,
+  handled_by INTEGER REFERENCES users(id),
+  handled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_content_holds_queue ON content_holds(status, created_at);
+
 -- 屏蔽是单向的、私人的：我屏蔽你，我看不到你，别人不受影响，你也不知道。
 -- 不设「互斥对称」是因为那会让屏蔽变成一种社交武器。
 CREATE TABLE IF NOT EXISTS forum_blocks (

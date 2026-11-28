@@ -80,6 +80,10 @@ grep -n 'path=' client/src/App.tsx
 
 ```bash
 node scripts/test-scoring.mjs      # 17 条
+node scripts/test-seasons.mjs      # 68 条
+node scripts/test-security.mjs     # 31 条
+node scripts/test-moderation.mjs   # 37 条
+node scripts/test-assets.mjs       # 76 条
 ```
 
 ### 3.3 反作弊现状（重要）
@@ -155,6 +159,10 @@ node scripts/test-card.mjs        # 67 条，分享卡 SVG
 | 套件 | 条数 | 怎么跑 |
 |---|---|---|
 | scoring | 17 | `node scripts/test-scoring.mjs`（不需要服务） |
+| seasons | 68 | `node scripts/test-seasons.mjs`（不需要服务，临时库） |
+| security | 31 | `node scripts/test-security.mjs`（不需要服务，临时库） |
+| moderation | 37 | `node scripts/test-moderation.mjs`（不需要服务，临时库） |
+| assets | 76 | `node scripts/test-assets.mjs`（不需要服务，查 `public/images` 与裁切脚本） |
 | tourney | 54 | `node scripts/test-tourney.mjs`（不需要服务） |
 | tourney-api | 34 | 起实例 → `TEST_BASE=... node scripts/test-tourney-api.mjs` |
 | matches | 22 | `TEST_BASE=<有装饰数据的实例>` |
@@ -311,6 +319,7 @@ sed -n '10,32p' docs/ROADMAP.md
 | 文件 | 内容 | 什么时候读 |
 |---|---|---|
 | `docs/VISION.md` | **负责人写的完整蓝图，逐字原文**。唯一愿景来源 | 任何功能讨论之前 |
+| `docs/HANDOFF-OWNER-2026-11-28.md` | **负责人本人的交接说明全文**（比 VISION 晚一天，含协作方式与最痛的三件事） | 动手之前，和 DIVISION 一起读 |
 | `docs/RETENTION.md` | 为什么下载这个平台不亏 / 留存策略 | 规划任何新功能之前 |
 | `docs/ROADMAP.md` | 12 个阶段的任务、决定、验证记录、进度 | 想知道「做到哪了」 |
 | `docs/ARCHITECTURE.md` | 模块表、接口表、设备绑定、表结构 | 改代码之前 |
@@ -321,7 +330,9 @@ sed -n '10,32p' docs/ROADMAP.md
 | `docs/FORUM.md` | 论坛可见性矩阵、权限矩阵 | 碰论坛之前 |
 | `docs/DEVELOPER.md` | 三档角色、设备绑定、接口 | 碰账号之前 |
 | `docs/DECORATION.md` | 装饰系统的设计约束 | 碰商店之前 |
+| `docs/ART.md` | 像素素材的目录、画风、断图规则、动效约束 | 加图或改视觉之前 |
 | `docs/DISTRIBUTION.md` | 发布流程、安装包状态 | 发布之前 |
+| `docs/MODERATION.md` | 自动过滤与异常扫描的全部规则、阈值、做不到的事 | 改规则之前 |
 
 ---
 

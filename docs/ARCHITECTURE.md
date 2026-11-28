@@ -66,6 +66,9 @@ See `docs/DEVELOPER.md` for what it does and does not defend against.
 | GET | `/api/tourney/player/:username` | optional | Public profile + match list + ELO history; game UID only for the owner |
 | GET | `/api/tourney/me` | required | Own profile, linked account, matches, history, behavior summary |
 | POST | `/api/tourney/ingest` | required | The "Start scoring" payload |
+| GET | `/api/tourney/seasons` | none | Season list: the running season (live board) plus every settled archive |
+| GET | `/api/tourney/seasons/:id` | none | One season: frozen table after settlement, live table while running, plus awards |
+| GET | `/api/tourney/hall-of-fame` | none | Champions, all-time records, career peaks |
 
 **Auth**
 
@@ -102,7 +105,7 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 
 **Admin**
 
-`/api/admin/*`: overview, users, user patch (role/ban), match review, season close/start, fixture simulation, audit log.
+`/api/admin/*`: overview, held content (`/holds`, approve/discard), anomaly scan (`/anomalies`), users, user patch (role/ban), one-time password reset (`POST /users/:id/reset-password`, returns a temporary password once — there is no email service), match review, season close/start, fixture simulation, audit log.
 
 > Treat the legacy block as frozen. Do not build new features on it, and do not assume its tables describe the current ladder. If you must touch it, say so explicitly in your change description.
 
@@ -120,6 +123,8 @@ Rules live in `server/forum.js`, not in the routes: visibility (`visibleTo`), pe
 | `server/dev-accounts.js` | Account management for the `dev` role. Three self-protection rules live here |
 | `server/worn.js` | `wornForUsers(ids)` — cosmetics for a batch of users, used by the ladder, the match feed and the forum |
 | `server/forum.js` | Forum rules: visibility, permissions, quotas, reports, blocks |
+| `server/moderation.js` | Content filter for forum posts; held posts wait in `content_holds` |
+| `server/anomaly.js` | Read-only statistical scan over match results. See `docs/MODERATION.md` |
 | `server/schema-*.js` | Idempotent DDL, applied by `db.js` on every start |
 
 ---

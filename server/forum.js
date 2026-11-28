@@ -19,6 +19,7 @@
 import { isStaff } from './auth.js';
 import { db } from './db.js';
 import { audit } from './lib.js';
+import { holdContent, screenContent } from './moderation.js';
 import { wornForUsers, noCosmetics } from './worn.js';
 import {
   ADMIN_ONLY_CATEGORIES,
@@ -438,6 +439,26 @@ export function createThread(user, input) {
   const clean = cleanThreadInput(input);
   if (clean.error) return { error: clean.error, status: 400 };
 
+  // 自动过滤（server/moderation.js）：命中的先扣下，不发布，等人点一下。
+  // 新账号 + 链接、卖号代打、24 小时内同样的话又说一遍，都走这条路。
+  const screen = screenContent({ user, kind: 'thread', category, title: clean.title, body: clean.body });
+  if (screen.verdict === 'hold') {
+    const holdId = holdContent({
+      user,
+      kind: 'thread',
+      category,
+      title: clean.title,
+      body: clean.body,
+      reasons: screen.reasons
+    });
+    audit(user.id, 'forum.thread.held', `hold=${holdId} ${screen.reasons.map((r) => r.code).join(',')}`);
+    return {
+      held: true,
+      holdId,
+      message: 'Held for review. An admin will look at it — nothing was thrown away.'
+    };
+  }
+
   const info = db
     .prepare(
       `INSERT INTO forum_threads (category, title, body, author_id, created_at)
@@ -467,6 +488,20 @@ export function createReply(user, threadId, input) {
 
   const clean = cleanReplyInput(input);
   if (clean.error) return { error: clean.error, status: 400 };
+
+  // 管理员参与讨论时不过滤：他们本来就有下架权限，扣下自己的话只会让处理变慢。
+  if (!canModerate(user)) {
+    const screen = screenContent({ user, kind: 'reply', threadId: thread.id, body: clean.body });
+    if (screen.verdict === 'hold') {
+      const holdId = holdContent({ user, kind: 'reply', threadId: thread.id, body: clean.body, reasons: screen.reasons });
+      audit(user.id, 'forum.reply.held', `hold=${holdId} thread=${thread.id} ${screen.reasons.map((r) => r.code).join(',')}`);
+      return {
+        held: true,
+        holdId,
+        message: 'Held for review. An admin will look at it — nothing was thrown away.'
+      };
+    }
+  }
 
   const info = db
     .prepare('INSERT INTO forum_posts (thread_id, author_id, body, created_at) VALUES (?, ?, ?, ?)')

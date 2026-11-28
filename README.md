@@ -121,6 +121,7 @@ Placement is judged on **performance, not win count**: a weighted index of kills
 | [`docs/SCORING.md`](docs/SCORING.md) | Placement index, per-tier deltas, coins, behavior flags |
 | [`docs/TRAPS.md`](docs/TRAPS.md) | Failure modes already paid for — read before "fixing" anything |
 | [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | Installers, the download button, version alignment, when a rebuild is required |
+| [`docs/ART.md`](docs/ART.md) | Where pixel art lives, the palette, how images fail gracefully, how to add one |
 
 ---
 

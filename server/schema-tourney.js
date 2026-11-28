@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS tourney_matches (
 );
 CREATE INDEX IF NOT EXISTS idx_tourney_matches_user_time ON tourney_matches(user_id, played_ts DESC);
 CREATE INDEX IF NOT EXISTS idx_tourney_matches_flag ON tourney_matches(flag);
+-- 赛季窗口按 played_at 过滤，每一次赛季页/页头都要扫它。
+CREATE INDEX IF NOT EXISTS idx_tourney_matches_played ON tourney_matches(played_at);
 
 -- One rating row per player. Separate from the legacy team ratings table on purpose.
 CREATE TABLE IF NOT EXISTS tourney_ratings (
@@ -193,6 +195,23 @@ CREATE TABLE IF NOT EXISTS career_snapshots (
   PRIMARY KEY (user_id, period)
 );
 CREATE INDEX IF NOT EXISTS idx_career_snapshots_period ON career_snapshots(period, elo DESC);
+
+-- 赛季最终成绩：结算那一刻的截面，写一次，之后只读。
+-- 为什么不给 tourney_ratings 加 season_id：那等于换季重置全服 ELO，是评分变更
+-- （见 docs/ROADMAP.md 阶段 9 的 A/B）。这张表让赛季有历史，而分数保持连续。
+CREATE TABLE IF NOT EXISTS season_standings (
+  season_id INTEGER NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rank INTEGER NOT NULL,
+  elo INTEGER NOT NULL,
+  peak_elo INTEGER NOT NULL,
+  season_matches INTEGER NOT NULL DEFAULT 0,
+  season_wins INTEGER NOT NULL DEFAULT 0,
+  season_gain INTEGER NOT NULL DEFAULT 0,
+  frozen_at TEXT NOT NULL,
+  PRIMARY KEY (season_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_season_standings_rank ON season_standings(season_id, rank);
 
 -- Per-player watermark and last trophy snapshot, so history is never scored twice.
 CREATE TABLE IF NOT EXISTS tourney_sync_state (

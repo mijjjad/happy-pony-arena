@@ -2,6 +2,7 @@ import { useId } from 'react';
 import type { CSSProperties } from 'react';
 import type { TierBase, TierSummary } from '../api';
 import { useLang } from '../i18n';
+import { Art } from './Art';
 
 const AVATAR_COUNT = 16;
 
@@ -102,26 +103,47 @@ export function VoxelBadge({
     }
   }
 
+  /**
+   * 大尺寸用画，小尺寸用程序生成的像素盾。
+   *
+   * 不是不一致，是两种媒体的正确用法：38px 的列表行里，八位点阵比手绘徽章更清楚、
+   * 更省字节；74px 的主页头像旁，手绘徽章才有细节可看。配色来自 ranks.js，
+   * 所以徽章永远跟着段位定义走，不会因为换图而对不上。
+   */
+  const art = size >= 64 ? `/tiers/${tier.key}.webp` : null;
+
+  const svg = (
+    <svg viewBox={`0 0 ${SHIELD[0].length} ${SHIELD.length}`} width={size} height={size} shapeRendering="crispEdges">
+      {cells.map((cell) => (
+        <rect
+          key={`${cell.x}-${cell.y}`}
+          className={animated ? 'vox-cell' : undefined}
+          style={animated ? { animationDelay: `${cell.index * 0.9}ms` } : undefined}
+          x={cell.x}
+          y={cell.y}
+          width={1}
+          height={1}
+          fill={cell.fill}
+        />
+      ))}
+    </svg>
+  );
+
+  if (art) {
+    return (
+      <span className="vox-badge has-art" style={{ width: size, height: size }} aria-label={`${tier.name} rank insignia`}>
+        <Art className="tier-art" src={art} fallback={svg} />
+      </span>
+    );
+  }
+
   return (
     <span
       className={`vox-badge ${animated ? 'vox-badge-animated' : ''}`}
       style={{ width: size, height: size }}
       aria-label={`${tier.name} rank insignia`}
     >
-      <svg viewBox={`0 0 ${SHIELD[0].length} ${SHIELD.length}`} width={size} height={size} shapeRendering="crispEdges">
-        {cells.map((cell) => (
-          <rect
-            key={`${cell.x}-${cell.y}`}
-            className={animated ? 'vox-cell' : undefined}
-            style={animated ? { animationDelay: `${cell.index * 0.9}ms` } : undefined}
-            x={cell.x}
-            y={cell.y}
-            width={1}
-            height={1}
-            fill={cell.fill}
-          />
-        ))}
-      </svg>
+      {svg}
     </span>
   );
 }

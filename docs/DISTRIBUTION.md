@@ -81,7 +81,46 @@ Do **not** leave an old installer as the button target after a shell change: ret
 
 A clone has no `server/data/`. On first start the server creates the tournament schema; it does **not** create content. Expect an empty ladder, no accounts, and a landing page full of zeros. That is correct behaviour, not a bug — do not "fix" it by inventing seed data into the production path.
 
-`npm run seed` resets the database and creates demo accounts with the password `admin1234`. Never run it on production.
+`npm run seed` resets the database. There is no demo password any more: the founding admin gets a
+**random password printed once in the console** (or whatever you pass as `HPA_ADMIN_PASSWORD`).
+Never run `--reset` on production.
+
+## Going public — the checklist
+
+Run through this once, in order, on the machine that will be reachable from the internet.
+
+1. **Environment**
+   - `DB_PATH=/var/lib/hpa/pg3d.db` — outside the repo, on a volume that survives redeploys.
+   - `JWT_SECRET=<64 hex chars>` — otherwise a secret file is generated next to the DB; fine, but an
+     explicit value survives a host rebuild.
+   - `PORT=27311`, `HOST=127.0.0.1` if a proxy on the same box terminates TLS, and `TRUST_PROXY` set to
+     the number of proxies in front of the app. Nothing else is required.
+2. **Locked-out players** — there is no email service, so nobody can self-serve a reset. An admin
+   opens Admin → Players → **Reset password**, which returns a one-time temporary password to hand
+   over privately; the player changes it after signing in. The old password stops working immediately.
+3. **Admin password** — if the DB was created before 2026-11-28 it may still have `admin1234`.
+   The server prints a `WARNING` at boot when it finds one. Sign in and change it
+   (`POST /api/auth/change-password`), then restart and confirm the warning is gone.
+4. **TLS + proxy** — terminate TLS in front (Caddy/Cloudflare tunnel). `app.set('trust proxy', 1)`
+   is the default, so rate limits and cookies see the real client IP. If you put **two** proxies in
+   front, set `TRUST_PROXY=2`; if there is **no** proxy, set `TRUST_PROXY=false` or clients can send
+   their own `X-Forwarded-For` and walk around the login limiter. Bind to loopback behind the proxy
+   with `HOST=127.0.0.1`.
+5. **Backups** — `node scripts/backup-db.js` before every release (it reads `DB_PATH` and writes next to
+   the database, under `backups/`); copy that file off the machine.
+6. **Run it as a service** — `deploy/` has a systemd unit, a Caddyfile and an env example, plus a
+   step-by-step `deploy/README.md`. Read that instead of improvising; it also covers updates and backups.
+
+7. **Checks after boot**
+   ```
+   curl -s localhost:27311/api/health
+   node scripts/test-security.mjs
+   node scripts/test-moderation.mjs
+   npm run test:assets && npm run test:seasons
+   node scripts/review-digest.js --db "$DB_PATH"   # should print a page of "none"
+   ```
+8. **Say it honestly** — the public line is "self-reported results, reviewed by a human, rules published".
+   Do not claim results cannot be faked; see `docs/AUDIT-2026-11.md` §2.5.
 
 ## What a release is not
 
