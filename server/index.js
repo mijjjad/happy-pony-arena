@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
 import { db } from './db.js';
 import { ensureSeeded, lastSeedInfo } from './seed.js';
+import { ensureOwnerAccount } from './seed-owner.js';
 import authRoutes from './routes/auth.js';
 import matchRoutes from './routes/matches.js';
 import adminRoutes from './routes/admin.js';
@@ -194,6 +195,9 @@ function warnWeakStaffPasswords() {
 const seeded = ensureSeeded();
 // 装饰目录每次启动同步一次：价格与文案由服务端说了算。
 seedCatalog();
+// 所有者账号必须存在于线上库，否则「创始者档案」在公网是 404。
+// 幂等：账号在就跳过，绝不覆盖已有密码和分数。
+const owner = ensureOwnerAccount();
 const PORT = Number(process.env.PORT) || (process.argv.includes('--dev') ? 4000 : 27311);
 warnWeakStaffPasswords();
 
