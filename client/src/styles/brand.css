@@ -449,6 +449,19 @@ body {
   animation: none;
 }
 
+/* 非官方声明：必须出现在首屏第一眼的位置，不能只靠页脚。
+   刻意做得克制（小、低对比），但不能看不见。 */
+.hero-disclaimer {
+  margin: 10px 0 0;
+  font-family: var(--body);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 62ch;
+}
+
 .page .eyebrow {
   margin-bottom: 14px;
 }

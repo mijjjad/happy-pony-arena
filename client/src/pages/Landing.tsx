@@ -29,6 +29,7 @@ export function Landing() {
               <span className="eyebrow-pulse" />
               {t('landing.eyebrow')}
             </div>
+            <p className="hero-disclaimer">{t('landing.disclaimer')}</p>
 
             <h1 className="hero-title">
               {t('landing.titleA')} <span className="sun">{t('landing.titleB')}</span>

@@ -31,7 +31,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'nav.createProfile': 'Create profile',
     'nav.profileOf': 'Profile ({name})',
     'nav.footerBlurb':
-      'A fan-run record for Pixel Gun 3D official Tournaments. You play in the game; the rating is kept here.',
+      'An unofficial fan-run ladder for PG3D Tournament mode. You play in the game; the rating is kept here.',
     'nav.admin': 'Admin',
     'nav.adminConsole': 'Admin console',
     'nav.openMenu': 'Open menu',
@@ -371,13 +371,14 @@ const dict: Record<Lang, Record<string, string>> = {
     'common.loss': 'LOSS',
 
     /* ---------- 首页 ---------- */
-    'landing.eyebrow': 'Pixel Gun 3D · Official Tournaments',
+    'landing.eyebrow': 'PG3D · Community Ladder',
+    'landing.disclaimer': 'Unofficial fan project. Not affiliated with LIGHTMAP GAMES.',
     'landing.titleA': 'PLAY',
     'landing.titleB': 'HAPPY.',
     'landing.titleC': 'CLIMB',
     'landing.titleD': 'HIGH.',
-    'landing.ledeBefore': 'A fan-run competitive layer for Pixel Gun 3D’s ',
-    'landing.ledeStrong': 'official Tournaments',
+    'landing.ledeBefore': 'A fan-run competitive layer for PG3D’s ',
+    'landing.ledeStrong': 'Tournament mode',
     'landing.ledeAfter':
       '. You keep queuing in the game. Afterwards the client reads your own result off this PC and the server puts a rating on it.',
     'landing.cta': 'Create your profile',
@@ -792,7 +793,7 @@ const dict: Record<Lang, Record<string, string>> = {
     'nav.signOut': '退出',
     'nav.createProfile': '注册',
     'nav.profileOf': '档案（{name}）',
-    'nav.footerBlurb': '一个玩家自己维护的记录站，只收 Pixel Gun 3D 官方锦标赛的结果。比赛还是在游戏里打，分数记在这里。',
+    'nav.footerBlurb': '一个非官方的玩家自办天梯，只记录 PG3D 游戏内锦标赛的成绩。比赛还是在游戏里打，分数记在这里。',
     'nav.admin': '管理',
     'nav.adminConsole': '管理后台',
     'nav.openMenu': '打开菜单',
@@ -1116,13 +1117,14 @@ const dict: Record<Lang, Record<string, string>> = {
     'common.loss': '负',
 
     /* ---------- 首页 ---------- */
-    'landing.eyebrow': 'Pixel Gun 3D · 官方锦标赛',
+    'landing.eyebrow': 'PG3D · 社区天梯',
+    'landing.disclaimer': '非官方玩家项目，与 LIGHTMAP GAMES 无隶属关系。',
     'landing.titleA': '快乐',
     'landing.titleB': '开打。',
     'landing.titleC': '一路',
     'landing.titleD': '爬高。',
-    'landing.ledeBefore': '一个玩家自办的竞技层，只服务 Pixel Gun 3D 的',
-    'landing.ledeStrong': '官方锦标赛',
+    'landing.ledeBefore': '一个玩家自办的竞技层，只服务 PG3D 的',
+    'landing.ledeStrong': '游戏内锦标赛',
     'landing.ledeAfter': '。比赛还是在游戏里排队打；打完客户端从这台机器读你本人的结果，服务端据此给一个分数。',
     'landing.cta': '创建档案',
     'landing.ctaLadder': '看看排行榜',
