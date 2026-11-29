@@ -35,6 +35,8 @@ const PACKS = {
   oof: { dir: 'Burkino_roblox-return-oof-sound/src', repo: 'Burkino/roblox-return-oof-sound', license: 'Unlicense', url: 'https://github.com/Burkino/roblox-return-oof-sound' },
   vine: { dir: 'mearnest-dev_Vine-Boom-Plugin/addons/vine_boom/assets', repo: 'mearnest-dev/Vine-Boom-Plugin', license: 'MIT', url: 'https://github.com/mearnest-dev/Vine-Boom-Plugin' },
   villager: { dir: 'mc-villager-dork', repo: 'DorkMurderer/MinecraftVillagerSounds', license: 'no license stated', url: 'https://github.com/DorkMurderer/MinecraftVillagerSounds' },
+  bruh2: { dir: 'bruh-packs/pedroka', repo: 'pedroka-dev/Bruh-Sound-Effect-Exception', license: 'MIT', url: 'https://github.com/pedroka-dev/Bruh-Sound-Effect-Exception' },
+  bruh1: { dir: 'bruh-packs/boingo', repo: 'boingo-00/bruh', license: 'MIT', url: 'https://github.com/boingo-00/bruh' },
 };
 
 /* ------------------------------------------------------------------ */
@@ -306,6 +308,63 @@ add('brainrot', '意大利 brainrot', [
   { out: 'trippi-troppi.mp3', src: 'cc0:trippi-troppi.mp3', tier: 'B', name: 'Trippi Troppi', nameZh: 'Trippi Troppi', db: '−12 dB',
     use: 'The shrimp-cat. Use for a small creature-like enemy that keeps escaping you.',
     useZh: '虾猫。给那个一直从你手里逃走的小个子敌人。' },
+  { out: 'tric-trac-baraboom.mp3', src: 'cc0:tric-trac-baraboom.mp3', tier: 'B', name: 'Tric Trac Baraboom', nameZh: 'Tric Trac Baraboom', db: '−11 dB',
+    use: 'The tank-cat march. For a slow, unstoppable advance — walking into a 1v3 on purpose.',
+    useZh: '坦克猫进行曲。配"明知是 1v3 还走进去"的缓慢推进。' },
+  { out: 'spaghetti-tualetti.mp3', src: 'cc0:spaghetti-tualetti.mp3', tier: 'B', name: 'Spaghetti Tualetti', nameZh: 'Spaghetti Tualetti', db: '−12 dB',
+    use: 'Toilet-spaghetti nonsense for a glitch or a UI that makes no sense.',
+    useZh: '给穿模或完全看不懂的界面。' },
+  { out: 'ganganzeli-trulala.mp3', src: 'cc0:ganganzeli-trulala.mp3', tier: 'B', name: 'Ganganzeli Trulala', nameZh: 'Ganganzeli Trulala', db: '−12 dB',
+    use: 'Second-tier brainrot chant — use when the first-tier ones would be too obvious.',
+    useZh: '二线 brainrot 咏唱；一线梗太明显时用。' },
+  { out: 'boneca-ambalabu.mp3', src: 'cc0:boneca-ambalabu.mp3', tier: 'B', name: 'Boneca Ambalabu', nameZh: 'Boneca Ambalabu', db: '−11 dB',
+    use: 'The frog-doll chant. For a moment that is cute and wrong at the same time.',
+    useZh: '蛙娃咏唱。配"又可爱又不对劲"的瞬间。' },
+  { out: 'bombombini-gusini.mp3', src: 'cc0:bombombini-gusini.mp3', tier: 'B', name: 'Bombombini Gusini', nameZh: 'Bombombini Gusini', db: '−11 dB',
+    use: 'The goose-bomber variant — for a second airstrike joke in the same video.',
+    useZh: 'bombardiro 的鹅版；同一条视频里第二次空袭笑点用。' },
+]);
+
+/* --- update 2026-11-28: real versions of cues that were synth-only -------- */
+add('punct', '标点/重锤', [
+  { out: 'coin.mp3', src: 'onion:coin.mp3', tier: 'A', name: 'Coin blip (real)', nameZh: '金币音（真采样）', db: '−18 dB',
+    use: 'The real coin blip for numbers on screen. More recognizable than a synthesized ding.',
+    useZh: '真·金币音，配数字上屏。比合成 ding 更耳熟。' },
+  { out: 'drop-thud.mp3', src: 'onion:drop.mp3', tier: 'A', name: 'Drop thud', nameZh: '重物落地', db: '−9 dB',
+    use: 'Something heavy landing: a body, a crate, your hopes.',
+    useZh: '重物落地：一具尸体、一个箱子、或你的希望。' },
+  { out: 'sad-trombone-alt.mp3', src: 'onion:trombone.mp3', tier: 'A', name: 'Sad trombone (alt take)', nameZh: '悲伤长号（另一版）', db: '−9 dB',
+    use: 'Second take of the sad trombone. Pick one and stay consistent.',
+    useZh: '悲伤长号第二版。固定用一个。' },
+  { out: 'hoot.mp3', src: 'onion:hoot.mp3', tier: 'B', name: 'Owl hoot', nameZh: '猫头鹰叫', db: '−12 dB',
+    use: 'A sneaky, quiet moment — a flank nobody saw coming.',
+    useZh: '没人看见的绕后。' },
+  { out: 'laser-pew.mp3', src: 'onion:laser.mp3', tier: 'B', name: 'Laser pew', nameZh: '激光 pew', db: '−13 dB',
+    use: 'A pew for the shot that missed by one pixel.',
+    useZh: '配差一像素没中的那一枪。' },
+]);
+add('voicememe', '梗口播', [
+  { out: 'oh-my-god.mp3', src: 'fdroid:oh_my_god.mp3', tier: 'A', name: 'Oh my god', nameZh: 'Oh my god', db: '−9 dB',
+    use: 'Plain disbelief, no escalation. The quiet cousin of FAHHH.',
+    useZh: '平的不敢置信，不升级。FAHHH 的安静表亲。' },
+  { out: 'error-buzz.mp3', src: 'deck:error.mp3', tier: 'A', name: 'Error buzz', nameZh: '错误蜂鸣（真采样）', db: '−14 dB',
+    use: 'Info beats: a failed queue, a rejected trade, a nerf note on screen.',
+    useZh: '信息拍：排队失败、交易被拒、屏幕上的削弱公告。' },
+  { out: 'brother-ew.mp3', src: 'deck:brotherewwwwwww.mp3', tier: 'B', name: 'Brother, ew', nameZh: 'Brother ew', db: '−11 dB',
+    use: 'A drawn-out disgust for something gross on screen: a paywall popup, a hacker loadout.',
+    useZh: '拉长的"呕"，配屏幕上恶心的东西：氪金弹窗、外挂配装。' },
+  { out: 'bruh-2.wav', src: 'bruh2:bruhSoundEffect2.wav', tier: 'A', name: 'Bruh #2 (the classic)', nameZh: 'Bruh 二号（经典版）', db: '−10 dB',
+    use: 'The flat, dead, Windows-voiced bruh — the original punctuation bruh. Use it when the modern take would feel try-hard.',
+    useZh: '平、死、Windows 嗓的经典 bruh，原版标点 bruh。现代版显得用力过猛时用它。' },
+  { out: 'bruh-alt.wav', src: 'bruh1:bruh.wav', tier: 'A', name: 'Bruh (alt take)', nameZh: 'Bruh（另一版）', db: '−10 dB',
+    use: 'A second bruh take so a repeating bit never sounds like one stuck file.',
+    useZh: '第二个 bruh 版本，重复段落才不会像卡带。' },
+  { out: 'rizz-alt.mp3', src: 'deck:rizzsoundeffect.mp3', tier: 'B', name: 'Rizz (alt take)', nameZh: 'Rizz（另一版）', db: '−11 dB',
+    use: 'The longer rizz take. Pick one and stay consistent.',
+    useZh: '更长的 rizz 版本；固定用一个。' },
+  { out: 'fahhh-long.mp3', src: 'deck:fahhhhhhhhhhhhhh.mp3', tier: 'A', name: 'FAHHH (long take)', nameZh: 'FAHHH（长版）', db: '−8 dB',
+    use: 'The extended scream for a disaster that keeps getting worse. Do not cut the tail.',
+    useZh: '灾难持续恶化时的加长尖叫。别剪尾巴。' },
 ]);
 
 /* ------------------------------------------------------------------ */

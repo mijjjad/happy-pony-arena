@@ -20,7 +20,7 @@
 | `creator-studio/curate.mjs` | 正版采样策展表（源仓库/授权/电平/风险）→ `public/sfx/real/` + `public/manifest.json` | ✅ |
 | `creator-studio/fetch-sources.sh` | 从 GitHub 公开仓库重抓第三方采样 → `.sources/` | ✅ |
 | `creator-studio/public/manifest.json` | 数据契约：`real[] / synth[] / voice[]`，每条含 `source / license / risk / db / file` | ❌ 生成物 |
-| `creator-studio/public/sfx/real/` | 80 条正版采样 | ❌ gitignored |
+| `creator-studio/public/sfx/real/` | 97 条正版采样 | ❌ gitignored |
 | `creator-studio/public/sfx/synth/` | 50 条合成工具音 | ❌ gitignored |
 | `creator-studio/public/sfx/voice/` | 19 条 TTS 配音 | ✅ |
 | `creator-studio/public/lessons/` | 跟读配音 mp3（`01-stakes-*` `02-premise-*` `03-platform-*`） | ✅ |

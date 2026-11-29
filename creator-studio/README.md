@@ -25,7 +25,7 @@ with the mixing levels + `ATTRIBUTION.txt` with the licence of every real sample
 A meme cue only works if the audience has **heard it before**. A sound you synthesized
 this afternoon is not a meme, it is a noise. So:
 
-- **`public/sfx/real/` — 80 real meme samples**, curated from public GitHub repos.
+- **`public/sfx/real/` — 97 real meme samples**, curated from public GitHub repos.
   Vine boom, six-seven, emotional damage, FAHHH, roblox oof, villager hmm, metal pipe,
   sad trombone, airhorn, undertaker bell, among-us reveal, womp womp, the whole Italian
   brainrot family. This is the meme layer. Use this.
@@ -65,10 +65,10 @@ offline.
 
 - **A = timeless.** Game-native cues (oof, villager hmm, among-us reveal, jumpscare) and
   punctuation cues (vine boom, airhorn, sad trombone, bass drop, rimshot, buzzer). Your
-  main layer; they never date because they are punctuation, not memes. 44 of the 80.
+  main layer; they never date because they are punctuation, not memes. 52 of the 97.
 - **B = current meme.** Six-seven, tung tung tung sahur, rizz, FAHHH, hehehe-haw,
   quandale wassup, the brainrot family, the real-person inserts. One or two per video,
-  only for self-deprecation and absurd beats. 36 of the 80.
+  only for self-deprecation and absurd beats. 45 of the 97.
 
 "Dated" is not the same as "old". The red lines are listed on the site under §05, and
 `EDITING.md` §6.3 explains the three-second test.
