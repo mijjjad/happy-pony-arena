@@ -153,7 +153,13 @@ PG3D 主播很多，打得比你好的人也有。你的差异化不是技术，
 
 > Every score here lives on a second ladder.
 > It reads my own match history — real rating, real audit.
+> **To be clear: it's fan-made, not official, and it never touches the game.**
 > Link's in the pinned comment. It's free. That's the whole ad.
+>
+> 中文：「…真段位、真审计。**说清楚：它是玩家自办的，跟官方没关系，也不碰游戏。**链接在置顶评论，免费。广告就这么多。」
+
+**免责句必须排在链接句之前**（2026-11-28 依 LIGHTMAP Fan Content Policy 校准）：听到链接就点走的人，永远听不到后面的免责。
+免责句**中文口播 + 英文字幕**，不增加英文口播负担。整段平台露出期间左下角常驻小字：「玩家自办 · 与官方无关」/ `Fan-made · Not affiliated`。
 
 配音：`public/lessons/03-platform-{clear,normal}.mp3`。整段独白的学习文本配音：`03-monologue-clear.mp3`。
 
@@ -162,7 +168,8 @@ PG3D 主播很多，打得比你好的人也有。你的差异化不是技术，
 - **置顶评论**（发布后立刻发，带一个具体问题）：
   > The platform in this video: a second, read-only ladder for Pixel Gun 3D — like FACEIT but for PG3D. It reads YOUR OWN match history and settles a real ELO; trophies stay trophies. New players get 2 shield cards, 2 boost cards and a purple frame. All of today's scores are on my profile.
   > Question for you: what's the worst hacker you've ever queued into? Mine's at 0:03.
-  > （中文版同发：平台=PG3D 的第二条只读天梯，读你自己的对战记录、结算真实 ELO，奖杯仍是奖杯。新玩家领 2 张保分卡 + 2 张上分卡 + 紫色头像框。今天所有比分在我主页。问题：你排到过最离谱的外挂是什么样？我这条 0:03 就是。）
+    > *Fan-run and free. Not affiliated with, endorsed by, or sponsored by LIGHTMAP / Pixel Gun 3D. Read-only: it never modifies the game, never reads memory, never captures packets.*
+  > （中文版同发：平台=PG3D 的第二条只读天梯，读你自己的对战记录、结算真实 ELO，奖杯仍是奖杯。新玩家领 2 张保分卡 + 2 张上分卡 + 紫色头像框。今天所有比分在我主页。玩家自办、免费、与官方无关，只读不改游戏。问题：你排到过最离谱的外挂是什么样？我这条 0:03 就是。）
 - **简介第二行**：`Second ladder for PG3D — read-only, real ELO. New players: 2 shield cards + 2 boost cards + purple frame. [link]`
 - **下载链接指向 GitHub 的 release 页面，不指向原始安装包。**（作者确认现状为"点链接自动下载"。）
   对怀疑型观众，"自动下载的 exe"读作 adware，而本圈子本来就在怀疑作弊工具（§6 话术 C）。
