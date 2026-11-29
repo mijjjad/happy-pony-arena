@@ -43,9 +43,36 @@ if (!src || !flags.out) {
 const from = path.resolve(src);
 const data = fs.readFileSync(from);
 if (data.length < 2048) { console.error('refused: file smaller than 2 KB — probably not audio'); process.exit(1); }
-const magic = data.subarray(0, 4);
-const ok = magic.subarray(0, 3).equals(Buffer.from('ID3')) || magic.equals(Buffer.from('OggS')) || magic.equals(Buffer.from('RIFF')) || (magic[0] === 0xff && (magic[1] & 0xe0) === 0xe0);
-if (!ok) { console.error('refused: not mp3/ogg/wav (magic ' + magic.toString('hex') + ')'); process.exit(1); }
+const isVideo = /\.(mp4|webm|mov)$/i.test(flags.out || src);
+const magic4 = data.subarray(0, 4);
+const ftyp = data.subarray(4, 8).equals(Buffer.from('ftyp'));
+const webm = magic4.equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+const audioOk = magic4.subarray(0, 3).equals(Buffer.from('ID3')) || magic4.equals(Buffer.from('OggS')) || magic4.equals(Buffer.from('RIFF')) || (magic4[0] === 0xff && (magic4[1] & 0xe0) === 0xe0);
+const ok = isVideo ? (ftyp || webm) : audioOk;
+if (!ok) { console.error('refused: magic does not match ' + (isVideo ? 'mp4/webm' : 'mp3/ogg/wav') + ' (' + magic4.toString('hex') + ')'); process.exit(1); }
+
+if (isVideo) {
+  const MEMES = path.join(ROOT, 'public/memes');
+  const MJ = path.join(ROOT, 'public/memes.json');
+  fs.mkdirSync(MEMES, { recursive: true });
+  fs.copyFileSync(from, path.join(MEMES, flags.out));
+  const m = fs.existsSync(MJ) ? JSON.parse(fs.readFileSync(MJ, 'utf8')) : { kind: 'video', doctrine: [], sources: [], excluded: [], videos: [] };
+  m.videos = m.videos || [];
+  if (m.videos.some((c) => c.out === flags.out)) { console.error('refused: memes.json already has ' + flags.out); process.exit(1); }
+  m.videos.push({
+    out: flags.out, file: 'memes/' + flags.out,
+    name: flags.name || flags.out, nameZh: flags.nameZh || flags.name || flags.out,
+    tier: flags.tier || 'B', cat: flags.cat || 'manual', catZh: flags.catZh || '手动添加',
+    use: flags.use || '', useZh: flags.useZh || '', maxSec: Number(flags.maxsec || 2), risk: flags.risk || 'none',
+    source: 'manual: ' + (flags.source || 'downloaded by owner'), license: flags.license || 'personal download — clear before monetizing',
+    url: flags.source || '', srcPath: path.basename(from),
+  });
+  m.counts = { video: m.videos.length };
+  m.generated = new Date().toISOString();
+  fs.writeFileSync(MJ, JSON.stringify(m, null, 2));
+  console.log(`added memes/${flags.out} (${(data.length / 1048576).toFixed(1)} MB) · risk ${flags.risk || 'none'} · maxSec ${flags.maxsec || 2} · videos total ${m.videos.length}`);
+  process.exit(0);
+}
 
 fs.mkdirSync(REAL, { recursive: true });
 const to = path.join(REAL, flags.out);

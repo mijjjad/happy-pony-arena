@@ -1,0 +1,269 @@
+{
+  "generated": "2026-11-29T07:06:01.257Z",
+  "kind": "video",
+  "doctrine": [
+    "Green-screened OVER your footage, scaled/positioned — never full-frame.",
+    "Never during a firefight, never over the HUD.",
+    "Max 3 video inserts per video; the joke must survive with them muted.",
+    "Hard cut in, hard cut out. Respect maxSec.",
+    "risk person/copyright = short + transformed + expect possible Content ID claims. Never the centerpiece."
+  ],
+  "counts": {
+    "video": 12
+  },
+  "sources": [
+    {
+      "repo": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection"
+    }
+  ],
+  "excluded": [
+    {
+      "files": [
+        "Little baby crying green screen meme_720p.mp4"
+      ],
+      "why": "Child footage. Widely circulated, but we do not build a library on a crying child."
+    },
+    {
+      "files": [
+        "Jim Lahey Falls Down_480p.mp4"
+      ],
+      "why": "Broadcast TV footage (Trailer Park Boys) — highest claim risk in the pack, and not a PG3D-community staple."
+    },
+    {
+      "files": [
+        "memes/【Bocchi…】*, memes/【Lycoris…】*, memes/アリスダンス*, memes/Anime Green Screen *"
+      ],
+      "why": "Copyrighted anime greenscreens. Not staples of this niche; claim risk without payoff."
+    },
+    {
+      "files": [
+        "input.mp4",
+        "input2.mp4",
+        "input3.mp4",
+        "memes/lv_0_20260615112515.mp4",
+        "memes/Intro gâcha.mp4"
+      ],
+      "why": "Unknown/unlabeled uploads — no provenance, no curation."
+    }
+  ],
+  "videos": [
+    {
+      "cat": "explode",
+      "catZh": "爆炸/核爆系",
+      "out": "explosion-greenscreen.mp4",
+      "tier": "A",
+      "maxSec": 1.5,
+      "risk": "none",
+      "name": "Explosion (green screen)",
+      "nameZh": "爆炸（绿幕）",
+      "use": "The generic explosion VFX. Drop it behind a freeze-frame when the audio boom is not enough. Green-screened over your footage, never full-frame.",
+      "useZh": "通用爆炸 VFX。音频 boom 不够时垫在定格后面。绿幕叠在你画面上，不要满屏。",
+      "file": "memes/explosion-greenscreen.mp4",
+      "kb": 558,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/explosion-greenscreen.mp4"
+    },
+    {
+      "cat": "explode",
+      "catZh": "爆炸/核爆系",
+      "out": "boom-greenscreen.mp4",
+      "tier": "A",
+      "maxSec": 1.5,
+      "risk": "none",
+      "name": "Boom (green screen)",
+      "nameZh": "重爆（绿幕）",
+      "use": "A heavier boom take for the cold open or a chapter slam.",
+      "useZh": "更重的一版爆，给冷开场或章节重击。",
+      "file": "memes/boom-greenscreen.mp4",
+      "kb": 1171,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/boom-greenscreen.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "emotional-damage-gs.mp4",
+      "tier": "A",
+      "maxSec": 2,
+      "risk": "person",
+      "name": "Emotional Damage (green screen)",
+      "nameZh": "Emotional Damage（绿幕）",
+      "use": "The guy himself, for the loss that hurt personally. Either the video or the audio sting leads — never both at full volume.",
+      "useZh": "本人出场，配伤到自尊的那次失败。画面和音频二选一主导，别都满音量。",
+      "file": "memes/emotional-damage-gs.mp4",
+      "kb": 1847,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/emotional-damage-gs.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "speed-skip-skip.mp4",
+      "tier": "B",
+      "maxSec": 2,
+      "risk": "person",
+      "name": "IShowSpeed skip skip skip",
+      "nameZh": "Speed skip skip skip",
+      "use": "Fast-forwarding through something boring: loot screens, travel, a stalemate.",
+      "useZh": "快进跳过无聊部分：捡装备界面、跑路、僵持。",
+      "file": "memes/speed-skip-skip.mp4",
+      "kb": 380,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/speed-skip-skip.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "ksi-yes-yes.mp4",
+      "tier": "B",
+      "maxSec": 2,
+      "risk": "person",
+      "name": "KSI yes yes yes",
+      "nameZh": "KSI yes yes yes",
+      "use": "A win you called in advance. Only when you actually predicted it on mic.",
+      "useZh": "你提前喊中了的那次赢。只有你真在麦上预测过才用。",
+      "file": "memes/ksi-yes-yes.mp4",
+      "kb": 2259,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/ksi-yes-yes.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "penguinz0-wooyeah.mp4",
+      "tier": "B",
+      "maxSec": 2,
+      "risk": "person",
+      "name": "penguinz0 WOO YEAH BABY",
+      "nameZh": "penguinz0 WOO YEAH BABY",
+      "use": "Over-the-top celebration for a small win. Deadpan face required.",
+      "useZh": "对小胜利的夸张庆祝。必须配你面无表情的脸。",
+      "file": "memes/penguinz0-wooyeah.mp4",
+      "kb": 1697,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/penguinz0-wooyeah.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "matsumoto-scream.mp4",
+      "tier": "B",
+      "maxSec": 1.5,
+      "risk": "person",
+      "name": "Japanese guy scream",
+      "nameZh": "日本大叔尖叫",
+      "use": "The polite man losing it. For a glitch or a physics fail.",
+      "useZh": "体面人崩掉。配穿模或物理鬼畜。",
+      "file": "memes/matsumoto-scream.mp4",
+      "kb": 478,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/matsumoto-scream.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "jesse-crying.mp4",
+      "tier": "B",
+      "maxSec": 2,
+      "risk": "person",
+      "name": "Jesse crying",
+      "nameZh": "Jesse 哭",
+      "use": "Ugly crying over a loss you caused yourself.",
+      "useZh": "为自己造成的失败丑哭。",
+      "file": "memes/jesse-crying.mp4",
+      "kb": 465,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/jesse-crying.mp4"
+    },
+    {
+      "cat": "react",
+      "catZh": "真人反应绿幕",
+      "out": "man-crying.mp4",
+      "tier": "B",
+      "maxSec": 2,
+      "risk": "person",
+      "name": "Man crying",
+      "nameZh": "男人哭",
+      "use": "Quiet devastation — a nerf note, a banned account, a dead streak.",
+      "useZh": "安静的崩溃：削弱公告、封号、死掉的连胜。",
+      "file": "memes/man-crying.mp4",
+      "kb": 408,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/man-crying.mp4"
+    },
+    {
+      "cat": "transition",
+      "catZh": "转场",
+      "out": "tech-difficulties.mp4",
+      "tier": "A",
+      "maxSec": 1.2,
+      "risk": "none",
+      "name": "Technical difficulties",
+      "nameZh": "技术困难彩条",
+      "use": "The cut-away when something goes wrong off-camera, or you refuse to show it. Hard cut in, hard cut out.",
+      "useZh": "镜头外出事、或你拒绝展示时的切走。硬切进、硬切出。",
+      "file": "memes/tech-difficulties.mp4",
+      "kb": 1380,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/tech-difficulties.mp4"
+    },
+    {
+      "cat": "dance",
+      "catZh": "游戏/动画插入",
+      "out": "yakuza-punch.mp4",
+      "tier": "B",
+      "maxSec": 1.5,
+      "risk": "copyright",
+      "name": "Yakuza punch",
+      "nameZh": "如龙一拳",
+      "use": "One clean punch for a one-shot or a melee kill. Game footage — keep it under 1.5 s.",
+      "useZh": "一枪秒或近战击杀时的一记干净拳。游戏素材，控制在 1.5 秒内。",
+      "file": "memes/yakuza-punch.mp4",
+      "kb": 1090,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/yakuza-punch.mp4"
+    },
+    {
+      "cat": "dance",
+      "catZh": "游戏/动画插入",
+      "out": "chika-dance.mp4",
+      "tier": "B",
+      "maxSec": 2,
+      "risk": "copyright",
+      "name": "Chika dance",
+      "nameZh": "千花舞",
+      "use": "The victory dance over your end card or a too-easy win. Anime footage — short and transformed only.",
+      "useZh": "片尾卡或赢得太轻松时的胜利舞。动画素材，只能短用+转化。",
+      "file": "memes/chika-dance.mp4",
+      "kb": 1195,
+      "source": "TranHuuDat2004/green-screen-collection",
+      "license": "no license stated (upstream compilation)",
+      "url": "https://github.com/TranHuuDat2004/green-screen-collection",
+      "srcPath": "memes/chika-dance.mp4"
+    }
+  ]
+}
