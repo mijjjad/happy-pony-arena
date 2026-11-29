@@ -1,0 +1,13 @@
+# Third-party samples and generated audio are NOT committed.
+# They are reproducible:  bash fetch-sources.sh && node curate.mjs && node generate-sfx.mjs
+# Keeping unlicensed third-party audio out of the repo also keeps the licence
+# question out of git history, where it is expensive to undo.
+.sources/
+public/sfx/real/
+public/sfx/synth/
+public/manifest.json
+public/synth.json
+
+# Spoken lines ARE tracked: they were generated for this project and the user
+# studies them offline, so a fresh clone should still have them.
+!public/sfx/voice/

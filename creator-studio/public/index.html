@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Creator Studio · Meme 音效台</title>
+    <style>
+      :root {
+        --bg: #0a0c10;
+        --bg2: #0e1218;
+        --panel: #11151c;
+        --line: rgba(237, 239, 244, 0.09);
+        --line2: rgba(237, 239, 244, 0.18);
+        --paper: #edeff4;
+        --muted: #98a1b0;
+        --dim: #66707f;
+        --signal: #ff5a1f;
+        --amber: #ffb02e;
+        --cool: #5b8cff;
+        --good: #4ed68b;
+        --bad: #ff4d6a;
+        --violet: #8f5cf0;
+        --gold: #f4c94d;
+        --mono: 'Cascadia Mono', Consolas, ui-monospace, SFMono-Regular, monospace;
+        --disp: 'Bahnschrift', 'DIN Alternate', 'Arial Narrow', 'Segoe UI', sans-serif;
+        --body: 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; background: var(--bg); color: var(--paper); font-family: var(--body);
+        background-image: radial-gradient(1200px 500px at 80% -10%, rgba(255, 90, 31, 0.09), transparent 60%);
+      }
+      .wrap { max-width: 1440px; margin: 0 auto; padding: 0 22px; }
+      header { border-bottom: 1px solid var(--line); padding: 26px 0 20px; position: sticky; top: 0; background: rgba(10,12,16,.94); backdrop-filter: blur(8px); z-index: 20; }
+      .h-row { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
+      h1 { font-family: var(--disp); font-size: clamp(24px, 3.4vw, 38px); margin: 0; letter-spacing: .01em; }
+      .eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: .22em; color: var(--signal); text-transform: uppercase; margin-bottom: 7px; }
+      .sub { color: var(--muted); font-size: 13px; line-height: 1.65; max-width: 78ch; margin: 10px 0 0; }
+      .spacer { margin-left: auto; }
+      .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line2); background: transparent; color: var(--paper); font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; cursor: pointer; text-decoration: none; transition: .18s; }
+      .btn:hover { border-color: var(--paper); }
+      .btn-primary { background: var(--signal); border-color: var(--signal); color: #0a0c10; }
+      .btn-primary:hover { filter: brightness(1.1); border-color: var(--signal); }
+      .btn-sm { height: 30px; padding: 0 10px; font-size: 9.6px; }
+
+      .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 16px 0; border-bottom: 1px solid var(--line); position: sticky; top: 96px; background: rgba(10,12,16,.94); backdrop-filter: blur(8px); z-index: 19; }
+      input[type='search'] { height: 40px; min-width: 260px; flex: 1; max-width: 420px; background: var(--panel); border: 1px solid var(--line2); color: var(--paper); padding: 0 14px; font-family: var(--body); font-size: 13.5px; }
+      input[type='search']::placeholder { color: var(--dim); }
+      .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+      .chip { border: 1px solid var(--line2); background: transparent; color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 8px 11px; cursor: pointer; transition: .16s; }
+      .chip:hover { color: var(--paper); }
+      .chip[aria-pressed='true'] { background: var(--paper); border-color: var(--paper); color: #0a0c10; }
+      .chip.tierB[aria-pressed='true'] { background: var(--violet); border-color: var(--violet); color: #fff; }
+      .chip.tierA[aria-pressed='true'] { background: var(--good); border-color: var(--good); color: #06231a; }
+      .count { font-family: var(--mono); font-size: 10.5px; color: var(--dim); letter-spacing: .08em; }
+
+      section { padding: 30px 0 8px; }
+      .sec-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+      .sec-head h2 { font-family: var(--disp); font-size: clamp(19px, 2.2vw, 26px); margin: 0; }
+      .sec-idx { font-family: var(--mono); font-size: 10.5px; color: var(--signal); letter-spacing: .18em; }
+      .sec-sub { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 0 0 18px; max-width: 84ch; }
+
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(338px, 1fr)); gap: 11px; }
+      .card { border: 1px solid var(--line); background: linear-gradient(155deg, rgba(18,22,30,.92), rgba(10,13,18,.96)); padding: 14px; display: flex; flex-direction: column; gap: 10px; transition: border-color .18s; }
+      .card:hover { border-color: var(--line2); }
+      .card.live { border-color: var(--signal); box-shadow: 0 0 0 1px rgba(255,90,31,.22); }
+      .c-top { display: flex; gap: 11px; align-items: center; }
+      .play { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--paper); cursor: pointer; display: grid; place-items: center; font-size: 12px; transition: .16s; }
+      .play:hover { border-color: var(--signal); color: var(--signal); }
+      .card.live .play { background: var(--signal); border-color: var(--signal); color: #0a0c10; }
+      .c-name { font-family: var(--disp); font-size: 16px; line-height: 1.25; margin: 0; }
+      .c-name span { display: block; font-family: var(--body); font-size: 11.6px; color: var(--dim); margin-top: 3px; }
+      .badges { margin-left: auto; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+      .tier { font-family: var(--mono); font-size: 9.4px; letter-spacing: .12em; padding: 3px 7px; border: 1px solid currentColor; }
+      .tierA { color: var(--good); } .tierB { color: var(--violet); }
+      .cat { font-family: var(--mono); font-size: 9.2px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+      .line { display: grid; grid-template-columns: 46px 1fr; gap: 9px; font-size: 12.4px; line-height: 1.6; }
+      .line dt { font-family: var(--mono); font-size: 9.2px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding-top: 3px; }
+      .line dd { margin: 0; color: var(--muted); }
+      .c-foot { display: flex; gap: 8px; align-items: center; border-top: 1px dashed var(--line); padding-top: 9px; }
+      .budget { font-family: var(--mono); font-size: 10.2px; color: var(--amber); letter-spacing: .05em; flex: 1; }
+      .dur { font-family: var(--mono); font-size: 10px; color: var(--dim); }
+      .prov { border-top: 1px dashed var(--line); padding-top: 8px; font-family: var(--mono); font-size: 9.6px; line-height: 1.65; color: var(--dim); }
+      .prov a { color: var(--cool); text-decoration: none; } .prov a:hover { text-decoration: underline; }
+      .prov .lic { color: var(--good); } .prov .lic.warn { color: var(--amber); } .prov .lic.risk { color: var(--bad); }
+      .kind { font-family: var(--mono); font-size: 9px; letter-spacing: .1em; padding: 2px 6px; border: 1px solid currentColor; }
+      .kindReal { color: var(--cool); } .kindSynth { color: var(--dim); }
+      .chip.kindReal[aria-pressed='true'] { background: var(--cool); border-color: var(--cool); color: #06122e; }
+
+      table { width: 100%; border-collapse: collapse; font-size: 12.6px; }
+      th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { font-family: var(--mono); font-size: 9.4px; letter-spacing: .13em; text-transform: uppercase; color: var(--dim); border-bottom-color: var(--line2); white-space: nowrap; }
+      td.t { font-family: var(--mono); color: var(--cool); font-size: 11.6px; white-space: nowrap; }
+      td.s { color: var(--muted); line-height: 1.6; }
+      td.db { font-family: var(--mono); color: var(--dim); font-size: 11px; white-space: nowrap; }
+      .tw { border: 1px solid var(--line); background: var(--panel); overflow-x: auto; }
+      .sfx-link { font-family: var(--mono); font-size: 11.4px; color: var(--signal); background: none; border: none; cursor: pointer; padding: 0; text-decoration: underline dotted; }
+      .sfx-link:hover { color: var(--paper); }
+      .hard { color: var(--bad); font-weight: 600; }
+
+      .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+      .box { border: 1px solid var(--line); border-left: 3px solid var(--signal); background: var(--panel); padding: 15px 16px; }
+      .box.good { border-left-color: var(--good); } .box.bad { border-left-color: var(--bad); } .box.cool { border-left-color: var(--cool); } .box.violet { border-left-color: var(--violet); }
+      .box h3 { margin: 0 0 9px; font-family: var(--disp); font-size: 15.5px; }
+      .box ul { margin: 0; padding-left: 17px; color: var(--muted); font-size: 12.6px; line-height: 1.85; }
+      .box p { margin: 0 0 8px; color: var(--muted); font-size: 12.6px; line-height: 1.7; }
+      .box b { color: var(--paper); }
+      code { font-family: var(--mono); font-size: 11.6px; color: var(--amber); }
+      .kbd { font-family: var(--mono); font-size: 10.4px; border: 1px solid var(--line2); padding: 1px 5px; color: var(--muted); }
+      footer { border-top: 1px solid var(--line); margin-top: 34px; padding: 20px 0 40px; color: var(--dim); font-size: 12px; line-height: 1.8; }
+      .empty { color: var(--dim); font-size: 13px; padding: 30px 0; }
+      @media (max-width: 760px) { .toolbar { top: 132px; } .line { grid-template-columns: 1fr; gap: 2px; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="h-row">
+          <div>
+            <div class="eyebrow">Creator Studio · 独立工具站 · 不属于 HPA 平台</div>
+            <h1 id="title">Meme 音效台</h1>
+          </div>
+          <div class="spacer" style="display:flex;gap:8px;align-items:center">
+            <button class="btn btn-sm" id="lang">EN / 中</button>
+            <a class="btn btn-primary btn-sm" id="zip" href="/download/all.zip" download target="_blank" rel="noopener">下载全部 (ZIP)</a>
+          </div>
+        </div>
+        <p class="sub" id="lede"></p>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="wrap" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;width:100%">
+        <input type="search" id="q" placeholder="搜索：boom / 爆头 / aura / 翻车 …  (按 / 聚焦)" />
+        <div class="chips" id="tiers">
+          <button class="chip" data-tier="all" aria-pressed="true">全部</button>
+          <button class="chip tierA" data-tier="A" aria-pressed="false">A · 永不过时</button>
+          <button class="chip tierB" data-tier="B" aria-pressed="false">B · 当代梗</button>
+        </div>
+        <div class="chips" id="kinds">
+          <button class="chip" data-kind="all" aria-pressed="true">全部来源</button>
+          <button class="chip kindReal" data-kind="real" aria-pressed="false">正版采样 real</button>
+          <button class="chip" data-kind="synth" aria-pressed="false">合成 synth</button>
+        </div>
+        <div class="chips" id="cats"></div>
+        <span class="count" id="count"></span>
+        <button class="btn btn-sm" id="stop">■ 停止</button>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <section>
+        <div class="sec-head"><span class="sec-idx">01</span><h2 id="h-lib">音效库</h2></div>
+        <p class="sec-sub" id="sub-lib"></p>
+        <div class="grid" id="grid"></div>
+      </section>
+
+      <section>
+        <div class="sec-head"><span class="sec-idx">02</span><h2 id="h-voice">口播层（配音）</h2></div>
+        <p class="sec-sub" id="sub-voice"></p>
+        <div class="grid" id="voice"></div>
+      </section>
+
+      <section>
+        <div class="sec-head"><span class="sec-idx">03</span><h2 id="h-map">12:30 全片点位表（剪辑时开在第二屏）</h2></div>
+        <p class="sec-sub" id="sub-map"></p>
+        <div class="tw">
+          <table>
+            <thead><tr><th id="th-t">时间码</th><th id="th-ev">事件</th><th id="th-sfx">音效</th><th id="th-db">电平</th></tr></thead>
+            <tbody id="map"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <div class="sec-head"><span class="sec-idx">04</span><h2 id="h-rules">用法法则</h2></div>
+        <p class="sec-sub" id="sub-rules"></p>
+        <div class="cols" id="rules"></div>
+      </section>
+
+      <section>
+        <div class="sec-head"><span class="sec-idx">05</span><h2 id="h-cringe">老土红线（碰了就掉档次）</h2></div>
+        <p class="sec-sub" id="sub-cringe"></p>
+        <div class="cols" id="cringe"></div>
+      </section>
+
+      <footer id="foot"></footer>
+    </div>
+
+    <script>
+      const I18N = {
+        zh: {
+          title: 'Meme 音效台',
+          lede: (nr, ns, v) => `${nr} 条正版 meme 采样（从 GitHub 公开仓库抓取，每条都标了来源与授权）+ ${ns} 条合成工具音 + ${v} 条口播配音。每条都写清楚：属于哪个瞬间、落在哪一帧、允许用几次、什么电平、从哪来。A 类是主力，B 类每条视频点缀 1–2 个。音乐类 meme 一律不收录——Content ID 抓的是旋律，不是音效。`,
+          lib: '音效库', subLib: '点击试听，↓ 单独下载。蓝色 = 正版采样（卡片底部有来源与授权），灰色 = 本仓库合成的工具音。搜索支持中英文名、分类和来源仓库。',
+          voice: '口播层（配音）', subVoice: '生成的配音，用于你自己那条不够炸的时候补一层。绝不叠在你自己的笑声或喊声上——二选一。',
+          map: '12:30 全片点位表（剪辑时开在第二屏）', subMap: '点音效名可以直接试听。这张表对应 EDITING.md 第 6 节。',
+          rules: '用法法则', subRules: '七条。每一条存在的理由，都是防止你的视频听起来像 meme 合集。',
+          cringe: '老土红线（碰了就掉档次）', subCringe: '梗不是越新越好，但这些是真的老土。判断标准：15 岁的 PG3D 玩家会觉得"我们在玩同一个梗"，还是"我叔叔在用抖音"。',
+          when: '时机', where: '落点', budget: '配额', prov: '来源', synthProv: '本仓库 generate-sfx.mjs 合成 · 零第三方采样 · 商用无碍', th_t: '时间码', th_ev: '事件', th_sfx: '音效', th_db: '电平',
+          stop: '■ 停止', search: '搜索：boom / 爆头 / aura / 翻车 …  (按 / 聚焦)',
+          foot: '文件：public/sfx/real（正版采样）· public/sfx/synth（合成）· public/sfx/voice（配音）· 清单：public/manifest.json · 重抓素材：bash fetch-sources.sh && node curate.mjs · 重合成：node generate-sfx.mjs · 教学：EDITING.md（逐段剪法）/ GUIDE.md（策略·英语·OBS）',
+        },
+        en: {
+          title: 'Meme sound bench',
+          lede: (nr, ns, v) => `${nr} real meme samples pulled from public GitHub repos — every one labelled with its source and licence — plus ${ns} synthesized utility cues and ${v} spoken lines. Each card states the moment it belongs to, the frame it lands on, how often you may use it, at what level, and where it came from. Tier A is your main layer; Tier B is 1–2 per video. Music-based memes are excluded on purpose: Content ID fingerprints melodies, not sound effects.`,
+          lib: 'The library', subLib: 'Click to audition, ↓ to download one. Blue = real sample (source and licence in the card footer); grey = synthesized in this repo. Search matches English and Chinese names, categories and source repos.',
+          voice: 'Spoken layer', subVoice: 'Generated lines for when your own take was not loud enough. Never stack one on top of your own laugh or scream — pick one.',
+          map: 'Placement map for a 12:30 video (second monitor)', subMap: 'Click a sound name to audition it. Mirrors EDITING.md section 6.',
+          rules: 'The doctrine', subRules: 'Seven rules. Each exists to stop the video sounding like a meme compilation.',
+          cringe: 'Dated-sound red lines', subCringe: 'Memes do not have to be new — but these are genuinely stale. Test: would a 15-year-old PG3D player feel you share the joke, or feel like your uncle on TikTok?',
+          when: 'WHEN', where: 'WHERE', budget: 'BUDGET', prov: 'SOURCE', synthProv: 'synthesized in this repo by generate-sfx.mjs · no third-party samples · safe to monetize', th_t: 'Time', th_ev: 'Event', th_sfx: 'Cue', th_db: 'Level',
+          stop: '■ stop', search: 'Search: boom / headshot / aura / fail …  (press / to focus)',
+          foot: 'Files: public/sfx/real (curated samples) · public/sfx/synth (synthesized) · public/sfx/voice (TTS) · manifest: public/manifest.json · re-fetch sources: bash fetch-sources.sh && node curate.mjs · re-synthesize: node generate-sfx.mjs · docs: EDITING.md (segment-by-segment) / GUIDE.md (channel strategy · English · OBS)',
+        },
+      };
+
+      const VOICE_META = {
+        bruh: { g: 'reaction', en: 'Bruh.', zh: 'Bruh.（冷面）', use: 'Deadpan, flat. For a mistake too boring to deserve a reaction.', useZh: '平、冷、没情绪。给"无聊到不值得反应"的失误。' },
+        'oh-my-god': { g: 'reaction', en: 'Oh my god! Are you serious right now?!', zh: 'Oh my god!（不敢置信）', use: 'Disbelief layer. Only when your own take was not loud enough.', useZh: '不敢置信层。只在你自己那条不够炸时补。' },
+        'lets-go': { g: 'reaction', en: "Let's go! Let's go, let's go!", zh: "Let's go!（爆点）", use: 'Hype reinforcement under an airhorn at ~40%.', useZh: '垫在 airhorn 下面的爆点增强，约 40%。' },
+        'no-no-no': { g: 'reaction', en: 'No, no, no, no. No!', zh: 'No no no（拦不住）', use: 'Best 300 ms BEFORE the death, not after.', useZh: '最好放在死亡前 300 毫秒，不是之后。' },
+        'what-was-that': { g: 'reaction', en: 'What was that? Bro, what was that?', zh: 'What was that?（无法理解）', use: 'Pairs with the metal pipe. Say nothing after it.', useZh: '和金属管搭配。说完不要解释。' },
+        'six-seven': { g: 'reaction', en: 'Six, seven!', zh: 'Six seven!（67）', use: 'The current chant meme. Use once, deadpan or hyped, never twice.', useZh: '当下最响的齐喊梗。用一次，冷脸或炸都行，绝不两次。' },
+        'huh': { g: 'reaction', en: 'Huh?', zh: 'Huh?（那只猫）', use: 'Zero-word confusion. Freeze, play it, cut within 0.6 s.', useZh: '一个字的困惑。定格 → 响 → 0.6 秒内切走。' },
+        'goofy-laugh': { g: 'reaction', en: 'Heh, heh, heh, haw.', zh: '嘿嘿嘿豪（goofy 笑）', use: 'The mocking goofy laugh. Use on YOUR own dumb play only.', useZh: '嘲讽式 goofy 笑。只用于你自己的蠢操作。' },
+        'oh-hell-nah': { g: 'reaction', en: 'Oh, hell nah.', zh: 'Oh hell nah（拒绝）', use: 'Refusing a situation: a 1v4, a camper, a bad spawn.', useZh: '拒绝某个局面：1v4、蹲点的人、烂出生点。' },
+        'what-da-dog-doin': { g: 'reaction', en: "What da dog doin'?", zh: 'What da dog doin?（狗在干嘛）', use: 'For an opponent doing something inexplicable. Do not explain it.', useZh: '对手做了无法解释的事时用。不要解释。' },
+        'emotional-damage': { g: 'reaction', en: 'Emotional damage.', zh: 'Emotional damage（精神伤害）', use: 'After a loss that hurt personally. Deadpan delivery only.', useZh: '一次"伤到自尊"的失败之后。只能冷面念。' },
+        'skill-issue': { g: 'reaction', en: 'Skill issue.', zh: 'Skill issue（技术问题）', use: 'Self-directed only. Aimed at others it reads as toxic.', useZh: '只用于自嘲。对着别人说会显得有毒。' },
+        'let-him-cook': { g: 'reaction', en: 'Let him cook.', zh: 'Let him cook（让他发挥）', use: 'When a teammate or you are about to do something stupid and you let it happen.', useZh: '你或队友正要做蠢事，而你决定让他做。' },
+        'aura-plus': { g: 'aura', en: 'Plus one thousand aura.', zh: '+1000 aura', use: 'Pair with the aura-up shimmer and on-screen text for 1.2 s.', useZh: '配 aura-up 闪光音 + 屏幕文字停 1.2 秒。' },
+        'aura-minus': { g: 'aura', en: 'Minus one thousand aura.', zh: '−1000 aura', use: 'Pair with aura-down. Funniest when you say the number yourself.', useZh: '配 aura-down。你自己念出数字时最好笑。' },
+        'im-tilted': { g: 'mentality', en: "I'm tilted. I know I'm tilted. One more match, and then I stop.", zh: '我上头了（心态）', use: 'Say it, then 1.5 s of absolute silence. The pause is the content.', useZh: '说完留 1.5 秒完全安静——停顿才是内容。' },
+        'thats-on-me': { g: 'mentality', en: "That's on me. I rushed for no reason.", zh: '我的问题（认错）', use: 'The error buzzer goes AFTER this line, never before.', useZh: '错误蜂鸣放在这句之后，绝不放前面。' },
+        'shadow-clear': { g: 'shadow', en: 'Shadowing · clear tier', zh: '跟读 · 清楚版', use: 'Punctuation slows it down so every reduction is audible. Read 3×, then shadow.', useZh: '用标点把语速拆开，连读全听得清。跟读 3 遍再做影子跟读。' },
+        'shadow-hype': { g: 'shadow', en: 'Shadowing · hype tier', zh: '跟读 · 情绪版', use: 'Same sentence at performance energy: wide pitch range, no transition. This is the target.', useZh: '同一句的演出能量版：音高跨度大、没有过渡。这就是目标状态。' },
+      };
+
+      const MAP = [
+        ['0:03', 'Cold-open freeze', '冷开场定格', 'vine-boom', '−6 dB'],
+        ['0:10', 'Title card (+2-frame flash)', '标题卡（+2 帧白闪）', 'impact-hit', '−6 dB'],
+        ['0:35', 'Stakes number appears', '赌注数字出现', 'ding', '−18 dB'],
+        ['1:05', 'Loadout fact card', '配装知识点卡', 'pop', '−18 dB'],
+        ['2:10', 'Match 1 turn', '第一场转折', 'metal-pipe', '−9 dB'],
+        ['3:40', 'Match 1 result (kill that mattered)', '第一场结果（有价值的一杀）', 'kill-confirm', '−9 dB'],
+        ['4:00', 'Into the breather — then ZERO cues for 45 s', '进喘气段 → 之后 45 秒零音效', 'whoosh', '−12 dB'],
+        ['4:45', 'Back into the game', '切回对局', 'whoosh', '−12 dB'],
+        ['6:20', 'Match 2 turn', '第二场转折', 'record-scratch', '−8 dB'],
+        ['7:20', 'Match 2 near miss', '第二场差一点', 'crowd-aww', '−11 dB'],
+        ['7:35', 'You admit the mistake', '你承认失误', 'error-buzzer', '−8 dB'],
+        ['8:15', 'Climax build (75 s, music OFF)', '高潮铺垫 75 秒（音乐全关）', 'heartbeat', '−9 dB'],
+        ['9:00', 'Circle closing', '缩圈', 'timer-beep', '−12 dB'],
+        ['9:30', 'First gunshot — HARD CUT everything to silence', '第一枪 → 全部硬切静音', null, '—'],
+        ['10:00', 'Firefight hits (dense, quiet)', '交火命中（可密集、要小声）', 'hitmarker', '−12 dB'],
+        ['10:15', 'The last kill', '最后一击', 'airhorn', '−6 dB'],
+        ['10:22', 'Aura moment (if you named it)', 'aura 时刻（如果你念出来了）', 'aura-up', '−10 dB'],
+        ['10:35', 'Replay, 60% speed, no cues', '回放 60% 速，不放音效', null, '—'],
+        ['10:50', 'Numbers: BEFORE / AFTER', '数字段：before / after', 'ding', '−18 dB'],
+        ['11:20', 'Outro', '结尾', 'whoosh', '−12 dB'],
+      ];
+
+      const RULES = {
+        zh: [
+          ['笑点必须能在静音后活下来', '把音效轨单独静音听一遍。不好笑了，说明问题不是"少一个音效"，而是那一刻本身不好笑——剪掉那一刻。'],
+          ['你的反应在前，音效在后 100–300 ms', '音效比你的反应先到 = 你在告诉观众"这里该笑"。这是最廉价的手法。'],
+          ['每 20 秒最多一个响点', '12 分钟 = 最多 12 个响点。信息类和转场类不计入，但两个 pop 间隔 < 0.8 秒仍然像失误。'],
+          ['人声 > 游戏 > 音效 > 音乐', '响点 −6~−9 dB、人群 −11 dB、信息 −18 dB、界面轻响 −24 dB、音乐 −22 dB（真关键局完全静音）。'],
+          ['安静也是一种音效', 'boom 之后、蟋蟀之后、心态台词之后：留 1–2 秒什么都没有。新手填满每个空隙，空隙才是让下一句有分量的东西。'],
+          ['重复 = 招牌或套路', '同一个音效在一条视频里出现三次就成了套路。要么做成招牌（同样触发、同样声音、每条都有），要么删掉。'],
+          ['不要往下踩', '别人失误时不放蜂鸣/长号/叹息/skill issue——除非同一口气里你也在嘲笑自己。刻薄的剪辑经不起时间。'],
+        ],
+        en: [
+          ['The joke must survive mute', 'Solo-mute the SFX track. If the moment is no longer funny, the fix was never another cue — cut the moment.'],
+          ['Your reaction first, the cue 100–300 ms later', 'A cue that arrives before your reaction is you telling the audience when to laugh.'],
+          ['One loud cue per 20 seconds', 'Twelve minutes = twelve loud cues max. Info and transition cues do not count, but two pops inside 0.8 s still read as a mistake.'],
+          ['Voice > game > SFX > music', 'Loud cues −6 to −9 dB, crowd −11 dB, info −18 dB, ui tick −24 dB, music −22 dB (and fully silent in a real clutch).'],
+          ['Silence is a cue', 'After a boom, after crickets, after a mentality line: leave 1–2 s of nothing.'],
+          ['Repetition = signature or gimmick', 'Three uses of one cue in a video becomes a pattern. Commit to it as a signature or delete it.'],
+          ['Never punch down', 'No buzzer, trombone, aww or "skill issue" on another player unless you are mocking yourself in the same breath.'],
+        ],
+      };
+
+      const CRINGE = {
+        zh: ['Airhorn 连放三遍（MLG 2013 味）', 'Nyan Cat / Harlem Shake / Trololo', 'Curb Your Enthusiasm 结尾曲', 'Windows XP 关机音当笑点', 'TikTok "Oh No" 那首歌', '尤克里里搞笑背景乐', '"Dame da ne"（2020 已过气）', '"FBI Open Up"（2019）', 'Despacito 变奏', '全屏彩虹字幕 + 抖动', '10 秒以上片头动画', 'sad trombone + crickets + aww 三连（2015 味，选一个）'],
+        en: ['Airhorn spammed three times (MLG 2013)', 'Nyan Cat / Harlem Shake / Trololo', 'Curb Your Enthusiasm outro', 'Windows XP shutdown as a punchline', 'The TikTok "Oh No" song', 'Ukulele comedy background music', '"Dame da ne" (peaked 2020)', '"FBI Open Up" (2019)', 'Despacito variations', 'Full-screen rainbow text + shake', 'Intro animations longer than 10 s', 'sad trombone + crickets + aww stacked (2015 energy — pick one)'],
+      };
+
+      const state = { q: '', tier: 'all', cat: 'all', kind: 'all', lang: 'zh', playing: null };
+      let audio = null;
+      let M = null;
+
+      const $ = (s) => document.querySelector(s);
+      const t = () => I18N[state.lang];
+
+      function stop() {
+        if (audio) { audio.pause(); audio = null; }
+        state.playing = null;
+        paintLive();
+      }
+      function play(src, id) {
+        if (state.playing === id) { stop(); return; }
+        stop();
+        audio = new Audio(src);
+        audio.onended = () => { state.playing = null; paintLive(); };
+        audio.onerror = () => { state.playing = null; paintLive(); };
+        void audio.play().catch(() => { state.playing = null; paintLive(); });
+        state.playing = id;
+        paintLive();
+      }
+      function paintLive() {
+        document.querySelectorAll('.card').forEach((c) => c.classList.toggle('live', c.dataset.id === state.playing));
+        document.querySelectorAll('.play').forEach((b) => (b.textContent = b.dataset.owner === state.playing ? '■' : '▶'));
+      }
+
+      function provHtml(e) {
+        const zh = state.lang === 'zh';
+        if (e.kind !== 'real') return `<div class="prov">${t().synthProv}</div>`;
+        const bad = /no license/i.test(e.license);
+        const risk = e.risk && e.risk !== 'none';
+        const cls = risk ? 'risk' : bad ? 'warn' : 'lic';
+        const note = zh
+          ? `${e.license}${bad ? '（未声明授权 · 变现前自行确认）' : ''}${risk ? ` · 风险：${e.risk === 'person' ? '真人声音，短用、别当成他本人' : '当前热梗，几个月就会过时'}` : ''}`
+          : `${e.license}${bad ? ' (no licence stated — clear it yourself before monetizing)' : ''}${risk ? ` · risk: ${e.risk === 'person' ? 'real person\'s voice, keep it short' : 'current meme, dates within months'}` : ''}`;
+        return `<div class="prov">${t().prov}: <a href="${e.url}" target="_blank" rel="noopener">${e.source}</a> · <span class="${cls}">${note}</span><br>${zh ? '混音电平' : 'mix level'} ${e.db} · ${e.srcPath}</div>`;
+      }
+
+      function cardHtml(e) {
+        const { id, file, name, nameZh, tier, cat, catZh, when, whenZh, where, whereZh, budget, budgetZh, dur } = e;
+        const zh = state.lang === 'zh';
+        return `<article class="card" data-id="${id}">
+          <div class="c-top">
+            <button class="play" data-act="play" data-owner="${id}" data-src="/${file}">▶</button>
+            <h3 class="c-name">${zh ? name : name}<span>${zh ? nameZh : name}</span></h3>
+            <div class="badges">
+              ${tier ? `<span class="tier tier${tier}">${tier}</span>` : ''}
+              <span class="kind kind${e.kind === 'real' ? 'Real' : 'Synth'}">${e.kind === 'real' ? 'REAL' : 'SYNTH'}</span>
+              <span class="cat">${zh ? catZh || cat : cat}</span>
+            </div>
+          </div>
+          <dl class="line"><dt>${t().when}</dt><dd>${zh ? whenZh : when}</dd></dl>
+          <dl class="line"><dt>${t().where}</dt><dd>${zh ? whereZh : where}</dd></dl>
+          <div class="c-foot">
+            <span class="budget">${zh ? budgetZh : budget}</span>
+            ${dur ? `<span class="dur">${dur.toFixed(2)}s</span>` : ''}
+            <a class="btn btn-sm" href="/${file}" download target="_blank" rel="noopener">↓</a>
+          </div>
+          ${provHtml(e)}
+        </article>`;
+      }
+
+      function voiceCardHtml(v) {
+        const zh = state.lang === 'zh';
+        const m = VOICE_META[v.id] || { g: 'other', en: v.id, zh: v.id, use: '', useZh: '' };
+        return `<article class="card" data-id="v-${v.id}">
+          <div class="c-top">
+            <button class="play" data-act="play" data-owner="v-${v.id}" data-src="/${v.file}">▶</button>
+            <h3 class="c-name">${zh ? m.zh : m.en}<span class="dur" style="font-family:var(--mono)">${v.id}.mp3</span></h3>
+            <div class="badges"><span class="cat">${m.g}</span></div>
+          </div>
+          ${(m.use || m.useZh) ? `<dl class="line"><dt>${t().where}</dt><dd>${zh ? m.useZh : m.use}</dd></dl>` : ''}
+          <div class="c-foot"><span class="budget">voice · TTS</span><a class="btn btn-sm" href="/${v.file}" download target="_blank" rel="noopener">↓</a></div>
+        </article>`;
+      }
+
+      function visible(e) {
+        if (state.kind !== 'all' && e.kind !== state.kind) return false;
+        if (state.tier !== 'all' && e.tier !== state.tier) return false;
+        if (state.cat !== 'all' && e.cat !== state.cat) return false;
+        if (!state.q) return true;
+        const q = state.q.toLowerCase();
+        return [e.id, e.name, e.nameZh, e.cat, e.catZh, e.when, e.whenZh, e.where, e.whereZh, e.budget, e.budgetZh, e.source, e.license, e.kind].join(' ').toLowerCase().includes(q);
+      }
+
+      function render() {
+        const zh = state.lang === 'zh';
+        $('#title').textContent = t().title;
+        $('#lede').textContent = t().lede(M.nReal, M.nSynth, M.voice.length);
+        $('#h-lib').textContent = t().lib; $('#sub-lib').textContent = t().subLib;
+        $('#h-voice').textContent = t().voice; $('#sub-voice').textContent = t().subVoice;
+        $('#h-map').textContent = t().map; $('#sub-map').textContent = t().subMap;
+        $('#h-rules').textContent = t().rules; $('#sub-rules').textContent = t().subRules;
+        $('#h-cringe').textContent = t().cringe; $('#sub-cringe').textContent = t().subCringe;
+        $('#stop').textContent = t().stop; $('#q').placeholder = t().search;
+        $('#th-t').textContent = t().th_t; $('#th-ev').textContent = t().th_ev; $('#th-sfx').textContent = t().th_sfx; $('#th-db').textContent = t().th_db;
+        $('#foot').textContent = t().foot;
+
+        const list = M.sfx.filter(visible);
+        $('#grid').innerHTML = list.length ? list.map(cardHtml).join('') : `<div class="empty">—</div>`;
+        $('#count').textContent = `${list.length} / ${M.sfx.length}  ·  ${zh ? '正版' : 'real'} ${list.filter((x) => x.kind === 'real').length}`;
+        $('#voice').innerHTML = M.voice.length ? M.voice.map(voiceCardHtml).join('') : `<div class="empty">${zh ? '还没有生成配音。' : 'No voice lines yet.'}</div>`;
+
+        $('#map').innerHTML = MAP.map(([tc, en, z, sfx, db]) => `<tr>
+          <td class="t">${tc}</td>
+          <td class="s">${zh ? z : en}${sfx === null ? ` <span class="hard">${zh ? '← 这里最重要的不是音效，是没有音效' : '← the point here is the absence of sound'}</span>` : ''}</td>
+          <td>${sfx ? `<button class="sfx-link" data-act="play" data-owner="m-${sfx}" data-src="/sfx/synth/${sfx}.wav">${sfx}</button>` : '—'}</td>
+          <td class="db">${db}</td>
+        </tr>`).join('');
+
+        $('#rules').innerHTML = (zh ? RULES.zh : RULES.en).map(([h, b], i) => `<div class="box ${i === 3 ? 'cool' : i === 6 ? 'good' : ''}"><h3>${String(i + 1).padStart(2, '0')} · ${h}</h3><p>${b}</p></div>`).join('');
+        $('#cringe').innerHTML = `<div class="box bad"><h3>${zh ? '不要碰' : 'Do not touch'}</h3><ul>${CRINGE[state.lang].map((x) => `<li>${x}</li>`).join('')}</ul></div>
+        <div class="box violet"><h3>${zh ? '怎么选（三秒测试）' : 'How to choose (3-second test)'}</h3>
+          <p>${zh ? '梗不是越新越好。判断标准是它属于哪一类：<b>A 游戏原生</b>（命中标记、击杀确认、oof、村民嗯）和 <b>A 标点符号</b>（vine boom、whoosh、唱片急停）永不过时，因为它们是"标点"不是"梗"。<b>B 当代梗</b>（67、aura、tung tung、womp womp、烟雾报警器）有保质期，只用在自嘲和抽象位置，每条视频 1–2 个。' : 'Newer is not better. <b>Tier A game-native</b> (hitmarker, kill confirm, oof, villager hmm) and <b>Tier A punctuation</b> (vine boom, whoosh, record scratch) never date, because they are punctuation, not memes. <b>Tier B current memes</b> (67, aura, tung tung, womp womp, smoke chirp) have a shelf life — use one or two per video, only for self-deprecation and absurd beats.'}</p>
+          <p>${zh ? '三秒测试：<b>"一个 15 岁的 PG3D 玩家看到，会觉得我在跟他玩同一个梗，还是觉得我叔叔在用抖音？"</b> 后者 → 删掉。' : 'Three-second test: <b>would a 15-year-old PG3D player feel you share the joke, or feel like your uncle on TikTok?</b> If the latter — cut it.'}</p>
+          <p style="margin-top:10px"><span class="kbd">space</span> ${zh ? '播放/停止选中的' : 'play/stop'} · <span class="kbd">/</span> ${zh ? '聚焦搜索' : 'focus search'} · <span class="kbd">esc</span> ${zh ? '停止' : 'stop'}</p>
+        </div>`;
+        paintLive();
+      }
+
+      function buildCats() {
+        const seen = new Map();
+        for (const e of M.sfx) if (!seen.has(e.cat)) seen.set(e.cat, e.catZh);
+        const zh = state.lang === 'zh';
+        $('#cats').innerHTML = `<button class="chip" data-cat="all" aria-pressed="true">${zh ? '全部分类' : 'all cats'}</button>` +
+          [...seen].map(([c, cz]) => `<button class="chip" data-cat="${c}" aria-pressed="false">${zh ? cz : c}</button>`).join('');
+      }
+
+      document.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-act="play"]');
+        if (btn) { play(btn.dataset.src, btn.dataset.owner); return; }
+        const tier = ev.target.closest('[data-tier]');
+        if (tier) {
+          state.tier = tier.dataset.tier;
+          document.querySelectorAll('#tiers .chip').forEach((c) => c.setAttribute('aria-pressed', String(c === tier)));
+          render(); return;
+        }
+        const kind = ev.target.closest('[data-kind]');
+        if (kind) {
+          state.kind = kind.dataset.kind;
+          document.querySelectorAll('#kinds .chip').forEach((c) => c.setAttribute('aria-pressed', String(c === kind)));
+          render(); return;
+        }
+        const cat = ev.target.closest('[data-cat]');
+        if (cat) {
+          state.cat = cat.dataset.cat;
+          document.querySelectorAll('#cats .chip').forEach((c) => c.setAttribute('aria-pressed', String(c === cat)));
+          render(); return;
+        }
+      });
+      $('#q').addEventListener('input', (e) => { state.q = e.target.value.trim(); render(); });
+      $('#stop').addEventListener('click', stop);
+      $('#lang').addEventListener('click', () => { state.lang = state.lang === 'zh' ? 'en' : 'zh'; buildCats(); render(); });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === '/' && document.activeElement !== $('#q')) { e.preventDefault(); $('#q').focus(); }
+        else if (e.key === 'Escape') stop();
+        else if (e.key === ' ' && document.activeElement !== $('#q')) { e.preventDefault(); if (audio) stop(); }
+      });
+
+      // real samples first (they are the meme layer), then the synthesized utility layer.
+      function normalize(m) {
+        const real = (m.real || []).map((c) => ({
+          id: c.out.replace(/\.[a-z0-9]+$/i, ''), file: c.file, name: c.name, nameZh: c.nameZh,
+          tier: c.tier, cat: c.cat, catZh: c.catZh,
+          when: c.use, whenZh: c.useZh, where: c.db, whereZh: c.db,
+          budget: `${c.tier === 'B' ? 'B · 1–2/video' : 'A · main layer'}`, budgetZh: `${c.tier === 'B' ? 'B · 每条 1–2 次' : 'A · 主力层'}`,
+          dur: null, kind: 'real', source: c.source, license: c.license, url: c.url, srcPath: c.srcPath, risk: c.risk || 'none', db: c.db,
+        }));
+        const synth = (m.synth || []).map((c) => ({ ...c, file: c.file || `sfx/synth/${c.id}.wav`, kind: 'synth', source: 'generate-sfx.mjs', license: 'this repo', url: '', srcPath: c.id + '.wav', risk: 'none', db: (c.budget || '').match(/−?\d+\s*dB/i)?.[0] || '' }));
+        return { ...m, sfx: [...real, ...synth], voice: m.voice || [], nReal: real.length, nSynth: synth.length };
+      }
+
+      fetch('/manifest.json')
+        .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then((m) => { M = normalize(m); buildCats(); render(); })
+        .catch(() => { $('#grid').innerHTML = '<div class="empty">manifest.json not found — run: bash fetch-sources.sh &amp;&amp; node curate.mjs &amp;&amp; node generate-sfx.mjs</div>'; });
+    </script>
+  </body>
+</html>
