@@ -134,3 +134,16 @@ crop. If a 16:9 embed card is needed, use `shot-02-gate.jpg`.
 - [ ] Test the uploaded build in a private window, with sound, start to duel
 - [ ] Confirm the language switch is reachable on the title screen
 - [ ] Mark the project "In development" and say so in the description
+
+## How these screenshots were made (repeat this when the build changes)
+
+The cinematic renders in a 2:1 letterbox inside a taller canvas, so a plain
+1280×720 capture would ship with black bars. Capture at **1280×880**, find the
+first lit row (101 px at this aspect), then:
+
+```bash
+convert raw.png -crop 1280x720+0+101 +repage -quality 90 shot.jpg
+```
+
+The gameplay shot (`shot-04-duel.jpg`) has no letterbox — 1280×720 straight from
+the frame. Keep every screenshot at 1280×720; itch's grid assumes it.
