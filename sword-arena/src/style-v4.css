@@ -234,3 +234,372 @@
   line-height: 1.5;
   pointer-events: none;
 }
+
+/* ============================================================================
+   v0.7 · CAMPAIGN SHELL — the war table has its own face.
+   Everything below only shows while <body> carries .campaign-mode, and the
+   duel HUD is switched off there: different genre, different interface.
+   ========================================================================== */
+
+body.campaign-mode #hud-top,
+body.campaign-mode #hud-bottom,
+body.campaign-mode #hud-topright,
+body.campaign-mode #reticle-wrap,
+body.campaign-mode #measure-pill,
+body.campaign-mode #parry-cue,
+body.campaign-mode #parry-cue-text,
+body.campaign-mode #lens-blood,
+body.campaign-mode #screen-fx,
+body.campaign-mode #letterbox-top,
+body.campaign-mode #letterbox-bottom,
+body.campaign-mode #lock-diamond,
+body.campaign-mode #clash-banner,
+body.campaign-mode #active-vows-bar,
+body.campaign-mode #weapon-bar {
+  display: none !important;
+}
+
+body.campaign-mode {
+  background: #07080a;
+  cursor: crosshair;
+}
+
+.camp-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  color: #e9dfc8;
+  font-family: Georgia, 'Times New Roman', 'Songti SC', 'Noto Serif SC', serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+.camp-ui.hidden { display: none; }
+
+/* ---------- command bar ---------- */
+.camp-topbar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 20px;
+  pointer-events: auto;
+  background:
+    linear-gradient(180deg, rgba(12, 10, 9, 0.97) 0%, rgba(12, 10, 9, 0.86) 62%, rgba(12, 10, 9, 0.55) 100%);
+  border-bottom: 1px solid rgba(201, 163, 94, 0.42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.camp-topbar::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: -4px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 163, 94, 0.35), transparent);
+}
+
+.camp-brand { display: flex; align-items: center; gap: 10px; min-width: 168px; }
+.camp-crest {
+  width: 20px; height: 24px;
+  background: var(--fc, #c8a05a);
+  clip-path: polygon(50% 0, 100% 26%, 100% 72%, 50% 100%, 0 72%, 0 26%);
+  box-shadow: 0 0 12px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+  flex: none;
+}
+.camp-brand-text { line-height: 1.05; }
+.camp-brand-zh { font-size: 17px; letter-spacing: 3px; color: #f0e2c0; }
+.camp-brand-en {
+  font-size: 8.5px; letter-spacing: 3.4px; color: rgba(201, 163, 94, 0.75);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+
+.camp-date {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 0 16px;
+  border-left: 1px solid rgba(201, 163, 94, 0.22);
+  border-right: 1px solid rgba(201, 163, 94, 0.22);
+  height: 30px;
+}
+.camp-date b { font-size: 14px; letter-spacing: 2px; color: #f3e6c8; }
+.camp-date span { font-size: 11px; color: rgba(233, 223, 200, 0.55); letter-spacing: 2px; }
+
+.camp-stats { display: flex; align-items: center; gap: 6px; flex: 1; }
+.camp-stat {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 11px 5px 9px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(201, 163, 94, 0.16);
+}
+.camp-stat-icon { font-size: 12px; opacity: 0.85; filter: saturate(0.6); }
+.camp-stat-val { font-size: 15px; color: #f6ead0; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.camp-stat-lbl {
+  font-size: 8.5px; letter-spacing: 2.4px; color: rgba(201, 163, 94, 0.7);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  text-transform: uppercase;
+}
+
+.camp-speed { display: flex; gap: 4px; }
+.camp-speed-btn {
+  width: 34px; height: 30px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(201, 163, 94, 0.22);
+  color: rgba(233, 223, 200, 0.7);
+  font-size: 10px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.camp-speed-btn:hover { border-color: rgba(201, 163, 94, 0.7); color: #f6ead0; }
+.camp-speed-btn.on {
+  background: rgba(201, 163, 94, 0.2);
+  border-color: rgba(201, 163, 94, 0.85);
+  color: #ffeec4;
+  box-shadow: 0 0 12px rgba(201, 163, 94, 0.22) inset;
+}
+
+/* ---------- chronicle ---------- */
+.camp-log {
+  position: absolute;
+  left: 20px;
+  bottom: 22px;
+  width: 320px;
+  padding: 10px 12px 8px;
+  background: linear-gradient(180deg, rgba(12, 10, 9, 0.9), rgba(12, 10, 9, 0.72));
+  border-left: 2px solid rgba(201, 163, 94, 0.55);
+  pointer-events: none;
+}
+.camp-log-head {
+  font-size: 9px; letter-spacing: 5px; color: rgba(201, 163, 94, 0.75);
+  margin-bottom: 7px;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.camp-log-list { display: flex; flex-direction: column; gap: 4px; }
+.camp-log-row {
+  font-size: 11.5px;
+  color: rgba(233, 223, 200, 0.82);
+  line-height: 1.35;
+  border-bottom: 1px dotted rgba(201, 163, 94, 0.1);
+  padding-bottom: 3px;
+}
+.camp-log-row:first-child { color: #f3e3bb; }
+.camp-log-empty { font-size: 11px; color: rgba(233, 223, 200, 0.3); }
+
+/* ---------- diplomacy strip ---------- */
+.camp-diplo {
+  position: absolute;
+  left: 20px;
+  top: 84px;
+  width: 244px;
+  padding: 9px 11px 10px;
+  background: linear-gradient(180deg, rgba(12, 10, 9, 0.9), rgba(12, 10, 9, 0.7));
+  border: 1px solid rgba(201, 163, 94, 0.18);
+  pointer-events: auto;
+}
+.camp-diplo-head {
+  font-size: 9px; letter-spacing: 5px; color: rgba(201, 163, 94, 0.75);
+  margin-bottom: 8px;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.camp-diplo-row {
+  display: grid;
+  grid-template-columns: 20px 1fr 52px;
+  grid-template-areas: 'crest name tag' 'crest meter meter';
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  padding: 6px 0;
+  border-top: 1px dotted rgba(201, 163, 94, 0.12);
+  cursor: pointer;
+}
+.camp-diplo-row:hover .camp-diplo-name b { color: #ffe9bd; }
+.camp-diplo-row .camp-crest { grid-area: crest; }
+.camp-diplo-name { grid-area: name; line-height: 1.1; }
+.camp-diplo-name b { font-size: 12px; letter-spacing: 1.5px; color: #e6d9bb; }
+.camp-diplo-name span {
+  display: block; font-size: 8px; letter-spacing: 1.6px; color: rgba(233, 223, 200, 0.4);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.camp-diplo-meter {
+  grid-area: meter;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.camp-diplo-fill { height: 100%; transition: width 0.4s ease; }
+.camp-diplo-fill.war { background: linear-gradient(90deg, #b04a3c, #e0705c); }
+.camp-diplo-fill.peace { background: linear-gradient(90deg, #6f7a6a, #9aa48c); }
+.camp-diplo-fill.ally { background: linear-gradient(90deg, #5f8f9c, #8fc2c9); }
+.camp-diplo-tag {
+  grid-area: tag;
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  text-align: right;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.camp-diplo-tag.war { color: #e0765f; }
+.camp-diplo-tag.peace { color: rgba(233, 223, 200, 0.45); }
+.camp-diplo-tag.alliance { color: #8fc2c9; }
+
+/* ---------- selection card ---------- */
+.camp-side {
+  position: absolute;
+  right: 20px;
+  top: 92px;
+  width: 236px;
+  padding: 12px 13px 12px;
+  background: linear-gradient(180deg, rgba(14, 12, 10, 0.94), rgba(10, 9, 8, 0.82));
+  border: 1px solid rgba(201, 163, 94, 0.28);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+.camp-side.empty { display: none; }
+.camp-card-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.camp-card-title b { display: block; font-size: 14px; letter-spacing: 2px; color: #f4e6c4; }
+.camp-card-title span {
+  font-size: 8px; letter-spacing: 2.2px; color: rgba(201, 163, 94, 0.6);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.camp-card-rows { display: flex; flex-direction: column; gap: 5px; }
+.camp-card-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 11.5px; color: rgba(233, 223, 200, 0.65);
+  border-bottom: 1px dotted rgba(201, 163, 94, 0.1);
+  padding-bottom: 4px;
+}
+.camp-card-row b { color: #ecdfc0; font-weight: normal; letter-spacing: 0.6px; }
+.camp-card-row.good b { color: #d9c07a; }
+.camp-card-row.bad b { color: #dd7a63; }
+.camp-card-acts { display: flex; gap: 6px; margin-top: 11px; }
+
+/* ---------- hint ---------- */
+.camp-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  letter-spacing: 1.4px;
+  color: rgba(233, 223, 200, 0.42);
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 2px 6px #000;
+}
+
+/* ---------- buttons ---------- */
+.camp-btn {
+  flex: 1;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(201, 163, 94, 0.32);
+  color: #e6d9bb;
+  font-family: inherit;
+  font-size: 11.5px;
+  letter-spacing: 1.2px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.camp-btn:hover:not(:disabled) {
+  background: rgba(201, 163, 94, 0.16);
+  border-color: rgba(201, 163, 94, 0.85);
+  color: #fff2d6;
+}
+.camp-btn.primary {
+  background: linear-gradient(180deg, rgba(201, 163, 94, 0.34), rgba(140, 106, 52, 0.28));
+  border-color: rgba(222, 190, 130, 0.85);
+  color: #fff4dc;
+}
+.camp-btn.primary:hover { background: linear-gradient(180deg, rgba(222, 186, 120, 0.5), rgba(150, 114, 58, 0.4)); }
+.camp-btn.small { padding: 5px 8px; font-size: 10.5px; }
+.camp-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* ---------- modal sheets ---------- */
+.camp-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 4, 6, 0.66);
+  backdrop-filter: blur(2px);
+  pointer-events: auto;
+  z-index: 3;
+}
+.camp-modal.hidden { display: none; }
+.camp-sheet {
+  width: 460px;
+  max-width: 92vw;
+  padding: 20px 22px 18px;
+  background:
+    linear-gradient(180deg, rgba(20, 17, 14, 0.99), rgba(11, 10, 9, 0.99));
+  border: 1px solid rgba(201, 163, 94, 0.5);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.75), inset 0 0 60px rgba(201, 163, 94, 0.05);
+  position: relative;
+  animation: campSheetIn 0.16s ease-out;
+}
+@keyframes campSheetIn {
+  from { transform: translateY(10px) scale(0.985); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.camp-sheet::before,
+.camp-sheet::after {
+  content: '';
+  position: absolute;
+  width: 16px; height: 16px;
+  border: 1px solid rgba(201, 163, 94, 0.75);
+}
+.camp-sheet::before { top: 6px; left: 6px; border-right: none; border-bottom: none; }
+.camp-sheet::after { bottom: 6px; right: 6px; border-left: none; border-top: none; }
+
+.camp-sheet-head { text-align: center; margin-bottom: 16px; }
+.camp-sheet-title {
+  font-size: 19px; letter-spacing: 7px; color: #f6e8c6;
+  text-shadow: 0 0 24px rgba(201, 163, 94, 0.35);
+}
+.camp-sheet-sub {
+  margin-top: 5px;
+  font-size: 8.5px; letter-spacing: 4px; color: rgba(201, 163, 94, 0.62);
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+.camp-sheet-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.camp-sheet-row {
+  display: flex; justify-content: space-between;
+  font-size: 12px; color: rgba(233, 223, 200, 0.6);
+  border-bottom: 1px dotted rgba(201, 163, 94, 0.13);
+  padding-bottom: 5px;
+}
+.camp-sheet-row b { color: #eee0bd; font-weight: normal; }
+.camp-sheet-row.good b { color: #dcc37e; }
+.camp-sheet-row.bad b { color: #e0846c; }
+.camp-sheet-acts { display: flex; gap: 8px; margin-top: 4px; }
+
+.camp-versus { display: grid; grid-template-columns: 1fr 54px 1fr; align-items: center; margin-bottom: 16px; }
+.camp-versus-side { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.camp-versus-num { font-size: 30px; color: #f7e9c6; letter-spacing: 1px; text-shadow: 0 0 20px rgba(0,0,0,0.8); }
+.camp-versus-lbl { font-size: 10px; letter-spacing: 3px; color: rgba(201, 163, 94, 0.8); }
+.camp-versus-mid {
+  text-align: center; font-size: 11px; letter-spacing: 2px;
+  color: rgba(233, 223, 200, 0.4);
+  border-left: 1px solid rgba(201, 163, 94, 0.2);
+  border-right: 1px solid rgba(201, 163, 94, 0.2);
+}
+.camp-versus-odds {
+  grid-column: 1 / -1;
+  text-align: center;
+  font-size: 10.5px; letter-spacing: 2px;
+  color: rgba(233, 223, 200, 0.55);
+  margin-top: 12px;
+}
+.camp-versus-odds b { color: #f0d79a; }
+
+.camp-build-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.camp-build {
+  padding: 9px 9px 8px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(201, 163, 94, 0.18);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.camp-build.max { opacity: 0.5; }
+.camp-build-name { font-size: 12px; color: #eee0bd; letter-spacing: 1px; }
+.camp-build-name b { color: rgba(201, 163, 94, 0.8); font-weight: normal; font-size: 10px; }
+.camp-build-desc { font-size: 9.5px; color: rgba(233, 223, 200, 0.45); line-height: 1.35; min-height: 26px; }

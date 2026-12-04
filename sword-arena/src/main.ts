@@ -20,8 +20,9 @@ import { ForgeAudioEngine } from './audio/forgeAudio.ts';
 import { BladeRibbonTrail, CombatEffectsManager } from './fx/combatEffects.ts';
 import { BloodSystem, BladeBloodCoat } from './fx/bloodSystem.ts';
 import { EnemyDuelist, DUELIST_ROSTER, buildWaveArchetype } from './combat/enemyDuelist.ts';
-import { SoldierCrowd } from './battle/soldierCrowd.ts';
+import { SoldierCrowd, ORDER_INFO } from './battle/soldierCrowd.ts';
 import { WorldMap } from './campaign/worldMap.ts';
+import { CampaignUI } from './campaign/campaignUI.ts';
 import { buildGrassField } from './battlefield/grassField.ts';
 import type { ArmorZoneId, DuelContext } from './combat/enemyDuelist.ts';
 import { FORGE_VOW_POOL } from './i18n.ts';
@@ -124,6 +125,14 @@ const field = buildGrassField(scene);
 field.setVisible(false);
 
 const worldMap = new WorldMap(renderer.domElement);
+const campUI = new CampaignUI(worldMap, {
+  onBattle: (id) => {
+    const enemy = worldMap.armies.find((a) => a.id === id);
+    if (enemy) beginEncounterBattle(enemy);
+  },
+  onRetreat: () => {},
+  onOpenBattlefield: () => {},
+});
 worldMap.setActive(false);
 let mapMode = false;
 let mapBattleActive = false;
@@ -132,6 +141,8 @@ let mapBattleEnemyTroops = 0;
 function toggleMapMode(): void {
   mapMode = !mapMode;
   worldMap.setActive(mapMode);
+  campUI.setActive(mapMode);
+  document.body.classList.toggle('campaign-mode', mapMode);
   if (mapMode) {
     document.exitPointerLock();
   } else if (gameStarted && !mapBattleActive) {
@@ -157,7 +168,10 @@ function leaveField(): void {
 function endMapBattle(won: boolean): void {
   mapBattleActive = false;
   leaveField();
-  worldMap.resolvePlayerBattle(won);
+  if (mapBattleKind === 'assault') worldMap.resolveAssault(won);
+  else if (mapBattleKind === 'defence') worldMap.resolveDefence(won);
+  else worldMap.resolvePlayerBattle(won);
+  mapBattleKind = 'encounter';
   crowd.clear();
   pendingDeathModalTimer = 0;
   if (!won) {
@@ -167,6 +181,8 @@ function endMapBattle(won: boolean): void {
   }
   mapMode = true;
   worldMap.setActive(true);
+  campUI.setActive(true);
+  document.body.classList.add('campaign-mode');
   document.exitPointerLock();
 }
 const audio = new ForgeAudioEngine();
@@ -1107,6 +1123,11 @@ window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
 
   if (mapMode) {
+    if (e.code === 'Escape' && campUI.busy) {
+      campUI.closeSheet();
+      e.preventDefault();
+      return;
+    }
     if (e.code === 'Space') {
       worldMap.togglePause();
       e.preventDefault();
@@ -1157,6 +1178,13 @@ window.addEventListener('keydown', (e) => {
       '#ffd88a'
     );
     audio.playTelegraphCue(false);
+  }
+
+  // [H] shout a formation order at your own men
+  if (e.code === 'KeyH' && gameStarted && playerHp > 0 && crowd.total > 0) {
+    const o = crowd.cycleOrder();
+    const info = ORDER_INFO[o];
+    showClashBanner(t(`⚑ ${info.zh} · ${info.desc}`, `⚑ ${info.en}`), '#ffd88a');
   }
 
   if ((e.code === 'KeyE' || e.code === 'KeyQ') && gameStarted && playerHp > 0) {
@@ -2760,6 +2788,7 @@ function animate(now: number): void {
   // --- 2.5D campaign board ---
   if (mapMode) {
     worldMap.update(rawDt);
+    campUI.tick(rawDt);
     renderer.render(worldMap.scene, worldMap.camera);
     return;
   }
@@ -3071,25 +3100,98 @@ crowd.onKill = (_side, point) => {
 };
 
 // Campaign encounter → drop into the battlefield with both armies' strength.
-worldMap.onEncounter = (enemyArmy) => {
+type MapBattleKind = 'encounter' | 'assault' | 'defence';
+let mapBattleKind: MapBattleKind = 'encounter';
+
+function startMapBattle(foeTroops: number, banner: string): void {
   if (mapBattleActive) return;
-  mapBattleEnemyTroops = enemyArmy.troops;
+  mapBattleEnemyTroops = foeTroops;
   mapBattleActive = true;
   mapMode = false;
+  document.body.classList.remove('campaign-mode');
   worldMap.setActive(false);
+  campUI.setActive(false);
   crowd.clear();
   enterField();
-  const foes = Math.max(6, Math.min(14, Math.round(enemyArmy.troops / 4)));
-  const allies = Math.max(4, Math.min(10, Math.round(worldMap.player.troops / 5)));
+  const foes = Math.max(6, Math.min(16, Math.round(foeTroops / 4)));
+  const allies = Math.max(4, Math.min(11, Math.round(worldMap.player.troops / 5)));
   crowd.spawnBattle(allies, foes, playerPos, field.playRadius);
-  showClashBanner(
-    t(
-      `⚔ 遭遇战 · 敌军 ${enemyArmy.troops} 人 · 你的部队 ${worldMap.player.troops} 人`,
-      `⚔ BATTLE · ${enemyArmy.troops} FOES · ${worldMap.player.troops} OF YOURS`
-    ),
-    '#ffd88a'
-  );
+  crowd.setOrder('charge');
+  showClashBanner(banner, '#ffd88a');
   requestSafePointerLock();
+}
+
+function beginEncounterBattle(enemyArmy: typeof worldMap.armies[number]): void {
+  mapBattleKind = 'encounter';
+  startMapBattle(
+    enemyArmy.troops,
+    t(
+      `⚔ 遭遇战 · 敌军 ${Math.round(enemyArmy.troops)} 人 · 你的部队 ${Math.round(worldMap.player.troops)} 人`,
+      `⚔ BATTLE · ${Math.round(enemyArmy.troops)} FOES · ${Math.round(worldMap.player.troops)} OF YOURS`
+    )
+  );
+}
+
+worldMap.onEncounter = (enemyArmy) => {
+  if (mapBattleActive) return;
+  const view = worldMap.armyView(enemyArmy.id);
+  if (!view) return;
+  campUI.showEncounter(
+    view,
+    () => {
+      campUI.closeSheet();
+      beginEncounterBattle(enemyArmy);
+    },
+    () => {
+      // parley bought a truce: both sides disengage and back off a step
+      enemyArmy.engagedWith = null;
+      worldMap.player.engagedWith = null;
+      campUI.closeSheet();
+    },
+    () => {
+      enemyArmy.engagedWith = null;
+      worldMap.player.engagedWith = null;
+      const dx = worldMap.player.pos.x - enemyArmy.pos.x;
+      const dz = worldMap.player.pos.z - enemyArmy.pos.z;
+      const len = Math.hypot(dx, dz) || 1;
+      worldMap.marchTo(
+        worldMap.player.pos.x + (dx / len) * 16,
+        worldMap.player.pos.z + (dz / len) * 16,
+        null
+      );
+      worldMap.supply = Math.max(0, worldMap.supply - 6);
+      campUI.closeSheet();
+    }
+  );
+};
+
+worldMap.onDefence = (st, attacker) => {
+  if (mapBattleActive) return;
+  campUI.showDefence(
+    st,
+    Math.round(attacker.troops),
+    () => {
+      campUI.closeSheet();
+      mapBattleKind = 'defence';
+      startMapBattle(
+        attacker.troops,
+        t(`🛡 守城 · ${st.nameZh} 城下 ${Math.round(attacker.troops)} 敌军`, `🛡 DEFEND ${st.nameEn.toUpperCase()}`)
+      );
+    },
+    () => {
+      campUI.closeSheet();
+    }
+  );
+};
+
+worldMap.onAssault = (st) => {
+  if (mapBattleActive) return;
+  campUI.closeSheet();
+  mapBattleKind = 'assault';
+  startMapBattle(
+    st.garrison,
+    t(`🔥 强攻 · ${st.nameZh} · 守军 ${st.garrison} 人`, `🔥 ASSAULT ON ${st.nameEn.toUpperCase()}`)
+  );
 };
 
 // Initialize title camera preview

@@ -15,6 +15,16 @@ import type { ArenaMaterialLibrary } from '../scene/materials';
 
 export type CrowdSide = 'ally' | 'foe';
 
+/** Formation orders. The player shouts these at their own men with [H]. */
+export type CrowdOrder = 'charge' | 'line' | 'shieldwall' | 'rally';
+
+export const ORDER_INFO: Record<CrowdOrder, { zh: string; en: string; desc: string }> = {
+  charge: { zh: '冲锋', en: 'CHARGE', desc: '全军压上，各自寻敌' },
+  line: { zh: '线列', en: 'LINE', desc: '拉开横阵，正面接敌' },
+  shieldwall: { zh: '盾墙', en: 'SHIELD WALL', desc: '密集结阵，受创减半' },
+  rally: { zh: '集结', en: 'RALLY', desc: '退回你身边重整' },
+};
+
 export interface CrowdHit {
   damage: number;
   point: THREE.Vector3;
@@ -40,6 +50,8 @@ interface Soldier {
   target: number;
   attackingPlayer: boolean;
   tint: THREE.Color;
+  /** 1 while braced in a shield wall */
+  guard: number;
 }
 
 interface Part {
@@ -66,6 +78,9 @@ export class SoldierCrowd {
   onKill: ((side: CrowdSide, point: THREE.Vector3) => void) | null = null;
 
   private scene: THREE.Scene;
+  private order: CrowdOrder = 'charge';
+  private slotX: Float32Array;
+  private slotZ: Float32Array;
 
   constructor(scene: THREE.Scene, mats: ArenaMaterialLibrary, capacity = 48) {
     this.scene = scene;
@@ -73,6 +88,22 @@ export class SoldierCrowd {
     this.group.name = 'soldier-crowd';
     this.scene.add(this.group);
     this.buildParts(mats);
+    this.slotX = new Float32Array(this.capacity);
+    this.slotZ = new Float32Array(this.capacity);
+  }
+
+  getOrder(): CrowdOrder {
+    return this.order;
+  }
+
+  setOrder(o: CrowdOrder): void {
+    this.order = o;
+  }
+
+  cycleOrder(): CrowdOrder {
+    const seq: CrowdOrder[] = ['charge', 'line', 'shieldwall', 'rally'];
+    this.order = seq[(seq.indexOf(this.order) + 1) % seq.length];
+    return this.order;
   }
 
   private makeInstanced(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.InstancedMesh {
@@ -260,6 +291,7 @@ export class SoldierCrowd {
           struck: false,
           target: -1,
           attackingPlayer: false,
+          guard: 0,
           tint: new THREE.Color().setHSL(
             0,
             0,
@@ -297,7 +329,9 @@ export class SoldierCrowd {
   private damageSoldier(i: number, dmg: number, dir: THREE.Vector3, point: THREE.Vector3): boolean {
     const s = this.soldiers[i];
     if (s.state === 'dead') return false;
-    s.hp -= dmg;
+    // a locked shield wall eats most of the force of a blow
+    const taken = s.side === 'ally' && s.guard > 0.5 ? dmg * 0.55 : dmg;
+    s.hp -= taken;
     if (s.hp <= 0) {
       s.state = 'dead';
       s.t = 0;
@@ -307,7 +341,7 @@ export class SoldierCrowd {
     }
     s.state = 'stagger';
     s.t = 0;
-    s.pos.addScaledVector(dir, 0.12 * Math.min(1, dmg / 40));
+    s.pos.addScaledVector(dir, 0.12 * Math.min(1, taken / 40));
     return false;
   }
 
@@ -425,6 +459,55 @@ export class SoldierCrowd {
       for (let k = 0; k < Math.min(2, near.length); k++) playerAttackers.add(near[k].i);
     }
 
+    // ---- formation slots (only your own men take orders) ----
+    const order = this.order;
+    let foeCx = 0;
+    let foeCz = 0;
+    let foeN = 0;
+    let allyN = 0;
+    for (const s of this.soldiers) {
+      if (s.state === 'dead') continue;
+      if (s.side === 'foe') {
+        foeCx += s.pos.x;
+        foeCz += s.pos.z;
+        foeN++;
+      } else {
+        allyN++;
+      }
+    }
+    let fx = 0;
+    let fz = -1;
+    if (foeN > 0) {
+      fx = foeCx / foeN - playerPos.x;
+      fz = foeCz / foeN - playerPos.z;
+      const l = Math.hypot(fx, fz) || 1;
+      fx /= l;
+      fz /= l;
+    }
+    const perpX = -fz;
+    const perpZ = fx;
+    this.slotX.fill(NaN);
+    this.slotZ.fill(NaN);
+    if (order !== 'charge') {
+      let k = 0;
+      for (let i = 0; i < n; i++) {
+        const s = this.soldiers[i];
+        if (s.side !== 'ally' || s.state === 'dead') continue;
+        if (order === 'rally') {
+          const ang = (k / Math.max(1, allyN)) * Math.PI * 2;
+          this.slotX[i] = playerPos.x + Math.cos(ang) * 2.6;
+          this.slotZ[i] = playerPos.z + Math.sin(ang) * 2.6;
+        } else {
+          const off = k - (allyN - 1) / 2;
+          const reach = order === 'line' ? 6.0 : 2.2;
+          const spread = order === 'line' ? 1.75 : 1.05;
+          this.slotX[i] = playerPos.x + fx * reach + perpX * off * spread;
+          this.slotZ[i] = playerPos.z + fz * reach + perpZ * off * spread;
+        }
+        k++;
+      }
+    }
+
     for (let i = 0; i < n; i++) {
       const s = this.soldiers[i];
       s.t += dt;
@@ -468,6 +551,21 @@ export class SoldierCrowd {
 
       const meleeRange = wantsPlayer ? 1.55 : 1.15;
 
+      // your men hold the formation instead of chasing, unless something is
+      // already inside sword reach
+      let moveX = tx;
+      let moveZ = tz;
+      const sx = this.slotX[i];
+      const hasSlot = s.side === 'ally' && !Number.isNaN(sx);
+      let slotD = 1e9;
+      if (hasSlot) {
+        slotD = Math.hypot(sx - s.pos.x, this.slotZ[i] - s.pos.z);
+        if (!wantsPlayer && targetDist > meleeRange && slotD > 0.6) {
+          moveX = sx;
+          moveZ = this.slotZ[i];
+        }
+      }
+
       if (s.state === 'stagger') {
         if (s.t > 0.55) {
           s.state = 'advance';
@@ -508,15 +606,21 @@ export class SoldierCrowd {
         }
       } else {
         s.state = 'advance';
-        const speed = s.side === 'foe' ? 2.35 : 2.6;
-        const dx = tx - s.pos.x;
-        const dz = tz - s.pos.z;
+        // men moving to a formation slot double-time it so the wall forms
+        // before the enemy line arrives
+        const doubleTime = hasSlot && moveX === sx ? 1.3 : 1;
+        const speed = (s.side === 'foe' ? 2.35 : 2.6) * doubleTime;
+        const dx = moveX - s.pos.x;
+        const dz = moveZ - s.pos.z;
         const len = Math.hypot(dx, dz) || 1;
         s.pos.x += (dx / len) * speed * dt;
         s.pos.z += (dz / len) * speed * dt;
         s.walk += dt * speed * 3.2;
-        s.facing = Math.atan2(dx, dz);
+        s.facing = hasSlot && moveX === sx ? Math.atan2(fx, fz) : Math.atan2(dx, dz);
       }
+
+      // braced only when actually standing in the wall
+      s.guard = order === 'shieldwall' && s.side === 'ally' && hasSlot && slotD < 1.6 ? 1 : 0;
 
       // ---- separation so the line does not collapse into one point ----
       for (let j = i + 1; j < n; j++) {

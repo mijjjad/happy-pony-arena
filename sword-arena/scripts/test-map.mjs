@@ -9,7 +9,8 @@ const map = new WorldMap(stubDom, true);
 
 const start = map.armies.map((a) => ({ id: a.id, x: a.pos.x, z: a.pos.z }));
 let encounters = 0;
-map.onEncounter = () => { encounters++; };
+let engagedEnemy = null;
+map.onEncounter = (enemy) => { encounters++; engagedEnemy = enemy; };
 
 let broken = false;
 for (let i = 0; i < 60 * 90; i++) {
@@ -41,9 +42,10 @@ console.log(`armies that actually marched: ${moved}`);
 console.log(`player troops ${Math.round(map.player.troops)} · gold ${map.gold} · settlements ${ownersChanged ? map.settlements.length : 0}`);
 
 // force an encounter: park an enemy right on the player
-const enemy = map.armies.find((a) => a.alive && !a.isPlayer);
-enemy.pos.set(map.player.pos.x + 1.5, 0, map.player.pos.z + 1.5);
+const target = map.armies.find((a) => a.alive && !a.isPlayer);
+target.pos.set(map.player.pos.x + 1.5, 0, map.player.pos.z + 1.5);
 map.update(1 / 60);
+const enemy = engagedEnemy ?? target;
 console.log(`encounter fired: ${encounters > 0}`);
 map.resolvePlayerBattle(true);
 map.update(1 / 60);

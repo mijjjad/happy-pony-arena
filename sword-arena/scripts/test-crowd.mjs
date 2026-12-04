@@ -68,4 +68,36 @@ console.log('blade whiff ->', miss === null ? 'null (good)' : 'HIT (bad)');
 const killsHappened = kills > 0;
 const pass = !broken && killsHappened && !!hit && miss === null && playerHits > 0;
 console.log(pass ? 'PASS: crowd melee stable, blade resolves, casualties on both sides' : 'FAIL');
-process.exit(pass ? 0 : 1);
+if (!pass) process.exit(1);
+
+// ---------------------------------------------------------------------------
+// formation orders: [H] cycles charge → line → shield wall → rally
+// ---------------------------------------------------------------------------
+{
+  const scene2 = new THREE.Scene();
+  const c2 = new SoldierCrowd(scene2, mats, 40);
+  const p2 = new THREE.Vector3(0, 0, 3);
+  c2.spawnBattle(6, 10, p2, 19);
+  c2.setOrder('rally');
+  for (let i = 0; i < 60 * 6; i++) c2.update(1 / 60, p2, false);
+  const allies = c2.soldiers.filter((s) => s.side === 'ally' && s.state !== 'dead');
+  const ringDist = allies.reduce((m, s) => m + Math.hypot(s.pos.x - p2.x, s.pos.z - p2.z), 0) / allies.length;
+  const rallyOk = ringDist < 7.0;
+
+  const c3 = new SoldierCrowd(new THREE.Scene(), mats, 40);
+  c3.spawnBattle(6, 10, p2, 19);
+  c3.setOrder('shieldwall');
+  let braced = 0;
+  for (let i = 0; i < 60 * 6; i++) {
+    c3.update(1 / 60, p2, false);
+    braced = Math.max(braced, c3.soldiers.filter((s) => s.side === 'ally' && s.guard > 0.5).length);
+  }
+  const wallOk = braced >= 4;
+
+  console.log(`orders: rally ring ${ringDist.toFixed(2)}m · shield wall braced ${braced}`);
+  if (!rallyOk || !wallOk) {
+    console.log('FAIL: formation orders did not take effect');
+    process.exit(1);
+  }
+  console.log('PASS: formation orders hold the line (rally + shield wall)');
+}

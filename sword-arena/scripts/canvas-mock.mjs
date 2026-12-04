@@ -3,7 +3,7 @@
  * Node (the sandbox has no browser). Textures are irrelevant to the offline
  * rasteriser, only the geometry and vertex colours matter.
  */
-class MockContext {
+export class MockContext {
   constructor() {
     this.fillStyle = '#000';
     this.strokeStyle = '#000';

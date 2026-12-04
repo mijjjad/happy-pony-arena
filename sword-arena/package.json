@@ -9,16 +9,19 @@
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "test:physics": "node scripts/test-physics.mjs",
     "test:crowd": "node --experimental-strip-types scripts/test-crowd.mjs",
-    "test": "node --experimental-strip-types scripts/test-physics.mjs && node --experimental-strip-types scripts/test-crowd.mjs && node --experimental-strip-types scripts/test-field.mjs && node --experimental-strip-types scripts/test-map.mjs",
+    "test": "node --experimental-strip-types scripts/test-physics.mjs && node --experimental-strip-types scripts/test-crowd.mjs && node --experimental-strip-types scripts/test-field.mjs && node --experimental-strip-types scripts/test-map.mjs && node --experimental-strip-types scripts/test-campaign.mjs && node --experimental-strip-types scripts/test-campaign-ui.mjs",
     "test:map": "node --experimental-strip-types scripts/test-map.mjs",
     "test:field": "node --experimental-strip-types scripts/test-field.mjs",
-    "render:field": "node --experimental-strip-types scripts/render-field.mjs"
+    "render:field": "node --experimental-strip-types scripts/render-field.mjs",
+    "test:campaign": "node --experimental-strip-types scripts/test-campaign.mjs",
+    "test:ui": "node --experimental-strip-types scripts/test-campaign-ui.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",
+    "jsdom": "^31.0.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
   }
