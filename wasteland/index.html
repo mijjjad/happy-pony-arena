@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>DEAD LIGHT · 末日余烬</title>
+<meta name="description" content="一个真实的末日开放世界：程序化废墟、活人的人性、会否定的同伴、会腐烂的食物。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+<div id="vignette"></div>
+<div id="grain"></div>
+<div id="damage-overlay"></div>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div id="compass"><div id="compass-inner"></div></div>
+
+  <div id="objective" class="hidden">
+    <div class="obj-title">主线</div>
+    <div class="obj-text"></div>
+    <div class="obj-sub"></div>
+  </div>
+
+  <div id="threat-ring"></div>
+  <div id="crosshair"></div>
+  <div id="hitmarker"></div>
+
+  <div id="vitals" class="hidden">
+    <div class="vital-row" data-vital="health">
+      <span class="vital-icon">✚</span>
+      <div class="vital-bar"><div class="vital-fill health" style="width:100%"></div></div>
+      <span class="vital-num">100</span>
+    </div>
+    <div class="vital-row" data-vital="stamina">
+      <span class="vital-icon">⚡</span>
+      <div class="vital-bar"><div class="vital-fill stamina" style="width:100%"></div></div>
+      <span class="vital-num">100</span>
+    </div>
+    <div class="vital-row" data-vital="hunger">
+      <span class="vital-icon">◍</span>
+      <div class="vital-bar"><div class="vital-fill hunger" style="width:100%"></div></div>
+      <span class="vital-num">100</span>
+    </div>
+    <div class="vital-row" data-vital="thirst">
+      <span class="vital-icon">◈</span>
+      <div class="vital-bar"><div class="vital-fill thirst" style="width:100%"></div></div>
+      <span class="vital-num">100</span>
+    </div>
+  </div>
+  <div id="status-chips"></div>
+
+  <div id="interact-prompt">
+    <span class="key">E</span><span class="label"></span>
+    <span class="hint"></span>
+  </div>
+
+  <div id="search-progress">
+    <div class="bar"><div class="fill"></div></div>
+    <div class="txt">正在翻找…</div>
+  </div>
+
+  <div id="weapon-hud">
+    <div id="weapon-name">拳头</div>
+    <div id="weapon-ammo"></div>
+    <div id="weapon-mode"></div>
+    <div id="reload-hint"></div>
+  </div>
+
+  <div id="quickbar"></div>
+
+  <div id="toasts"></div>
+
+  <div id="location-banner">
+    <div class="loc-name"></div>
+    <div class="loc-en"></div>
+    <div class="loc-desc"></div>
+  </div>
+</div>
+
+<!-- ============ modals ============ -->
+<div id="modal-layer"></div>
+<div id="dialogue-panel"></div>
+<div id="loot-popup"></div>
+<div id="build-hud"></div>
+
+<div id="death-screen">
+  <div>
+    <div class="death-title">你死了。</div>
+    <div class="death-sub"></div>
+    <div class="death-stats"></div>
+    <button class="btn primary" onclick="location.reload()">重新开始</button>
+  </div>
+</div>
+
+<!-- ============ title ============ -->
+<div id="title-screen">
+  <canvas id="title-canvas"></canvas>
+  <div class="title-logo">
+    <div class="t-main">DEAD<span class="accent">LIGHT</span></div>
+    <div class="t-sub">A survival of ordinary people</div>
+    <div class="t-cn">末 日 余 烬</div>
+  </div>
+  <div class="title-menu">
+    <button class="title-btn" id="btn-new">新的生存<small>第 20 天 · 松林营地</small><span class="idx">01</span></button>
+    <button class="title-btn" id="btn-continue" disabled>继续<small>从上次停下的地方</small><span class="idx">02</span></button>
+    <button class="title-btn" id="btn-help">生存手册<small>键位与规则</small><span class="idx">03</span></button>
+    <button class="title-btn" id="btn-about">关于<small>这个游戏是什么，不是什么</small><span class="idx">04</span></button>
+  </div>
+  <div id="title-warning">
+    这是一个虚构作品，包含暴力、饥饿、疾病与人性阴暗面的描写。没有"数值碾压"，没有魔法改装，没有永动机。<br>
+    你要做的只是：活过今天，然后明天。
+  </div>
+  <div id="title-loading" class="hidden">
+    <div class="txt">正在生成世界…</div>
+    <div class="bar"><div class="fill"></div></div>
+  </div>
+  <div class="title-footer">BEST EXPERIENCED WITH HEADPHONES · 建议佩戴耳机 · 点击画面锁定鼠标</div>
+</div>
+
+<div id="mobile-warn">
+  <div class="m-inner">
+    <h2>需要键盘和鼠标</h2>
+    <p>这是一个第一人称开放世界生存游戏，需要 WASD 移动、鼠标观察。请用桌面浏览器打开。<br><br>手机浏览器暂时只能看个标题页。</p>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
