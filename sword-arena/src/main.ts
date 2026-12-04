@@ -168,7 +168,12 @@ const storyVoice = new StoryVoice();
 if (import.meta.env.DEV) {
   // QA handle: lets the browser smoke test measure the real audio analyser and
   // pin the post stack instead of guessing from screenshots.
-  (window as unknown as { __ironVow?: unknown }).__ironVow = { post, storyVoice, cinematic };
+  (window as unknown as { __ironVow?: unknown }).__ironVow = {
+    post, storyVoice, cinematic,
+    // read-only QA probes (hud-qa.ts asserts distances from the real player
+    // position rather than hard-coding where the pell should be)
+    probePell: () => ({ pTip: pTip.clone(), pBase: pBase.clone(), player: playerPos.clone(), pell: arena.pell.position.clone(), tipSpeed: bladeState.tipSpeed }),
+  };
 }
 const voiceTracks = [narrator1, brother1, brother2, brother3, narrator2, brother4, narrator3];
 cinematic.onCue = (cue) => {
@@ -1056,7 +1061,16 @@ function requestSafePointerLock(): void {
 
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === canvas;
+  if (pointerLocked) {
+    // When the lock engages the cursor is warped to the centre of the canvas.
+    // Browsers report that warp as one large movementX/Y on the next event,
+    // which used to whip the sword to the floor the instant a duel began.
+    // Swallow movement for the first few frames after the handover.
+    lockGraceFrames = 6;
+  }
 });
+
+let lockGraceFrames = 0;
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1090,8 +1104,13 @@ window.addEventListener('mousemove', (e) => {
   let dx = 0;
   let dy = 0;
   if (pointerLocked) {
+    if (lockGraceFrames > 0) { lockGraceFrames--; return; }
     dx = e.movementX || 0;
     dy = e.movementY || 0;
+    // A trusted, real hand never moves the mouse 400 px between two frames;
+    // a lock handover, a tab refocus or a remote-desktop jump can. Dropping
+    // those spikes keeps the blade where the player left it.
+    if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
   } else {
     dx = e.clientX - lastMouseX;
     dy = e.clientY - lastMouseY;
