@@ -5,7 +5,9 @@
 #   ./render/run.sh export | catalog | audit | sheet | serve
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export LD_LIBRARY_PATH="/tmp/chromium-libs/lib:/tmp/chromium-libs/lib64:/tmp/chromium-libs/root/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+# 两个来源都要带上：setup.sh 解出来的 Debian 库，以及本仓库会话里
+# /tmp/al2023/lib（AlmaLinux 的 nss/nspr，系统缺 libnspr4 时靠它跑起来）
+export LD_LIBRARY_PATH="/tmp/chromium-libs/lib:/tmp/chromium-libs/lib64:/tmp/chromium-libs/root/usr/lib/x86_64-linux-gnu:/tmp/al2023/lib:${LD_LIBRARY_PATH:-}"
 cmd="${1:-}"; shift || true
 case "$cmd" in
   thumbs)  exec node render/thumbs.cjs "$@" ;;

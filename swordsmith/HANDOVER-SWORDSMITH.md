@@ -38,6 +38,7 @@ puppeteer 的下载地址是 `storage.googleapis.com` → **被拦**。
 | 情况 | 做法 |
 |---|---|
 | 系统有 chromium | `ln -sf "$(command -v chromium)" /tmp/chromium` |
+| 系统缺 `libnspr4/libnss3`（Debian 容器常见） | 把 `/tmp/al2023/lib` 也放进 `LD_LIBRARY_PATH`（`run.sh` 已默认带上）。`apt-get download` 在这种容器里会因无 root 写 `/var/lib/apt/lists` 而失败，别试 |
 | 有 playwright | `find ~/.cache/ms-playwright -name chrome` → 软链到 `/tmp/chromium` |
 | 完全没有浏览器 | **模型修改照常能做**，但 `thumbs / audit / detail / poster / export` 跑不了 |
 
@@ -272,12 +273,12 @@ chakram-wheel、zweihander、chainsaw-sword、scrap-sawblade、rad-mace、
 viking-bearded-axe、kusarigama、san-jie-gun、ember-greatsword、thunder-fang、frost-axe
 
 **偏弱**（形状对但没记忆点，或细节不足）：
+> 2026-12-04：`seax` 已修（加宽刃根、楔形护手、铁箍与骨柄头，凑近看成立）。
 - `twin-gold-blades` — 已改成真交叉，但配色偏素
 - `paper-umbrella-sword` — 伞面出来了，伞尖偏短
 - `blood-moon` — 护手那圈尖刺太细，看不清
 - `moon-shadow` — 双刃的方向感弱
 - `fuel-chopper` — 刃身偏薄，像菜刀
-- `seax` — 就是一把朴素的单刃刀，缺装饰
 - `nunchaku` / `san-jie-gun` — 纯木棍，没有金属件，名匠档里显得素
 
 ### 没做的
@@ -287,6 +288,13 @@ viking-bearded-axe、kusarigama、san-jie-gun、ember-greatsword、thunder-fang�
 - `glb-hq/` 用 external .bin + 共享贴图（现在每件各存一份 steel 贴图，能再省一半）
 
 ---
+
+## 6.5 量测脚本（改金工前先量，别靠眼睛）
+
+`render/detail.cjs` 只给图。要数值（每块网格的包围盒）用这段临时脚本，
+它打开预览页后读 `window.__current()`，能直接看到刃根 y、刃宽 z、柄的 x：
+`/tmp/measure-seax.cjs`（复制改 `?id=` 即可）。**金工贴合全靠这组数字**，
+此前 seax 的护手连续三版都浮在刃外，就是因为没量。
 
 ## 7. 建议的下一步（按性价比排序）
 

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { defineWeapon } from '../core/builder.js';
 import { blades } from '../core/blades.js';
-import { PartBuilder, lathe, box, torus, ellipsoid, tube, pathTube, shadeGeo, lerp, rand, mergeGeos } from '../core/cg.js';
+import { PartBuilder, lathe, box, torus, ellipsoid, tube, pathTube, sweep, shadeGeo, lerp, rand, mergeGeos } from '../core/cg.js';
 import {
   europeanGrip, crossguard, pommel, tassel, chain, rivetLine, trimBand, dishGuard,
   poleHaft, knuckleBow, katanaTsuka,
@@ -402,18 +402,66 @@ defineWeapon({
   fx: { label: '无', preset: null, aura: false, particles: false, trail: false, enabled: false },
   build() {
     const parts = [];
-    // 萨克斯：直背，刃口向上收成尖，断面是楔形
+    // 萨克斯：直背，刃口向上收成尖，断面是楔形。
+    // v2：旧版刃口起得太晚、收得太快，凑近看只是一把刀片。现在
+    //   - 刃根加宽，脊线（wIn）跟着放大，楔形断面才立得住
+    //   - 刃身往下伸进柄里，不再「悬空拼在柄上」
+    //   - 补上锻造箍（ferrule）、护手垫（bolster）和骨柄头，三点金工才像件器物
     const head = ribbonBlade({
-      centerline: (t) => ({ y: 0.185 + 0.40 * t, z: 0 }),
-      wIn: (t) => lerp(0.028, 0.006, Math.pow(t, 1.6)),
-      wOut: (t) => lerp(0.012, 0.052, Math.pow(t, 0.75)) * (t > 0.86 ? (1 - t) / 0.14 : 1) + 0.0015,
-      thick: 0.011, rows: 28, cols: 8,
+      centerline: (t) => ({ y: 0.145 + 0.435 * t, z: 0 }),
+      wIn: (t) => lerp(0.034, 0.007, Math.pow(t, 1.7)),
+      wOut: (t) => lerp(0.020, 0.060, Math.pow(t, 0.7)) * (t > 0.84 ? (1 - t) / 0.16 : 1) + 0.0015,
+      thick: 0.0125, rows: 34, cols: 10,
     });
-    parts.push(...europeanGrip({ y0: 0.015, y1: 0.185, r: 0.0145, flatten: 0.72, coreMat: 'wood-dark', wrapMat: 'leather', wrapTurns: 6, ferruleMat: 'brass', ferrules: false }));
-    // 柄头：一块骨头
+    parts.push(...europeanGrip({
+      y0: 0.012, y1: 0.165, r: 0.0158, flatten: 0.70,
+      coreMat: 'wood-dark', wrapMat: 'leather', wrapTurns: 7,
+      ferruleMat: 'iron-fit', ferrules: true,
+    }));
+    // 护手垫与柄尾，尺寸全部来自实测（render/detail + 临时量测脚本）：
+    //   刃根 y=0.145，x 只 ±0.007（板厚 14 mm），z 跨 -0.034…+0.056（宽 90 mm）
+    //   grip  y 0.012…0.165，x ±0.017
+    // 所以护手垫必须横跨整个刃宽（z 向），只比刃厚一点点；柄头落在握把底端之上。
+    // 护手垫：一段微微上翘的扁铁，自己扫出来。
+    // crossguard() 的端头球是按 thickness 缩放的，做成窄护手时那两个球会
+    // 大过刃身（试过两轮），所以这里只取它的思路，不用它的端头。
+    // 尺寸按实测：刃根 y=0.145、刃宽 z -0.034…+0.056、板厚仅 14 mm。
+    const ROOT_Y = 0.145;
+    const guard = new PartBuilder('guard', 'iron-fit');
+    const guardPath = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      const x = lerp(-0.040, 0.040, t);
+      const k = Math.abs(x) / 0.040;
+      guardPath.push({ x, y: ROOT_Y - 0.002 + 0.004 * k * k, z: 0.004 });
+    }
+    const guardSec = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      guardSec.push([Math.cos(a) * 0.0085, Math.sin(a) * 0.0135]);
+    }
+    guard.add(sweep(guardPath, guardSec, {
+      sectionScale: (t) => {
+        const k = Math.abs(t * 2 - 1);
+        const sc = lerp(1, 0.55, Math.pow(k, 2.2));
+        return [sc, sc];
+      },
+    }));
+    parts.push(guard);
+    // 柄尾：铁箍压在 grip 底端，骨柄头从 y=0.010 往下长，不越过握把
+    parts.push(trimBand({ y: 0.011, r: 0.0195, h: 0.010, mat: 'iron-fit', flatten: 0.72, segments: 14 }));
     const cap = new PartBuilder('bone-cap', 'bone');
-    cap.add(lathe([[0.016, 0], [0.019, 0.008], [0.017, 0.03], [0.010, 0.042]], { segments: 12, pos: [0, 0.0, 0] }));
+    cap.add(lathe([[0.019, -0.014], [0.023, -0.006], [0.022, 0.004], [0.015, 0.012], [0.006, 0.015]], { segments: 14, pos: [0, 0.014, 0] }));
     parts.push(cap);
-    return { bladeGeo: head.geo, parts, edgeCurve: head.edgeCurve, materials: { 'wood-dark': { kind: 'wood', color: '#3a2a1a' } } };
+    return {
+      bladeGeo: head.geo,
+      parts,
+      edgeCurve: head.edgeCurve,
+      materials: {
+        'wood-dark': { kind: 'wood', color: '#3a2a1a' },
+        // 锻铁：比刃身暗、比柄亮，用来把金工从木头里分出来
+        'iron-fit': { kind: 'iron', color: '#6a6560', roughness: 0.38, metalness: 0.9 },
+      },
+    };
   },
 });
