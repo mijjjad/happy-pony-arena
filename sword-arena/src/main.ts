@@ -27,6 +27,7 @@ import { buildCourtyard } from './story/courtyard.ts';
 import { Cinematic } from './story/cinematic.ts';
 import { StoryOverlay } from './story/storyOverlay.ts';
 import { PROLOGUE_SHOTS, PROLOGUE_CUES } from './story/prologue.ts';
+import { FacePerformance } from './story/performance.ts';
 import { buildGrassField } from './battlefield/grassField.ts';
 import type { ArmorZoneId, DuelContext } from './combat/enemyDuelist.ts';
 import { FORGE_VOW_POOL } from './i18n.ts';
@@ -139,7 +140,15 @@ const courtyard = buildCourtyard(scene);
 courtyard.setVisible(false);
 const cinematic = new Cinematic(camera);
 const storyOverlay = new StoryOverlay(() => lang);
-cinematic.onCue = (cue) => storyOverlay.showCue(cue);
+/** the brother's face while he talks: jaw on the syllables, brow on the hard lines */
+let face: FacePerformance | null = null;
+cinematic.onCue = (cue) => {
+  storyOverlay.showCue(cue);
+  if (cue && cue.who === '兄长') {
+    const hard = /杀我|记住/.test(cue.zh) ? 1 : 0.3;
+    face?.speak(Math.min(4.4, 0.9 + cue.zh.length * 0.15), hard);
+  }
+};
 
 const worldMap = new WorldMap(renderer.domElement);
 const campUI = new CampaignUI(worldMap, {
@@ -221,12 +230,14 @@ function stageBrother(): void {
   enemy.root.position.copy(enemy.position);
   enemy.root.rotation.y = enemy.facingYaw;
   enemy.root.updateMatrixWorld(true);
+  face = new FacePerformance(enemy.headRig, enemy.headRig ? enemy.headRig.group : null);
   updateEnemyHud();
 }
 
 function finishPrologue(): void {
   if (!cinematic.playing && prologueDone) return;
   prologueDone = true;
+  face = null;
   storyOverlay.setActive(false);
   document.body.classList.remove('cine-mode');
   swordPivot.visible = true;
@@ -2906,7 +2917,16 @@ function animate(now: number): void {
   if (cinematic.playing) {
     courtyard.update(rawDt);
     // a stalled tab must not fast-forward the cutscene past a line
-    cinematic.update(Math.min(rawDt, 0.1));
+    const cineDt = Math.min(rawDt, 0.1);
+    if (face) {
+      face.lookAt(
+        camera.position,
+        new THREE.Vector3(enemy.root.position.x, enemy.root.position.y + 1.5, enemy.root.position.z),
+        enemy.facingYaw
+      );
+      face.update(cineDt);
+    }
+    cinematic.update(cineDt);
     renderer.render(scene, camera);
     return;
   }

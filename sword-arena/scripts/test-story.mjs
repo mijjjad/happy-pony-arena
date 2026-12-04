@@ -10,6 +10,7 @@ installCanvasMock();
 const { buildCourtyard } = await import('../src/story/courtyard.ts');
 const { Cinematic } = await import('../src/story/cinematic.ts');
 const { PROLOGUE_SHOTS, PROLOGUE_CUES } = await import('../src/story/prologue.ts');
+const { FacePerformance } = await import('../src/story/performance.ts');
 
 let pass = 0;
 let fail = 0;
@@ -92,6 +93,38 @@ console.log('\n== camera rail ==');
   const beforeSkip = done2;
   for (let i = 0; i < 200; i++) cine2.update(1 / 60);
   ok('skip does not double-fire the end callback', done2 === beforeSkip, `${done2}`);
+}
+
+console.log('\n== face performance ==');
+{
+  const log = { mouth: [], expr: 0 };
+  const rig = {
+    setMouthOpen: (v) => log.mouth.push(v),
+    setExpression: (v) => { log.expr = v; },
+  };
+  const head = new THREE.Group();
+  const face = new FacePerformance(rig, head);
+  face.update(1 / 60);
+  ok('silent mouth is shut', log.mouth.at(-1) === 0);
+  face.speak(3, 1);
+  const samples = [];
+  for (let i = 0; i < 60; i++) { face.update(1 / 60); samples.push(log.mouth.at(-1)); }
+  ok('jaw animates while speaking', samples.some((v) => v > 0.25) && samples.some((v) => v < 0.08));
+  ok('jaw never opens past a mouth', samples.every((v) => v >= 0 && v <= 1));
+  ok('brow rises on a hard line', log.expr > 0.5, `${log.expr.toFixed(2)}`);
+  for (let i = 0; i < 240; i++) face.update(1 / 60);
+  ok('jaw closes when the line ends', log.mouth.at(-1) === 0);
+  ok('stops reporting speech', face.speaking === false);
+
+  const head2 = new THREE.Group();
+  const face2 = new FacePerformance(rig, head2);
+  // actor stands at origin facing +z; target behind him must be clamped, not snapped
+  face2.lookAt(new THREE.Vector3(0, 1.6, -5), new THREE.Vector3(0, 1.6, 0), 0);
+  for (let i = 0; i < 120; i++) face2.update(1 / 60);
+  ok('neck turns within human range', Math.abs(head2.rotation.y) <= 0.63, `${head2.rotation.y.toFixed(2)}`);
+  face2.lookAt(new THREE.Vector3(0, 1.6, 5), new THREE.Vector3(0, 1.6, 0), 0);
+  for (let i = 0; i < 120; i++) face2.update(1 / 60);
+  ok('head comes back to the speaker', Math.abs(head2.rotation.y) < 0.05, `${head2.rotation.y.toFixed(3)}`);
 }
 
 console.log('\n== cue sheet ==');

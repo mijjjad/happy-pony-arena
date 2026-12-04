@@ -47,9 +47,9 @@ scene.updateMatrixWorld(true);
 
 // pick four moments: 55% of shot 1, end of shot 2, 50% of shot 3, 70% of shot 6
 const picks = [
-  { shot: 2, k: 0.4 },
-  { shot: 5, k: 0.55 },
-  { shot: 5, k: 0.9 },
+  { shot: 5, k: 0.35 },
+  { shot: 5, k: 0.68 },
+  { shot: 5, k: 0.86 },
   { shot: 5, k: 1.0 },
 ];
 

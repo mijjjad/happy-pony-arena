@@ -69,11 +69,11 @@ export const PROLOGUE_SHOTS: Shot[] = [
   {
     // settle behind the boy's shoulder, facing the training ground
     from: [5.6, 2.05, 4.9],
-    to: [3.05, 1.6, 1.0],
+    to: [0.35, 1.52, 0.3],
     lookFrom: [0.6, 1.48, -0.4],
-    lookTo: [-0.7, 1.32, -1.1],
+    lookTo: [-0.7, 1.56, -1.1],
     fov: 46,
-    fovTo: 36,
+    fovTo: 30,
     dur: 7.8,
     ease: 'out',
     shake: 0.02,
