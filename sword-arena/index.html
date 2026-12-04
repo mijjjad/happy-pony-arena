@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IRON VOW · 烬铁誓约 v0.4 — 生死博弈·血刃·真人面容</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="duel-canvas"></canvas>
+
+      <!-- 3D Projected Duel Target-Lock Diamond -->
+      <div id="lock-diamond" class="hidden">
+        <div class="lock-inner"></div>
+      </div>
+
+      <!-- Cinematic Vignette, Impact Flash & Blood on the Lens -->
+      <div id="screen-fx"></div>
+      <div id="lens-blood"></div>
+      <div id="letterbox-top" class="letterbox"></div>
+      <div id="letterbox-bottom" class="letterbox"></div>
+
+      <!-- Top HUD: Opponent Boss Bar, Detachable Armor Plates & Blade Integrity -->
+      <div id="hud-top">
+        <div id="enemy-panel">
+          <div class="enemy-header">
+            <span id="enemy-tier-tag">WAVE I / ∞</span>
+            <span id="enemy-name">圣堂执剑侍从 · SANCTUM SQUIRE</span>
+            <span id="enemy-sword-status">敌刃完好 100%</span>
+            <span id="enemy-intent">试探</span>
+          </div>
+          <div class="bar-track hp-track">
+            <div id="enemy-hp-fill" class="bar-fill enemy-hp"></div>
+          </div>
+          <div class="bar-track armor-track" title="敌方全身板甲完整度（重劈/战锤/半剑刺可将其逐块砸飞！）">
+            <div id="enemy-armor-fill" class="bar-fill enemy-armor"></div>
+          </div>
+          <div class="bar-track blade-track" title="敌方冷兵器结构强度（迎刃真弹反可将其硬生生砸断！）">
+            <div id="enemy-blade-fill" class="bar-fill enemy-blade"></div>
+          </div>
+          <div id="armor-zones-row">
+            <span id="az-helm" class="az-tag intact">🪖 头盔</span>
+            <span id="az-cuirass" class="az-tag intact">🛡 胸甲</span>
+            <span id="az-rpaul" class="az-tag intact">🦾 右肩</span>
+            <span id="az-lpaul" class="az-tag intact">🦾 左肩</span>
+          </div>
+        </div>
+        <!-- Active Forge Vows Strip -->
+        <div id="active-vows-bar"></div>
+      </div>
+
+      <!-- Center Martial Stance Reticle, Parry Streak & Technique Callout -->
+      <div id="reticle-wrap">
+        <div id="streak-badge" class="hidden">✦ PARRY STREAK x2</div>
+        <svg id="stance-compass" viewBox="-60 -60 120 120">
+          <circle cx="0" cy="0" r="38" class="compass-ring" />
+          <line x1="-44" y1="0" x2="-31" y2="0" class="compass-tick" />
+          <line x1="31" y1="0" x2="44" y2="0" class="compass-tick" />
+          <line x1="0" y1="-44" x2="0" y2="-31" class="compass-tick" />
+          <line x1="0" y1="31" x2="0" y2="44" class="compass-tick" />
+          <line id="stance-blade-vec" x1="0" y1="0" x2="14" y2="-12" class="stance-vec" />
+          <circle id="stance-target-dot" cx="14" cy="-12" r="3.2" class="target-dot" />
+          <circle id="stance-actual-dot" cx="14" cy="-12" r="4.6" class="actual-dot" />
+        </svg>
+        <div id="clash-banner"></div>
+      </div>
+
+      <!-- v0.4 Parry Timing Prompt: the ring collapses onto the exact parry moment -->
+      <div id="parry-cue"><div class="cue-ring"></div><div class="cue-dot"></div></div>
+      <div id="parry-cue-text"></div>
+      <div id="measure-pill">距离 <strong id="measure-state">中距</strong> · <span id="measure-hint">进入中距再出手</span></div>
+
+      <!-- Top-Right Quick Controls, Lock-On, Language & Difficulty -->
+      <div id="hud-topright">
+        <div class="top-row-pills">
+          <button id="btn-lang" type="button" title="Switch Language (English / 中文)">🌐 中文 / EN</button>
+          <div id="diff-pill">
+            <span id="lbl-diff">💀 难度:</span>
+            <button class="diff-btn" data-diff="0.85" type="button">骑士</button>
+            <button class="diff-btn active" data-diff="1.15" type="button">硬核</button>
+            <button class="diff-btn" data-diff="1.50" type="button">炼狱</button>
+          </div>
+        </div>
+        <div id="lock-pill">🎯 视角 [F]: <strong id="lock-mode-text">决斗锁定对手</strong></div>
+        <div id="time-pill">⏳ 时流 [T]: <strong id="time-mode-text">CHRONOS 战术慢镜</strong> <span id="time-scale-readout">1.00x</span></div>
+        <div id="grip-pill">🗡 握法 [X]: <strong id="grip-mode-text">标准握剑</strong> · 🛡 拳盾 [E] · <em id="posture-readout">站立</em></div>
+        <button id="btn-toggle-lab" type="button">⚙ 手感调参台 [TAB]</button>
+      </div>
+
+      <!-- Bottom HUD: Player Vitals, Stamina/Exhaustion, Blade Integrity & Weapon Selector [1-4] -->
+      <div id="hud-bottom">
+        <div class="player-vitals">
+          <div class="vital-row">
+            <span class="vital-label"><span id="lbl-hp">生命 VITALITY</span> <em id="player-hp-num">100</em></span>
+            <div class="bar-track player-hp-track">
+              <div id="player-hp-fill" class="bar-fill player-hp"></div>
+            </div>
+          </div>
+          <div class="vital-row">
+            <span class="vital-label"><span id="lbl-stamina">挥剑体力 STAMINA</span> <em id="stamina-state-tag">充沛</em></span>
+            <div class="bar-track stamina-track">
+              <div id="player-stamina-fill" class="bar-fill player-stamina"></div>
+            </div>
+          </div>
+          <div class="vital-row">
+            <span class="vital-label"><span id="lbl-blade">我方剑刃 BLADE</span> <em id="player-blade-pct">100%</em></span>
+            <div class="bar-track myblade-track">
+              <div id="player-blade-fill" class="bar-fill player-blade"></div>
+            </div>
+          </div>
+          <div class="vital-row">
+            <span class="vital-label"><span id="lbl-mind">心境 COMPOSURE</span> <em id="recklessness-tag">沉着</em></span>
+            <div class="bar-track mind-track" title="盲砍会让心境崩坏：伤害下降，敌人开始诱敌与预判你的连招">
+              <div id="recklessness-fill" class="bar-fill mind-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="weapon-bar">
+          <button class="weapon-slot active" data-weapon="longsword" type="button">
+            <span class="slot-key">1</span>
+            <span class="slot-name" data-zh="手半长剑" data-en="Longsword">手半长剑</span>
+            <span class="slot-mass" data-zh="1.35kg · 均衡弹反" data-en="1.35kg · Balanced">1.35kg · 均衡弹反</span>
+          </button>
+          <button class="weapon-slot" data-weapon="zweihander" type="button">
+            <span class="slot-key">2</span>
+            <span class="slot-name" data-zh="双手巨剑" data-en="Zweihänder">双手巨剑</span>
+            <span class="slot-mass" data-zh="3.15kg · 碎剑枭首" data-en="3.15kg · Bladebreaker">3.15kg · 碎剑枭首</span>
+          </button>
+          <button class="weapon-slot" data-weapon="uchigatana" type="button">
+            <span class="slot-key">3</span>
+            <span class="slot-name" data-zh="玉钢太刀" data-en="Odachi">玉钢太刀</span>
+            <span class="slot-mass" data-zh="1.12kg · 疾斩断肢" data-en="1.12kg · Razor Fast">1.12kg · 疾斩断肢</span>
+          </button>
+          <button class="weapon-slot" data-weapon="pollaxe" type="button">
+            <span class="slot-key">4</span>
+            <span class="slot-name" data-zh="破甲战锤" data-en="Pollaxe">破甲战锤</span>
+            <span class="slot-mass" data-zh="2.55kg · 砸飞板甲" data-en="2.55kg · Armor Crusher">2.55kg · 砸飞板甲</span>
+          </button>
+          <button class="weapon-slot" data-weapon="falchion" type="button">
+            <span class="slot-key">5</span>
+            <span class="slot-name" data-zh="弯刃斩剑" data-en="Falchione">弯刃斩剑</span>
+            <span class="slot-mass" data-zh="1.19kg · 劈骨断肢" data-en="1.19kg · Bone Cleaver">1.19kg · 劈骨断肢</span>
+          </button>
+          <button class="weapon-slot" data-weapon="spear" type="button">
+            <span class="slot-key">6</span>
+            <span class="slot-name" data-zh="破甲战戟" data-en="Halberd">破甲战戟</span>
+            <span class="slot-mass" data-zh="2.10kg · 超长压制" data-en="2.10kg · Long Reach">2.10kg · 超长压制</span>
+          </button>
+        </div>
+
+        <div class="controls-hint" id="controls-hint-box">
+          <span><b>F</b> 锁定对手 · <b>左键+甩鼠</b> 重劈/真弹反</span>
+          <span><b>E</b> 副手铁拳盾脆响弹反 / 撞击破防</span>
+          <span><b>Ctrl</b> 下蹲躲高斩 + <b>右键</b> 潜身刺下盘</span>
+          <span><b>X</b> 半剑握刃破甲 · <b>WASD+空格</b> 闪步斩</span>
+          <span><b>B</b> 鸣角结阵 · 誓约兄弟随你冲阵（群战演练）</span>
+          <span><b>M</b> 摊开大地图 · 行军 / 遭遇 / 攻占据点</span>
+        </div>
+      </div>
+
+      <!-- Between-Wave Roguelite FORGE VOW Selection Modal -->
+      <div id="vow-modal" class="modal-backdrop hidden">
+        <div class="vow-card-container">
+          <div class="vow-eyebrow" id="vow-eyebrow">⚔ 强敌已斩 · 生命回复 +35 · 满地残甲皆为勋章</div>
+          <h2 id="vow-heading">缔结一道「烬铁血誓」迎战下一阶</h2>
+          <div id="vow-choices" class="vow-grid"></div>
+          <p class="vow-tip" id="vow-tip">点击卡片或直接按键盘 <b>[Z] / [C] / [V]</b> 瞬间选定并踏入下一战</p>
+        </div>
+      </div>
+
+      <!-- Post-Run Battle Chronicle & Share Card Modal -->
+      <div id="summary-modal" class="modal-backdrop hidden">
+        <div class="summary-card">
+          <div class="eyebrow" id="sum-eyebrow">BLOOD OATH CHRONICLE · 烬铁战纪</div>
+          <h2 id="sum-title">誓约陨落 · 战至第 4 阶</h2>
+          <div class="sum-stats-grid">
+            <div class="sum-stat"><span id="lbl-s-wave">最高波次 WAVE</span><strong id="sum-wave">4</strong></div>
+            <div class="sum-stat"><span id="lbl-s-kills">斩落骑士 SLAIN</span><strong id="sum-kills">3</strong></div>
+            <div class="sum-stat"><span id="lbl-s-decap">枭首断肢 SEVERED</span><strong id="sum-decap">2</strong></div>
+            <div class="sum-stat"><span id="lbl-s-armor">砸飞板甲 SHATTERED</span><strong id="sum-armor">7</strong></div>
+            <div class="sum-stat"><span id="lbl-s-parry">最高连弹 MAX STREAK</span><strong id="sum-streak">x4</strong></div>
+            <div class="sum-stat"><span id="lbl-s-swords">击断敌剑 BROKEN</span><strong id="sum-swords">2</strong></div>
+          </div>
+          <div class="start-buttons">
+            <button id="btn-sum-retry" class="primary-cta" type="button">⚔ 重新踏入无尽血誓 [R]</button>
+            <button id="btn-sum-copy" class="secondary-cta" type="button">📋 复制战报分享 (Reddit / X)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real-Time Biomechanical Feel Tuning Drawer [TAB] -->
+      <aside id="feel-lab" class="hidden">
+        <div class="lab-header">
+          <h3>⚒ 铁匠手感实时调参台</h3>
+          <button id="btn-close-lab" type="button">✕</button>
+        </div>
+        <p class="lab-note">实时生效 · 过阻尼包络锁死 <b>0.000° 弹簧回弹</b>。</p>
+
+        <label class="slider-row">
+          <span>肌肉发力扭矩 <b id="val-torque">1.00</b></span>
+          <input id="sl-torque" type="range" min="0.45" max="2.20" step="0.05" value="1.00" />
+        </label>
+        <label class="slider-row">
+          <span>兵器惯性重量 <b id="val-inertia">1.00</b></span>
+          <input id="sl-inertia" type="range" min="0.45" max="2.20" step="0.05" value="1.00" />
+        </label>
+        <label class="slider-row">
+          <span>无回弹制动包络 <b id="val-brake">0.80</b></span>
+          <input id="sl-brake" type="range" min="0.55" max="0.92" step="0.02" value="0.80" />
+        </label>
+        <label class="slider-row">
+          <span>重剑惯性拖刀感 <b id="val-carry">1.00</b></span>
+          <input id="sl-carry" type="range" min="0.00" max="2.20" step="0.10" value="1.00" />
+        </label>
+        <label class="slider-row">
+          <span>鼠标挥剑灵敏度 <b id="val-sens">1.00</b></span>
+          <input id="sl-sens" type="range" min="0.45" max="2.00" step="0.05" value="1.00" />
+        </label>
+        <label class="slider-row">
+          <span>静止时停流速 <b id="val-chronos">0.30x</b></span>
+          <input id="sl-chronos" type="range" min="0.08" max="1.00" step="0.02" value="0.30" />
+        </label>
+        <label class="slider-row">
+          <span>弹反/枭首慢镜 <b id="val-slowmo">0.10x</b></span>
+          <input id="sl-slowmo" type="range" min="0.05" max="0.40" step="0.01" value="0.10" />
+        </label>
+        <label class="slider-row">
+          <span>断剑累积倍率 <b id="val-break">1.00</b></span>
+          <input id="sl-break" type="range" min="0.40" max="2.50" step="0.10" value="1.00" />
+        </label>
+
+        <div class="lab-actions">
+          <button id="btn-jump-boss" type="button">👑 直接空降第5战：烬铁巨像 BOSS</button>
+          <button id="btn-spawn-practice" type="button">🪵 切换：自由木桩试剑 / 决斗</button>
+          <button id="btn-copy-params" type="button">📋 复制当前手感参数</button>
+          <button id="btn-reset-params" type="button">↺ 恢复默认出厂手感</button>
+        </div>
+        <div id="lab-telemetry">
+          剑尖速度: <b id="tel-speed">0.0</b> m/s · 动能: <b id="tel-ke">0.0</b> J · FPS: <b id="tel-fps">60</b>
+        </div>
+      </aside>
+
+      <!-- Title Overlay -->
+      <div id="title-overlay">
+        <div class="title-card">
+          <div class="eyebrow" id="title-eyebrow">V0.4 — THE DUEL: MIND GAMES · REAL FLESH · WET BLOOD</div>
+          <h1>IRON VOW<span id="title-sub">烬 铁 誓 约</span></h1>
+          <p class="subtitle" id="title-desc">
+            会诱敌、会读招、会喘息的活人对手 · 真实人脸与皮肤 · 粘刃滴血的血刃物理 · 腰斩断腿
+          </p>
+          <div class="feature-pills" id="title-pills">
+            <span>🧠 敌人会诱敌/读招/诱你疯狗乱砍</span>
+            <span>👤 摘下头盔是张真人脸</span>
+            <span>🩸 血粘刀身·自流·甩飞·滴落成池</span>
+            <span>🦵 腰斩/断腿/断臂/枭首全套肢解</span>
+          </div>
+          <div class="start-buttons">
+            <button id="btn-start-duel" class="primary-cta" type="button">⚔ 开启无尽血誓连战 (WAVE 1 → ∞)</button>
+            <button id="btn-start-boss" class="secondary-cta" type="button">👑 直接单挑「烬铁圣堂巨像 BOSS」</button>
+            <button id="btn-start-pell" class="secondary-cta" type="button">🪵 木桩试剑场</button>
+          </div>
+          <p class="small-tip" id="title-tip">
+            <b>v0.4 核心：别再当疯狗</b>。盲砍会崩掉<b>心境</b>，对手会立刻<b>故意卖破绽诱你出手</b>、记住你重复的同一侧连斩并<b>抢在你刀到之前反斩</b>；挥空一刀就是 0.44 秒的活靶子。盯住地上那道<b>预兆弧光</b>和屏幕中央收拢的<b>弹反环</b>——环变红的瞬间就是迎刃弹反的时机。<b>[E] 铁拳盾</b>专治红光重劈。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "name": "iron-vow-sword-arena",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build && node scripts/pack-itch.mjs",
+    "preview": "vite preview --host 0.0.0.0 --port 5173",
+    "test:physics": "node scripts/test-physics.mjs",
+    "test:crowd": "node --experimental-strip-types scripts/test-crowd.mjs",
+    "test": "node --experimental-strip-types scripts/test-physics.mjs && node --experimental-strip-types scripts/test-crowd.mjs && node --experimental-strip-types scripts/test-field.mjs && node --experimental-strip-types scripts/test-map.mjs",
+    "test:map": "node --experimental-strip-types scripts/test-map.mjs",
+    "test:field": "node --experimental-strip-types scripts/test-field.mjs",
+    "render:field": "node --experimental-strip-types scripts/render-field.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}
