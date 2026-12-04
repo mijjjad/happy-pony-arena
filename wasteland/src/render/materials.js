@@ -287,12 +287,12 @@ export function warmAll() {
 // ---------------------------------------------------------------------------
 const COLOR_MATS = {
   metalDark: { color: 0x4b4d4a, roughness: 0.72, metalness: 0.45 },
-  rustMetal: { color: 0x6f4a33, roughness: 0.88, metalness: 0.25 },
+  rustMetal: { color: 0x584434, roughness: 0.93, metalness: 0.18 },
   charcoal: { color: 0x1c1a17, roughness: 0.98, metalness: 0.05 },
   tire: { color: 0x181715, roughness: 0.95, metalness: 0 },
   tentCanvas: { color: 0x5a5a46, roughness: 1, metalness: 0, side: THREE.DoubleSide },
-  sandbag: { color: 0x6e6350, roughness: 1, metalness: 0 },
-  hay: { color: 0x9a8a52, roughness: 1, metalness: 0 },
+  sandbag: { color: 0x453c2c, roughness: 1, metalness: 0 },
+  hay: { color: 0x7a6c3e, roughness: 1, metalness: 0 },
   bone: { color: 0xb9b2a0, roughness: 0.9, metalness: 0 },
   pine: { color: 0x2a3d26, roughness: 0.95, metalness: 0 },
   pineDark: { color: 0x22331e, roughness: 0.95, metalness: 0 },

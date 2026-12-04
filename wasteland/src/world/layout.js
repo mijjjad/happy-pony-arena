@@ -305,8 +305,83 @@ export function generateLayout() {
   }
   // ---- player base ----
   {
-    const s = SITE_BY_ID.base;
+    const s = SITE_BY_ID.base, rng = R(s.id, 55);
     FIXTURES.push({ kind: 'basecamp', x: s.x, z: s.z, rot: 0.2 });
+    // The camp interior. Without these the palisade enclosed a bare field.
+    FIXTURES.push({ kind: 'watchPlatform', x: s.x - 14, z: s.z - 16, rot: 0.3, h: 4.6 });
+    FIXTURES.push({ kind: 'watchPlatform', x: s.x + 13, z: s.z + 17, rot: -1.1, h: 4.0 });
+    FIXTURES.push({ kind: 'shackHut', x: s.x - 16, z: s.z + 8, rot: 1.15, w: 3.8, d: 3.0, h: 2.6 });
+    FIXTURES.push({ kind: 'shackHut', x: s.x + 15, z: s.z - 7, rot: -0.85, w: 3.2, d: 2.7, h: 2.4 });
+    FIXTURES.push({ kind: 'shackHut', x: s.x - 5, z: s.z + 19, rot: 0.25, w: 4.4, d: 3.2, h: 2.8 });
+    FIXTURES.push({ kind: 'vegPatch', x: s.x + 14, z: s.z + 3, rot: 0.15, w: 6.0, d: 4.4 });
+    FIXTURES.push({ kind: 'vegPatch', x: s.x - 13, z: s.z - 4, rot: -0.1, w: 4.6, d: 3.6 });
+    FIXTURES.push({ kind: 'animalPen', x: s.x + 6, z: s.z + 15, rot: 0.5, w: 4.8, d: 3.6 });
+    FIXTURES.push({ kind: 'animalPen', x: s.x - 9, z: s.z - 14, rot: -0.4, w: 4.2, d: 3.2 });
+    // camp clutter: tents, a truck under repair, laundry, crates
+    FIXTURES.push({ kind: 'tent', x: s.x + 8, z: s.z - 17, rot: 0.9, scale: 1.25 });
+    FIXTURES.push({ kind: 'tent', x: s.x - 3, z: s.z - 20, rot: 2.1, scale: 1.1 });
+    FIXTURES.push({ kind: 'tent', x: s.x + 19, z: s.z + 9, rot: 1.7, scale: 1.0 });
+    FIXTURES.push({ kind: 'truck', x: s.x + 2, z: s.z + 9, rot: 0.9 });
+    FIXTURES.push({ kind: 'carwreck', x: s.x - 19, z: s.z - 8, rot: 2.4 });
+    FIXTURES.push({ kind: 'sandbags', x: s.x + 1, z: s.z - 11, rot: 0.2 });
+    FIXTURES.push({ kind: 'sandbags', x: s.x - 6, z: s.z + 11, rot: 1.5 });
+    for (let i = 0; i < 8; i++) {
+      const a = rng.next() * Math.PI * 2, rr = rng.range(5, 21);
+      FIXTURES.push({ kind: 'trashpiles', x: s.x + Math.cos(a) * rr, z: s.z + Math.sin(a) * rr, rot: rng.next() * 6.28, seed: rng.int(1, 9999) });
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = rng.next() * Math.PI * 2, rr = rng.range(4, 19);
+      FIXTURES.push({ kind: 'debris', x: s.x + Math.cos(a) * rr, z: s.z + Math.sin(a) * rr, rot: rng.next() * 6.28, seed: rng.int(1, 9999) });
+    }
+    // line of drying laundry on poles
+    for (let i = 0; i < 5; i++) {
+      const px = s.x - 11 + i * 5.4;
+      FIXTURES.push({ kind: 'utilitypole', x: px, z: s.z + 23, rot: 0 });
+    }
+    // mid-ring clutter, so the eye never crosses an empty band between the
+    // campfire (centre) and the huts (r ~ 15-19)
+    FIXTURES.push({ kind: 'sandbags', x: s.x - 8, z: s.z + 2, rot: 0.05 });
+    FIXTURES.push({ kind: 'sandbags', x: s.x + 7.5, z: s.z - 3, rot: 1.45 });
+    FIXTURES.push({ kind: 'sandbags', x: s.x - 2.5, z: s.z - 7.5, rot: 2.6 });
+    FIXTURES.push({ kind: 'trashpiles', x: s.x + 3.5, z: s.z + 6.5, rot: 0.8, seed: 3311 });
+    FIXTURES.push({ kind: 'trashpiles', x: s.x - 12, z: s.z + 13, rot: 2.2, seed: 7742 });
+    FIXTURES.push({ kind: 'debris', x: s.x + 10, z: s.z + 9, rot: 1.1, seed: 5501 });
+    FIXTURES.push({ kind: 'debris', x: s.x - 7, z: s.z - 8, rot: 3.4, seed: 2218 });
+    FIXTURES.push({ kind: 'debris', x: s.x + 12, z: s.z - 12, rot: 0.4, seed: 9917 });
+    FIXTURES.push({ kind: 'carwreck', x: s.x + 11, z: s.z + 14, rot: -0.6 });
+    // checkpoint flanking the inside of the gate approach (the palisade is
+    // r = 26 and the gate faces +X, so these sit at r ~ 17 with the lane clear)
+    FIXTURES.push({ kind: 'barricade', x: s.x + 17.5, z: s.z - 4.2, rot: 0.22 });
+    FIXTURES.push({ kind: 'barricade', x: s.x + 17.5, z: s.z + 5.0, rot: -0.18 });
+    FIXTURES.push({ kind: 'dumpster', x: s.x - 9.5, z: s.z + 5.5, rot: 0.9 });
+    FIXTURES.push({ kind: 'scrap', x: s.x + 5.5, z: s.z + 2.5, rot: 0.5, seed: 111 });
+    FIXTURES.push({ kind: 'haybales', x: s.x + 9.5, z: s.z - 5.5, rot: 1.3 });
+    FIXTURES.push({ kind: 'antibiotics', x: s.x - 4.5, z: s.z + 6.0, rot: 0.7 });
+    FIXTURES.push({ kind: 'haybales', x: s.x - 16.5, z: s.z + 15, rot: 0.2 });
+    // ground litter: the interior of a lived-in camp is never swept clean.
+    // Fitted inside r < 22 so they never poke through the palisade.
+    for (let i = 0; i < 18; i++) {
+      const a = rng.next() * Math.PI * 2;
+      const rr = Math.sqrt(rng.next()) * 21.5;
+      FIXTURES.push({
+        kind: 'debris',
+        x: s.x + Math.cos(a) * rr,
+        z: s.z + Math.sin(a) * rr,
+        rot: rng.next() * 6.283,
+        seed: rng.int(1, 99999),
+      });
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = rng.next() * Math.PI * 2;
+      const rr = Math.sqrt(rng.next()) * 20;
+      FIXTURES.push({
+        kind: 'trashpiles',
+        x: s.x + Math.cos(a) * rr,
+        z: s.z + Math.sin(a) * rr,
+        rot: rng.next() * 6.283,
+        seed: rng.int(1, 99999),
+      });
+    }
     ZONES.push({ id: 'base', name: s.name, x: s.x, z: s.z, r: 55 });
     NPC_ANCHORS.push({ base: true, id: 'shen', x: s.x + 8, z: s.z + 4, rot: 2.2 });
     NPC_ANCHORS.push({ base: true, id: 'liangzi', x: s.x - 10, z: s.z + 12, rot: 1.1 });

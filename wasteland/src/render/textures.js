@@ -205,7 +205,7 @@ function genAsphalt(seed = 11, size = 512) {
   return { map: albedo, normalMap: heightToNormal(height, 1.6), roughnessMap: rough };
 }
 
-function genConcrete(seed = 21, size = 512, tint = [150, 143, 130]) {
+function genConcrete(seed = 21, size = 512, tint = [112, 106, 97]) {
   const rng = new RNG(seed);
   const albedo = imageDataFill(size, size, (x, y) => {
     const u = x / size * 6, v = y / size * 6;
@@ -630,7 +630,7 @@ function genWindowGlass(seed = 141, size = 256) {
 const RECIPES = {
   asphalt: () => genAsphalt(11),
   concrete: () => genConcrete(21),
-  concreteRed: () => genConcrete(27, 512, [140, 120, 112]),
+  concreteRed: () => genConcrete(27, 512, [104, 88, 82]),
   dirt: () => genDirt(31),
   gravel: () => genGravel(41),
   plaster: () => genPlaster(51),

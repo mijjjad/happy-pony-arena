@@ -118,32 +118,32 @@ const PALETTES = {
   night: {
     top: new THREE.Color(0x070b14), horizon: new THREE.Color(0x18222e), ground: new THREE.Color(0x070707),
     fog: new THREE.Color(0x111820), hemiSky: new THREE.Color(0x38496066), hemiGround: new THREE.Color(0x14161a),
-    sun: new THREE.Color(0xa8bede), sunI: 0.16, hemiI: 0.55, exposure: 1.25, amb: 0.5,
+    sun: new THREE.Color(0xa8bede), sunI: 0.10, hemiI: 0.34, exposure: 1.55, amb: 0.28,
   },
   dawn: {
     top: new THREE.Color(0x35507a), horizon: new THREE.Color(0xd8a078), ground: new THREE.Color(0x242220),
     fog: new THREE.Color(0x9aa4ac), hemiSky: new THREE.Color(0x9ab0cc), hemiGround: new THREE.Color(0x4a4238),
-    sun: new THREE.Color(0xffb878), sunI: 2.2, hemiI: 0.9, exposure: 1.12, amb: 0.55,
+    sun: new THREE.Color(0xffb878), sunI: 1.45, hemiI: 0.72, exposure: 1.20, amb: 0.50,
   },
   morning: {
     top: new THREE.Color(0x5a82ac), horizon: new THREE.Color(0xc4c0ae), ground: new THREE.Color(0x3a3630),
     fog: new THREE.Color(0xaab2b4), hemiSky: new THREE.Color(0xaac2da), hemiGround: new THREE.Color(0x5a5042),
-    sun: new THREE.Color(0xfff0d4), sunI: 3.6, hemiI: 1.1, exposure: 1.05, amb: 0.6,
+    sun: new THREE.Color(0xfff0d4), sunI: 1.95, hemiI: 0.50, exposure: 1.06, amb: 0.25,
   },
   noon: {
     top: new THREE.Color(0x5a88bc), horizon: new THREE.Color(0xbcc4c0), ground: new THREE.Color(0x3e3a34),
     fog: new THREE.Color(0xb4bab8), hemiSky: new THREE.Color(0xb4cce2), hemiGround: new THREE.Color(0x60564a),
-    sun: new THREE.Color(0xfffaf0), sunI: 4.4, hemiI: 1.25, exposure: 1.0, amb: 0.65,
+    sun: new THREE.Color(0xfffaf0), sunI: 2.15, hemiI: 0.52, exposure: 1.05, amb: 0.26,
   },
   dusk: {
     top: new THREE.Color(0x3a4a74), horizon: new THREE.Color(0xd88e62), ground: new THREE.Color(0x282420),
     fog: new THREE.Color(0x9a8e84), hemiSky: new THREE.Color(0x8a98b0), hemiGround: new THREE.Color(0x4a3e30),
-    sun: new THREE.Color(0xffa464), sunI: 2.4, hemiI: 0.85, exposure: 1.12, amb: 0.5,
+    sun: new THREE.Color(0xffa464), sunI: 1.70, hemiI: 0.86, exposure: 1.28, amb: 0.62,
   },
   deepDusk: {
     top: new THREE.Color(0x1c2a48), horizon: new THREE.Color(0x8a5a44), ground: new THREE.Color(0x141210),
     fog: new THREE.Color(0x5a5550), hemiSky: new THREE.Color(0x5a6a84), hemiGround: new THREE.Color(0x322a22),
-    sun: new THREE.Color(0xff7a44), sunI: 0.8, hemiI: 0.55, exposure: 1.2, amb: 0.42,
+    sun: new THREE.Color(0xff7a44), sunI: 0.48, hemiI: 0.62, exposure: 1.42, amb: 0.54,
   },
 };
 
@@ -402,13 +402,16 @@ void main() {
 
   // grade: lift shadows toward cold blue-green, keep highlights warm/neutral
   float l = dot(col, vec3(0.299, 0.587, 0.114));
-  vec3 shadows = vec3(0.035, 0.048, 0.048);
-  col = col + shadows * (1.0 - smoothstep(0.0, 0.35, l));
+  // Previously a constant teal value was ADDED to every dark pixel, which
+  // lifted the blacks into a milky haze and muted the whole image. Lift only
+  // very slightly, and keep it neutral.
+  vec3 shadows = vec3(0.012, 0.013, 0.014);
+  col = col + shadows * (1.0 - smoothstep(0.0, 0.28, l));
   col *= tint;
   // saturation
   col = mix(vec3(l), col, saturation);
-  // vignette
-  float v = smoothstep(0.95, 0.25, length(dir) * 1.35);
+  // vignette: gentle, only in the far corners
+  float v = smoothstep(1.30, 0.45, length(dir) * 1.15);
   col *= mix(1.0, v, vignette);
   // damage flash
   col = mix(col, vec3(0.42, 0.02, 0.015), clamp(damage * 0.55, 0.0, 0.7));
@@ -418,7 +421,13 @@ void main() {
   col += g * grain;
   // gentle contrast S-curve
   col = clamp(col, 0.0, 1.0);
-  col = col * col * (3.0 - 2.0 * col) * 0.12 + col * 0.88;
+  // Filmic-ish S-curve. Was 0.05, which left the whole frame flat and grey;
+  // 0.22 restores separation between the dirt, the palisade and the sky
+  // without crushing the shadows into the old milky lift.
+  col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.78;
+  // keep a little colour in the highlights instead of letting them bleach out
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(lum), col, 1.0 + smoothstep(0.55, 1.0, lum) * 0.14);
   // final encode: our render target is linear, the canvas expects sRGB
   gl_FragColor = vec4(linearToSRGB(col), 1.0);
 }`;
@@ -440,7 +449,7 @@ export function makePostPipeline(renderer, scene, camera) {
     vertexShader: POST_VERT, fragmentShader: COMPOSITE_FRAG,
     uniforms: {
       tDiffuse: { value: rtScene.texture }, tBloom: { value: rtA.texture },
-      time: { value: 0 }, vignette: { value: 0.38 }, grain: { value: 0.018 },
+      time: { value: 0 }, vignette: { value: 0.20 }, grain: { value: 0.018 },
       saturation: { value: 0.98 }, tint: { value: new THREE.Color(1.01, 0.995, 0.975) },
       damage: { value: 0 }, cold: { value: 0 }, exposure: { value: 1.0 },
     },

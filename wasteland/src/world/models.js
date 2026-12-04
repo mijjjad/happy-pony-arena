@@ -1020,19 +1020,68 @@ export function buildFixture(f, rng) {
       const sp = W(4, -6);
       ctx.box('wood', 1.2, 1.0, 0.8, sp.x, 0.5, sp.z, -0.2);
       anchors.push({ x: sp.x, y: 1.0, z: sp.z, kind: 'storage', label: '储物箱' });
-      // watch post
+      // watch post: two uprights, a crossbeam, and a canvas shade that sits ON
+      // the posts. (The canopy used to be placed at W(0,-20) while the posts
+      // stood at W(0,-10) -- a sheet of cloth hanging in mid-air.)
       const tp = W(0, -10);
-      ctx.box('wood', 0.3, 4.2, 0.3, tp.x - 1.4, 2.1, tp.z);
-      ctx.box('wood', 0.3, 4.2, 0.3, tp.x + 1.4, 2.1, tp.z);
-      ctx.box('wood', 3.4, 0.2, 0.2, tp.x, 4.2, tp.z);
-      const fl = W(0, -20);
-      ctx.box('cloth', 4.4, 0.15, 3.2, fl.x, 4.0, fl.z, 0.2);
+      for (const ox of [-1.5, 1.5]) {
+        const p = W(ox, -10);
+        ctx.box('woodDark', 0.28, 4.3, 0.28, p.x, 2.15, p.z);
+        // angled leg braces back toward the ground
+        bucketAdd(bucket, 'wood', uvBox(0.10, 0.10, 2.3, 'wood'), M(p.x + ox * 0.30, 1.1, p.z + 0.75, 0.25, 0.62, 0));
+      }
+      ctx.box('woodDark', 3.6, 0.22, 0.24, tp.x, 4.24, tp.z);
+      // taught canvas roof, slightly pitched
+      for (let i = 0; i < 5; i++) {
+        const t = (i / 4 - 0.5);
+        ctx.box('cloth', 4.2, 0.06, 0.62, tp.x, 4.42 + Math.cos(t * 2.2) * 0.10, tp.z + t * 2.8, 0.2);
+      }
+      // two tie-downs to the beams
+      for (const ox of [-1.9, 1.9]) ctx.box('cloth', 0.05, 0.55, 0.05, tp.x + ox, 4.02, tp.z + 1.3, 0.2);
       break;
     }
     case 'barricade': {
-      ctx.box('concrete', 3.0, 1.0, 0.6, f.x, 0.5, f.z, R);
-      ctx.box('wood', 2.6, 0.18, 0.18, f.x, 1.15, f.z, R + 0.1);
-      bucketAdd(bucket, 'rustMetal', new THREE.CylinderGeometry(0.5, 0.5, 0.1, 10), M(f.x - 1.2, 1.1, f.z, R, Math.PI / 2));
+      // Improvised checkpoint: a row of sandbags, two crossed timber chevaux
+      // de frise, a coil of razor wire and a leaning warning board. (This was
+      // a single solid 3.0 x 1.0 x 0.6 concrete slab, which read as a grey
+      // monolith growing straight out of the dirt.)
+      const nb = 9;
+      for (let i = 0; i < nb; i++) {
+        const t = (i / (nb - 1) - 0.5) * 2.9;
+        const p = W(t, 0);
+        const row = i % 2;
+        ctx.decor('sandbag', 0.56, 0.26, 0.38, p.x, 0.14 + row * 0.24, p.z, R + rng.range(-0.1, 0.1));
+      }
+      // second course, inset
+      for (let i = 0; i < nb - 1; i++) {
+        const t = (i / (nb - 2) - 0.5) * 2.5;
+        const p = W(t, 0.03);
+        ctx.decor('sandbag', 0.54, 0.24, 0.36, p.x, 0.60, p.z, R + rng.range(-0.12, 0.12));
+      }
+      // crossed timber hurdles
+      for (const off of [-0.95, 0.95]) {
+        for (const sgn of [-1, 1]) {
+          const p = W(off, 0.55);
+          bucketAdd(bucket, 'wood', uvBox(0.09, 1.75, 0.09, 'wood'),
+            M(p.x, 0.80, p.z, R + Math.PI / 4 * sgn + 0.35, 0.62 * sgn, 0));
+        }
+        const q = W(off, 0.55);
+        bucketAdd(bucket, 'rustMetal', uvCylinder(0.03, 0.03, 1.6, 6, 'rustMetal'),
+          M(q.x, 0.95, q.z, R + 1.2, Math.PI / 2, 0));
+      }
+      // razor wire coil lying along the base
+      for (let i = 0; i < 5; i++) {
+        const p = W(-1.1 + i * 0.55, -0.62);
+        bucketAdd(bucket, 'rustMetal', new THREE.TorusGeometry(0.34, 0.018, 4, 9),
+          M(p.x, 0.30, p.z, R + rng.range(-0.5, 0.5), Math.PI / 2, rng.range(-0.4, 0.4)));
+      }
+      // warning board on a stake
+      {
+        const p = W(1.45, 0.1);
+        bucketAdd(bucket, 'woodDark', uvBox(0.07, 1.15, 0.07, 'woodDark'), M(p.x, 0.58, p.z, R));
+        bucketAdd(bucket, 'wood', uvBox(0.62, 0.44, 0.05, 'wood'), M(p.x, 1.20, p.z, R + 0.18, 0, 0.07));
+      }
+      colliders.push({ cx: f.x, cy: 0.45, cz: f.z, hw: 1.55, hh: 0.45, hd: 0.5, ry: R });
       break;
     }
     case 'busstop': {
@@ -1075,6 +1124,187 @@ export function buildFixture(f, rng) {
       ctx.decor('cloth', 1.6 * s, 0.1, 1.6 * s, f.x, 0.05, f.z, R);
       colliders.push({ cx: f.x, cy: 0.9, cz: f.z, hw: 1.4 * s, hh: 0.9, hd: 1.4 * s, ry: R });
       anchorW(anchors, W, 0, 0, 'tent', '帐篷');
+      break;
+    }
+    case 'shackHut': {
+      // Scrap shack: pallet walls, tarpaper roof, a real door and a stove pipe.
+      // Every part is placed through W(), which rotates the local offset by R.
+      // (The walls used to be placed at f.x +/- w in world space, so at any
+      // non-zero rotation all four collapsed through the centre into one solid
+      // grey block.)
+      const w = f.w || 3.4, d = f.d || 2.9, h = f.h || 2.5;
+      const at = W;
+      // wall studs, so the walls read as planks rather than a single slab
+      const studs = Math.max(4, Math.round(w / 0.62));
+      for (const sz of [-1, 1]) {
+        const n = Math.max(3, studs);
+        for (let i = 0; i < n; i++) {
+          const lx = -w / 2 + (i + 0.5) * w / n;
+          const p = at(lx, sz * d / 2);
+          const hh = h * rng.range(0.94, 1.03);
+          bucketAdd(bucket, 'woodDark', uvBox(w / n * 0.94, hh, 0.075, 'woodDark'),
+            M(p.x, hh / 2, p.z, R, rng.range(-0.012, 0.012), rng.range(-0.02, 0.02)));
+        }
+      }
+      for (const sx of [-1, 1]) {
+        const n = Math.max(3, Math.round(d / 0.62));
+        for (let i = 0; i < n; i++) {
+          const lz = -d / 2 + (i + 0.5) * d / n;
+          const p = at(sx * w / 2, lz);
+          const hh = h * rng.range(0.94, 1.03);
+          bucketAdd(bucket, 'woodDark', uvBox(0.075, hh, d / n * 0.94, 'woodDark'),
+            M(p.x, hh / 2, p.z, R, rng.range(-0.012, 0.012), rng.range(-0.02, 0.02)));
+        }
+      }
+      // corner posts, a cut above the plank tops
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const p = at(sx * w / 2, sz * d / 2);
+        ctx.box('woodDark', 0.16, h + 0.18, 0.16, p.x, (h + 0.18) / 2, p.z, R);
+      }
+      // tarpaper roof, slightly oversized, gently sagging, plus fascia boards
+      bucketAdd(bucket, 'charcoal', uvBox(w + 0.8, 0.10, d + 0.8, 'asphalt'),
+        M(f.x, h + 0.10, f.z, R, 0.045, rng.range(-0.03, 0.03)));
+      for (const sz of [-1, 1]) {
+        const p = at(0, sz * (d / 2 + 0.32));
+        bucketAdd(bucket, 'wood', uvBox(w + 0.8, 0.16, 0.08, 'wood'), M(p.x, h + 0.02, p.z, R));
+      }
+      // door frame + door on the +z face
+      {
+        const p = at(0.55, d / 2 + 0.06);
+        bucketAdd(bucket, 'wood', uvBox(1.02, 1.98, 0.07, 'wood'), M(p.x, 0.99, p.z, R));
+        bucketAdd(bucket, 'woodDark', uvBox(0.86, 1.86, 0.05, 'woodDark'), M(p.x, 0.93, p.z + 0.02, R));
+      }
+      // corrugated patch and a broken window
+      {
+        const p1 = at(-w * 0.30, d / 2 + 0.03);
+        bucketAdd(bucket, 'corrugated', uvBox(1.15, 1.0, 0.05, 'corrugated'), M(p1.x, 1.45, p1.z, R));
+        const p2 = at(w * 0.28, d / 2 + 0.03);
+        bucketAdd(bucket, 'glassBroken', uvBox(0.52, 0.5, 0.05, 'glassBroken'), M(p2.x, 1.42, p2.z, R));
+      }
+      // stove pipe through the roof
+      {
+        const p = at(w * 0.3, -d * 0.2);
+        bucketAdd(bucket, 'metalDark', uvCylinder(0.07, 0.085, 1.35, 8, 'concrete'), M(p.x, h + 0.75, p.z, 0));
+        bucketAdd(bucket, 'metalDark', uvCylinder(0.16, 0.10, 0.18, 8, 'concrete'), M(p.x, h + 1.40, p.z, 0));
+      }
+      colliders.push({ cx: f.x, cy: h / 2, cz: f.z, hw: w / 2, hh: h / 2, hd: d / 2, ry: R });
+      anchors.push({ x: f.x, y: 1.0, z: f.z + d / 2, kind: 'shelter', label: '棚屋' });
+      break;
+    }
+    case 'vegPatch': {
+      // Turned soil with cabbage rows, a low fence and two water butts.
+      const w = f.w || 5.5, d = f.d || 4.2;
+      bucketAdd(bucket, 'dirt', uvBox(w, 0.16, d, 'dirt'), M(f.x, 0.03, f.z, R));
+      const rows = Math.max(3, Math.round(d / 0.75));
+      for (let r = 0; r < rows; r++) {
+        const rz = -d / 2 + (r + 0.5) * d / rows;
+        ctx.decor('dirt', w * 0.92, 0.10, 0.22, f.x, 0.11, f.z + rz, R);
+        const n = Math.max(3, Math.round(w / 0.7));
+        for (let i = 0; i < n; i++) {
+          const rx = -w / 2 + (i + 0.5) * w / n;
+          const px = f.x + rx * Math.cos(R) + rz * Math.sin(R);
+          const pz = f.z - rx * Math.sin(R) + rz * Math.cos(R);
+          // leafy head
+          const lg = new THREE.SphereGeometry(rng.range(0.13, 0.20), 7, 5);
+          bucketAdd(bucket, 'leaf1', lg, M(px, 0.18, pz, rng.next() * 6.28, 0, 0, 1, 0.7, 1));
+        }
+      }
+      // low kerb fence on two sides
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 7; i++) {
+          const t = (i / 6 - 0.5);
+          const fx = f.x + t * w * Math.cos(R) + side * (d / 2) * Math.sin(R);
+          const fz = f.z - t * w * Math.sin(R) + side * (d / 2) * Math.cos(R);
+          bucketAdd(bucket, 'woodDark', uvBox(0.06, 0.7, 0.06, 'wood'),
+            M(fx, 0.33, fz, R, rng.range(-0.08, 0.08), rng.range(-0.08, 0.08)));
+        }
+      }
+      // water butts
+      for (const sx of [-1, 1]) {
+        const bx = f.x + sx * (w / 2 + 0.8) * Math.cos(R);
+        const bz = f.z - sx * (w / 2 + 0.8) * Math.sin(R);
+        bucketAdd(bucket, 'rustMetal', uvCylinder(0.32, 0.34, 0.95, 10, 'concrete'), M(bx, 0.475, bz, 0));
+      }
+      anchors.push({ x: f.x, y: 0.2, z: f.z, kind: 'garden', label: '菜地' });
+      break;
+    }
+    case 'animalPen': {
+      // Chicken pen: wattle hurdles, a coop on legs, a feed trough.
+      const w = f.w || 4.6, d = f.d || 3.4;
+      // hurdle walls: woven withies
+      const per = 2 * (w + d);
+      const posts = Math.round(per / 0.55);
+      for (let i = 0; i < posts; i++) {
+        let t = i / posts * per;
+        let lx, lz, ry;
+        if (t < w) { lx = -w / 2 + t; lz = -d / 2; ry = 0; }
+        else if (t < w + d) { lx = w / 2; lz = -d / 2 + (t - w); ry = Math.PI / 2; }
+        else if (t < 2 * w + d) { lx = w / 2 - (t - w - d); lz = d / 2; ry = 0; }
+        else { lx = -w / 2; lz = d / 2 - (t - 2 * w - d); ry = Math.PI / 2; }
+        const px = f.x + lx * Math.cos(R) + lz * Math.sin(R);
+        const pz = f.z - lx * Math.sin(R) + lz * Math.cos(R);
+        const hh = rng.range(1.0, 1.25);
+        bucketAdd(bucket, 'wood', uvBox(0.055, hh, 0.055, 'wood'), M(px, hh / 2, pz, R + ry, rng.range(-0.06, 0.06), rng.range(-0.06, 0.06)));
+        // horizontal withies every 25 cm
+        if (i % 2 === 0) {
+          const seg = per / posts;
+          for (let k = 1; k <= 3; k++) {
+            bucketAdd(bucket, 'wood', uvBox(seg + 0.05, 0.03, 0.03, 'wood'),
+              M(px, k * 0.28, pz, R + ry + Math.PI / 2, 0, rng.range(-0.04, 0.04)));
+          }
+        }
+      }
+      // coop on stilts
+      const cxp = f.x + w * 0.22 * Math.cos(R), czp = f.z - w * 0.22 * Math.sin(R);
+      for (const o of [[-0.7, -0.55], [0.7, -0.55], [-0.7, 0.55], [0.7, 0.55]]) {
+        ctx.box('woodDark', 0.09, 0.85, 0.09, cxp + o[0], 0.42, czp + o[1], R);
+      }
+      ctx.box('wood', 1.7, 0.9, 1.3, cxp, 1.3, czp, R);
+      bucketAdd(bucket, 'corrugated', uvBox(2.0, 0.1, 1.6, 'corrugated'), M(cxp, 1.78, czp, R, 0.06, 0));
+      ctx.decor('woodDark', 0.5, 0.55, 0.06, cxp, 1.15, czp + 0.66 * Math.cos(R), R);
+      // feed trough
+      ctx.box('woodDark', 1.1, 0.22, 0.3, f.x - w * 0.25, 0.11, f.z + d * 0.3, R);
+      colliders.push({ cx: cxp, cy: 1.3, cz: czp, hw: 0.9, hh: 0.5, hd: 0.7, ry: R });
+      anchors.push({ x: f.x, y: 0.4, z: f.z, kind: 'pen', label: '鸡圈' });
+      break;
+    }
+    case 'watchPlatform': {
+      // Raised lookout: 4 posts, braced legs, plank deck, sandbag parapet.
+      const h = f.h || 4.4, w = 2.6;
+      for (const o of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const px = f.x + o[0] * w / 2 * Math.cos(R) + o[1] * w / 2 * Math.sin(R);
+        const pz = f.z - o[0] * w / 2 * Math.sin(R) + o[1] * w / 2 * Math.cos(R);
+        bucketAdd(bucket, 'bark', uvCylinder(0.10, 0.13, h + 0.6, 7, 'bark'), M(px, (h + 0.6) / 2, pz, 0, rng.range(-0.03, 0.03), rng.range(-0.03, 0.03)));
+        // diagonal brace, pulled toward the tower centre (not toward the world
+        // origin -- multiplying the absolute px/pz threw it metres away)
+        const bx = f.x + (px - f.x) * 0.55, bz = f.z + (pz - f.z) * 0.55;
+        bucketAdd(bucket, 'wood', uvBox(0.07, 0.07, h * 1.02, 'wood'),
+          M(bx, h * 0.38, bz, R + Math.atan2(o[0], o[1]) + 0.6, 0.40, 0));
+      }
+      // deck
+      ctx.box('wood', w + 0.8, 0.14, w + 0.8, f.x, h, f.z, R);
+      // parapet of sandbags and planks
+      for (const side of [0, 1, 2, 3]) {
+        const a = R + side * Math.PI / 2;
+        for (let i = 0; i < 5; i++) {
+          const t = (i / 4 - 0.5) * (w + 0.5);
+          const px = f.x + Math.cos(a) * (w / 2 + 0.3) + Math.sin(a) * t;
+          const pz = f.z - Math.sin(a) * (w / 2 + 0.3) + Math.cos(a) * t;
+          ctx.decor('sandbag', 0.55, 0.26, 0.38, px, h + 0.2, pz, a + rng.range(-0.12, 0.12));
+          if (i % 2 === 0) ctx.decor('sandbag', 0.52, 0.24, 0.36, px, h + 0.45, pz, a + rng.range(-0.12, 0.12));
+        }
+      }
+      // ladder on one face
+      const lx = f.x + Math.cos(R) * (w / 2 + 0.55), lz = f.z - Math.sin(R) * (w / 2 + 0.55);
+      for (const o of [-0.24, 0.24]) {
+        bucketAdd(bucket, 'wood', uvBox(0.07, h + 0.9, 0.07, 'wood'),
+          M(lx + Math.sin(R) * o, (h + 0.9) / 2, lz + Math.cos(R) * o, R));
+      }
+      for (let i = 1; i < 9; i++) {
+        bucketAdd(bucket, 'wood', uvBox(0.07, 0.06, 0.5, 'wood'), M(lx, i * (h + 0.7) / 9, lz, R));
+      }
+      colliders.push({ cx: f.x, cy: h / 2, cz: f.z, hw: w / 2 + 0.2, hh: h / 2, hd: w / 2 + 0.2, ry: R });
+      anchors.push({ x: f.x, y: h + 0.2, z: f.z, kind: 'lookout', label: '瞭望台' });
       break;
     }
     case 'policecar': {
@@ -1256,13 +1486,77 @@ export function buildFixture(f, rng) {
       break;
     }
     case 'truck': {
-      ctx.box('metalDark', 2.4, 2.8, 7.0, f.x, 1.8, f.z + 0.6, R);
-      ctx.box('concrete', 2.2, 1.6, 2.0, f.x, 1.1, f.z - 3.2, R);
-      for (const o of [[-1.2, -2.8], [1.2, -2.8], [-1.2, 1.8], [1.2, 1.8]]) {
-        const g = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 12);
-        bucketAdd(bucket, 'tire', g, M(f.x + o[0], 0.5, f.z + o[1], R, 0, Math.PI / 2));
+      // Flatbed lorry, half stripped for parts. The old version was a single
+      // 2.4 x 2.8 x 7.0 metalDark box -- an untextured grey slab parked in the
+      // middle of the camp. Build it out of chassis, cab, bed and wheels.
+      const w = 2.3, H = {
+        chassisY: 0.86,
+      };
+      const at = W;
+      // chassis rails
+      for (const sx of [-0.72, 0.72]) {
+        const p = at(sx, 0.1);
+        ctx.box('rustMetal', 0.16, 0.26, 6.4, p.x, H.chassisY, p.z, R);
       }
-      colliders.push({ cx: f.x, cy: 1.6, cz: f.z, hw: 1.3, hh: 1.6, hd: 3.6, ry: R });
+      // flatbed deck + side stakes
+      {
+        const p = at(0, 1.35);
+        ctx.box('wood', w + 0.3, 0.14, 4.4, p.x, 1.16, p.z, R);
+        for (const sx of [-1, 1]) {
+          for (let i = 0; i < 6; i++) {
+            const q = at(sx * (w / 2 + 0.1), -0.7 + i * 0.75);
+            ctx.box('woodDark', 0.10, 0.72, 0.10, q.x, 1.60, q.z, R);
+          }
+          const r2 = at(sx * (w / 2 + 0.1), 1.35);
+          ctx.box('wood', 0.09, 0.14, 4.2, r2.x, 1.94, r2.z, R);
+        }
+      }
+      // cab: cowl, roof, cracked glass, doors
+      {
+        const p = at(0, -1.85);
+        ctx.box('metalDark', w, 0.95, 2.05, p.x, 1.30, p.z, R);      // lower body
+        const r3 = at(0, -1.95);
+        ctx.box('metalDark', w - 0.12, 0.72, 1.75, r3.x, 2.12, r3.z, R); // greenhouse
+        const rf = at(0, -2.05);
+        ctx.box('metalDark', w - 0.05, 0.12, 1.6, rf.x, 2.53, rf.z, R);  // roof
+        for (const sx of [-1, 1]) {
+          const g1 = at(sx * (w / 2 - 0.03), -1.95);
+          bucketAdd(bucket, 'glassBroken', uvBox(0.04, 0.6, 1.5, 'glassBroken'), M(g1.x, 2.10, g1.z, R));
+          const d1 = at(sx * (w / 2 + 0.01), -1.6);
+          bucketAdd(bucket, 'rustMetal', uvBox(0.03, 0.8, 0.9, 'rustMetal'), M(d1.x, 1.32, d1.z, R));
+        }
+        // windscreen, mostly gone
+        const ws = at(0, -2.92);
+        bucketAdd(bucket, 'glassBroken', uvBox(w - 0.2, 0.62, 0.04, 'glassBroken'), M(ws.x, 2.10, ws.z, R));
+        // grille + headlights
+        const gr = at(0, -2.98);
+        bucketAdd(bucket, 'rustMetal', uvBox(w - 0.15, 0.55, 0.10, 'rustMetal'), M(gr.x, 1.20, gr.z, R));
+        for (const sx of [-0.76, 0.76]) {
+          const hl = at(sx, -3.02);
+          bucketAdd(bucket, 'glassBroken', uvCylinder(0.16, 0.16, 0.09, 10, 'glassBroken'), M(hl.x, 1.38, hl.z, 0, Math.PI / 2, 0));
+        }
+        // bonnet hinge propped open -- stripped engine underneath
+        const bn = at(0, -2.5);
+        bucketAdd(bucket, 'metalDark', uvBox(w - 0.1, 0.09, 1.15, 'metalDark'), M(bn.x, 1.95, bn.z, R, -1.02, 0));
+      }
+      // wheels: two axles, front one missing a rim
+      for (const o of [[-1.16, -2.1], [1.16, -2.1], [-1.16, 1.55], [1.16, 1.55]]) {
+        const p = at(o[0], o[1]);
+        bucketAdd(bucket, 'tire', new THREE.CylinderGeometry(0.52, 0.52, 0.38, 14), M(p.x, 0.55, p.z, R, 0, Math.PI / 2));
+        bucketAdd(bucket, 'rustMetal', new THREE.CylinderGeometry(0.28, 0.28, 0.40, 10), M(p.x, 0.55, p.z, R, 0, Math.PI / 2));
+      }
+      // a spare leaning on the bed
+      {
+        const p = at(-w / 2 - 0.6, 2.3);
+        bucketAdd(bucket, 'tire', new THREE.CylinderGeometry(0.54, 0.54, 0.34, 14), M(p.x, 0.56, p.z, R + 0.3, 0, Math.PI / 2 - 0.22));
+      }
+      // jack stands under the raised front end
+      for (const sx of [-0.7, 0.7]) {
+        const p = at(sx, -2.1);
+        ctx.box('rustMetal', 0.14, 0.72, 0.14, p.x, 0.36, p.z, R);
+      }
+      colliders.push({ cx: f.x, cy: 1.4, cz: f.z, hw: 1.3, hh: 1.4, hd: 3.4, ry: R });
+      anchors.push({ x: f.x, y: 1.3, z: f.z + 1.4, kind: 'truck', label: '卡车' });
       break;
     }
     case 'silo': {
@@ -1498,8 +1792,53 @@ export function buildFixture(f, rng) {
       ctx.light(0xffb060, 0.9, 8, f.x, 1.3, f.z);
       break;
     }
+    case 'scrap': {
+      // A heap of salvaged sheet metal, pipe ends and a torn tyre -- what a
+      // survivor drags back to camp and dumps by the gate. (There used to be no
+      // case for this at all, so every unknown kind fell through to the
+      // 1x1x1 concrete placeholder in `default` below and rendered as a pale
+      // grey cube sitting in the middle of the camp.)
+      // Keep the heap low and shaggy. Wide flat plates stacked on a slope read
+      // as a single grey slab from any distance, which is worse than nothing.
+      const n = 11;
+      for (let i = 0; i < n; i++) {
+        const a = rng.next() * 6.283;
+        const rr = Math.sqrt(rng.next()) * 0.85;
+        const p = W(Math.cos(a) * rr, Math.sin(a) * rr);
+        const key = i % 3 === 0 ? 'rustMetal' : (i % 3 === 1 ? 'metalDark' : 'woodDark');
+        // short, narrow offcuts rather than sheets
+        const w = rng.range(0.22, 0.62), hh = rng.range(0.03, 0.06), dd = rng.range(0.16, 0.42);
+        bucketAdd(bucket, key, uvBox(w, hh, dd, key),
+          M(p.x, 0.04 + i * 0.022, p.z, rng.next() * 6.283,
+            rng.range(-0.45, 0.45), rng.range(-0.4, 0.4)));
+      }
+      // dented cans and a twisted length of rebar poking out of the pile
+      for (let i = 0; i < 5; i++) {
+        const p = W(rng.range(-0.7, 0.7), rng.range(-0.7, 0.7));
+        bucketAdd(bucket, 'rustMetal', uvCylinder(0.055, 0.06, rng.range(0.10, 0.16), 8, 'rustMetal'),
+          M(p.x, rng.range(0.05, 0.20), p.z, rng.next() * 3, Math.PI / 2 - 0.3, 0));
+      }
+      for (let i = 0; i < 3; i++) {
+        const p = W(rng.range(-0.5, 0.5), rng.range(-0.5, 0.5));
+        bucketAdd(bucket, 'rustMetal', uvCylinder(0.016, 0.016, rng.range(0.9, 1.5), 5, 'rustMetal'),
+          M(p.x, rng.range(0.18, 0.33), p.z, rng.next() * 6.3, Math.PI / 2 + rng.range(-0.35, 0.35), rng.range(-0.5, 0.5)));
+      }
+      // a torn tyre and a bent bicycle wheel leaning on the heap
+      bucketAdd(bucket, 'tire', new THREE.CylinderGeometry(0.31, 0.31, 0.19, 12),
+        M(f.x + 0.72, 0.10, f.z - 0.48, R + 0.4, Math.PI / 2 - 0.12, 0));
+      {
+        const p = W(-0.75, 0.35);
+        bucketAdd(bucket, 'rustMetal', new THREE.TorusGeometry(0.31, 0.017, 4, 14),
+          M(p.x, 0.32, p.z, R + 1.1, Math.PI / 2 - 0.22, 0.18));
+      }
+      colliders.push({ cx: f.x, cy: 0.22, cz: f.z, hw: 0.95, hh: 0.22, hd: 0.95, ry: R });
+      break;
+    }
     default: {
-      ctx.box('concrete', 1, 1, 1, f.x, 0.5, f.z, R);
+      // Unknown fixture kinds draw NOTHING. They used to fall back to a 1x1x1
+      // concrete cube, which quietly littered the world with pale grey blocks
+      // wherever a kind name was misspelled.
+      break;
     }
   }
 

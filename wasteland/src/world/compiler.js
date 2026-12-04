@@ -102,6 +102,15 @@ export function compileWorld(scene, onProgress = () => {}) {
       const pz = st.rot ? st.z : st.z + off;
       const h = terrainHeight(px, pz);
       const geo = uvBox(st.rot ? along / nTiles : across, 0.1, st.rot ? across : along / nTiles, 'asphalt');
+      // Each 8 m tile carried a full copy of the asphalt texture, so the seams
+      // between tiles read as a hard checkerboard grid down every street.
+      // Nudge the UVs per tile so the repeat never lands on the same phase.
+      {
+        const uvA = geo.attributes.uv;
+        const ou = (si * 0.37 + t * 0.61) % 1, ov = (si * 0.71 + t * 0.29) % 1;
+        for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) + ou, uvA.getY(i) + ov);
+        uvA.needsUpdate = true;
+      }
       const mtx = new THREE.Matrix4().makeTranslation(px, h + 0.04, pz);
       let arr = cellBucket.get('asphalt');
       if (!arr) { arr = []; cellBucket.set('asphalt', arr); }
@@ -187,7 +196,7 @@ export function groundColor(x, z, h, slope) {
   const site = siteAt(x, z);
   let col = new THREE.Color();
   const grass = GRASS_HIGH.clone().lerp(GRASS_DRY, clamp(n2 * 1.4, 0, 1));
-  if (rd < 7 && h > WORLD.waterLevel + 0.4) {
+  if (rd < 7 && h > WORLD.waterLevel + 0.4 && !(site && site.type === 'base')) {
     return ROAD_C.clone().offsetHSL(0, 0, (n - 0.5) * 0.06).toArray();
   }
   // site grounds
@@ -203,6 +212,30 @@ export function groundColor(x, z, h, slope) {
         return MUD_C.clone().lerp(DIRT_C, n * 0.5).toArray();
       case 'refugee':
         return DIRT_C.clone().offsetHSL(0, 0, (n - 0.5) * 0.1).toArray();
+      case 'base': {
+        // A camp people live in is packed, trampled earth inside the palisade,
+        // fading out through mud to the dry grass beyond. Note: no offsetHSL
+        // here -- Color offsets operate in linear space, and a lightness
+        // offset of 0.13 on an already-dark soil drove it to near-black
+        // (measured vertex colour #080807, which read as bare shadow).
+        // The camp straddles a through-road (roadDistance is ~5 m at centre),
+        // so a large part of the interior was being painted as asphalt by the
+        // generic rd < 7 branch above -- linear 0.05, which renders near-black
+        // and made the whole settlement look like a hole in the ground. Inside
+        // the palisade everything is packed earth, road included.
+        const r = Math.hypot(x - site.x, z - site.z);
+        const inside = 1 - smoothstep(21, 33, r);
+        const trample = fbm2(x * 0.11, z * 0.11, { seed: 47, octaves: 2 });
+        const packed = DIRT_C.clone().lerp(MUD_C, 0.10 + trample * 0.20);
+        // scattered patches of bare, lighter grit where feet and tyres wear it
+        const worn = smoothstep(0.62, 0.86, trample);
+        packed.lerp(new THREE.Color(0x8a7a5e), worn * 0.35);
+        const out = GRASS_DRY.clone().lerp(packed, inside);
+        // subtle metre-scale variation, done in RGB rather than HSL
+        const k = 0.90 + n2 * 0.20;
+        out.setRGB(out.r * k, out.g * k, out.b * k);
+        return out.toArray();
+      }
       default: break;
     }
   }
