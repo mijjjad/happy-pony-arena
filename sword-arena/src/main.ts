@@ -635,6 +635,15 @@ function spawnWave(waveIdx: number, clearFloorRelics: boolean): void {
 // --- Language Switcher ---
 function applyLanguageUI(): void {
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  const compact: Array<[string, string, string]> = [
+    ['lock-mode-text-compact', '锁定', 'LOCK'],
+    ['time-mode-text-compact', '时流', 'FLOW'],
+    ['grip-mode-text-compact', '握法', 'GRIP'],
+  ];
+  for (const [id, zh, en] of compact) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t(zh, en);
+  }
   const langLabel = lang === 'zh' ? '🌐 中文 / EN' : '🌐 EN / 中文';
   document.getElementById('btn-lang')!.textContent = langLabel;
   const titleLang = document.getElementById('btn-title-lang');

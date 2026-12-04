@@ -93,7 +93,12 @@ export class BladeRibbonTrail {
     const n = this.baseHistory.length;
 
     for (let i = 0; i < this.maxSamples; i++) {
-      const idx = Math.min(i, n - 1);
+      // Samples beyond the current history must collapse onto the newest one
+      // AND be transparent. Clamping position alone still draws a fan of stale
+      // geometry out of the blade, which is what the pale wedges across the
+      // frame were: a trail with its alpha flag on and no valid age.
+      const real = i < n;
+      const idx = real ? i : Math.max(0, n - 1);
       if (idx < 0) continue;
       const bp = this.baseHistory[idx];
       const tp = this.tipHistory[idx];
@@ -101,7 +106,7 @@ export class BladeRibbonTrail {
       posAttr.setXYZ(i * 2, bp.x, bp.y, bp.z);
       posAttr.setXYZ(i * 2 + 1, tp.x, tp.y, tp.z);
 
-      const fade = n > 1 ? Math.pow(1 - i / (this.maxSamples - 1), 1.8) : 0;
+      const fade = real && n > 1 ? Math.pow(1 - i / (this.maxSamples - 1), 1.8) : 0;
       const alpha = fade * Math.min(1, Math.max(0, intensity));
 
       colAttr.setXYZW(i * 2, c.r, c.g, c.b, alpha * 0.12);

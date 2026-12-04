@@ -445,6 +445,11 @@ export function buildCathedralArena(
       depthWrite: false,
     })
   );
+  // Points carry no bounding sphere by default, so the ember field escaped both
+  // frustum culling and the arena's own visibility flag while drifting through
+  // the courtyard sky as unexplained bright dots. It belongs to the arena: the
+  // group already owns visibility, and a generous bound keeps culling cheap.
+  emberGeo.computeBoundingSphere();
   group.add(emberPoints);
 
   // Blood decals pool on arena floor

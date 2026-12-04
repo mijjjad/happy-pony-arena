@@ -783,3 +783,144 @@ body.cine-mode #clash-banner {
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 .title-lang:hover { color: #f7ecd4; border-color: rgba(201, 163, 94, 0.7); }
+
+/* ---------------------------------------------------------------------------
+   Laptop-width HUD. At 1024x576 the enemy panel's meta row, the top-right
+   pills and the weapon bar were all colliding. Below 1180px the secondary
+   meta collapses to the two things a fight needs (name + intent), the right
+   column narrows, and the weapon slots shrink instead of overflowing.
+--------------------------------------------------------------------------- */
+@media (max-width: 1180px) {
+  #enemy-sword-status,
+  #armor-zones-row .az-tag:nth-child(n + 3) { display: none; }
+  .enemy-header { gap: 4px 9px; font-size: 11.5px; letter-spacing: 0.03em; }
+  #enemy-name { font-size: 12.5px; }
+  #hud-top { width: min(520px, 50vw); }
+  #hud-topright { right: 10px; gap: 4px; font-size: 10.5px; }
+  /* (the bottom-strip layout lives in the last media block; keep that one
+     authoritative by not re-declaring flex-direction here) */
+  .top-row-pills { gap: 4px; }
+  #diff-pill .diff-btn { padding: 2px 6px; font-size: 10px; }
+  .weapon-slot { min-width: 88px; padding: 6px 8px; }
+  .slot-name { font-size: 11.5px; }
+  .slot-mass { display: none; }
+  #weapon-bar { gap: 5px; }
+  .controls-hint { font-size: 10px; padding: 6px 9px; }
+  .vital-label { font-size: 10px; }
+}
+
+@media (max-width: 900px) {
+  #enemy-intent, #armor-zones-row { display: none; }
+  #hud-top { width: min(440px, 56vw); }
+  #diff-pill { display: none; }
+  .weapon-slot { min-width: 68px; padding: 5px 6px; }
+  .slot-name { font-size: 10.5px; }
+}
+
+/* The enemy panel and the top-right pills are both fixed to the top edge; at
+   laptop widths the panel's 520 px + the right column met in the middle. The
+   fix is geometric, not cosmetic: shorten the panel and pull the right column
+   in under it as one narrow stack, so no media query has to guess. */
+#hud-top { width: min(560px, calc(100vw - 340px)); }
+@media (min-width: 1361px) { #hud-topright { max-width: 300px; } }
+@media (max-width: 1180px) {
+  #hud-top { width: min(500px, calc(100vw - 330px)); }
+  #hud-topright { max-width: none; }
+  #enemy-intent { display: none; }
+}
+@media (max-width: 1000px) {
+  #hud-top { width: calc(100vw - 300px); }
+}
+
+/* On a laptop the three status pills (lock / time / grip) stacked into a
+   column, wrapped every other word, and still overlapped the enemy panel.
+   They become one compact strip that sits above the weapon bar, right aligned;
+   the enemy panel keeps the top edge to itself. */
+@media (max-width: 1360px) {
+  #hud-topright {
+    top: auto;
+    bottom: 96px;
+    right: 12px;
+    max-width: none;
+    flex-direction: row;
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+    align-items: flex-end;
+    gap: 5px;
+  }
+  #hud-topright > * { font-size: 10.5px; }
+  #lock-pill, #time-pill, #grip-pill {
+    padding: 3px 8px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  #grip-pill em { display: inline; }
+  .top-row-pills { order: 3; }
+  #btn-toggle-lab { padding: 3px 8px; font-size: 10.5px; }
+  #hud-bottom { grid-template-columns: 232px 1fr 250px; gap: 10px; }
+}
+@media (max-width: 1000px) {
+  #time-pill, #grip-pill > em { display: none; }
+}
+
+/* laptop HUD, pass 2: the strip must clear the duel readout (which lives in
+   the centre of the lower third), so it is a single 26px-tall row docked just
+   above the weapon bar, and each pill collapses to a one-word mode label. */
+.compact-mode { display: none; }
+@media (max-width: 1360px) {
+  #hud-topright {
+    position: fixed;
+    bottom: 84px;
+    top: auto;
+    right: 12px;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    z-index: 7;
+    gap: 4px;
+    font-size: 10px;
+    max-width: calc(100vw - 40px);
+  }
+  #lock-pill, #time-pill, #grip-pill, #btn-toggle-lab {
+    padding: 2px 7px;
+    font-size: 10px;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  #lock-pill strong:not(.compact-mode),
+  #time-pill strong:not(.compact-mode),
+  #grip-pill strong:not(.compact-mode) { display: none; }
+  .compact-mode { display: inline; }
+  #grip-pill em, #time-scale-readout { display: inline; }
+  #hud-topright .top-row-pills { order: 5; }
+  #hud-bottom { grid-template-columns: 226px 1fr 236px; gap: 9px; }
+  #weapon-bar { gap: 4px; }
+  .weapon-slot { min-width: 74px; padding: 5px 7px; }
+  .slot-name { font-size: 10.5px; }
+  .controls-hint { font-size: 9.5px; padding: 5px 8px; gap: 2px; max-width: 236px; }
+}
+@media (max-width: 1100px) {
+  #time-pill, #grip-pill em, #btn-toggle-lab { display: none; }
+}
+
+/* laptop HUD, final pass: one 26 px status strip (modes + TAB + language),
+   difficulty moves to the title screen only, and the control hint keeps two
+   lines instead of four. Anything else is noise at 1024x576. */
+@media (max-width: 1360px) {
+  #hud-topright { bottom: 96px; gap: 3px; }
+  #lock-pill, #time-pill, #grip-pill, #btn-toggle-lab {
+    padding: 1px 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+  #btn-toggle-lab { text-transform: uppercase; }
+  #diff-pill { display: none; }
+  #hud-bottom { grid-template-columns: 208px 1fr 208px; gap: 8px; }
+  .weapon-slot { min-width: 62px; padding: 4px 6px; }
+  .slot-name { font-size: 9.5px; }
+  .controls-hint { font-size: 9px; padding: 4px 7px; gap: 1px; max-width: 208px; }
+  .controls-hint span:nth-child(n + 3) { display: none; }
+  #btn-lang { padding: 2px 6px; font-size: 9.5px; }
+}
