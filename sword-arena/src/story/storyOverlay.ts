@@ -68,11 +68,11 @@ export class StoryOverlay {
       this.sub.classList.add('hidden');
       return;
     }
-    this.who.textContent = cue.who ?? '';
+    this.who.textContent = cue.who === '兄长' && this.getLang() === 'en' ? 'BROTHER' : (cue.who ?? '');
     this.who.style.display = cue.who ? 'block' : 'none';
     const zh = this.getLang() === 'zh';
     this.text.textContent = zh ? cue.zh : cue.en;
-    this.text2.textContent = zh ? cue.en : cue.zh;
+    this.text2.textContent = zh ? cue.en : '';
     this.sub.classList.remove('hidden');
     // restart the fade
     this.sub.classList.remove('in');
@@ -83,7 +83,7 @@ export class StoryOverlay {
   showTitle(no: string, zh: string, en: string, sub: string, ms = 3800): void {
     this.titleCard.innerHTML = `
       <div class="tc-no">${no}</div>
-      <div class="tc-zh">${zh}</div>
+      <div class="tc-zh${zh ? '' : ' is-empty'}">${zh}</div>
       <div class="tc-en">${en}</div>
       <div class="tc-sub">${sub}</div>`;
     this.titleCard.classList.remove('hidden');

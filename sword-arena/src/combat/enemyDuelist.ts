@@ -80,8 +80,8 @@ export interface DuelistArchetype {
 export const DUELIST_ROSTER: DuelistArchetype[] = [
   {
     tier: 1,
-    titleZh: '圣堂执剑侍从',
-    titleEn: 'SANCTUM SQUIRE',
+    titleZh: '北境将军·兄长',
+    titleEn: 'THE BROTHER · NORTHERN GENERAL',
     weaponId: 'longsword',
     maxHp: 145,
     armorMultiplier: 0.75,
@@ -328,6 +328,7 @@ export class EnemyDuelist {
   public archetype: DuelistArchetype;
   public weaponSpec: WeaponSpec;
   public weaponRig: BuiltWeaponRig;
+  public trainingWeapon: THREE.Group;
   public bladeState: BladeActuatorState;
   public trail: BladeRibbonTrail;
 
@@ -807,6 +808,25 @@ export class EnemyDuelist {
 
     this.weaponRig = buildHistoricalWeapon(archetype.weaponId, mats);
     this.handMount.add(this.weaponRig.root);
+    // Story-only wooden practice sword. It shares the same hand mount and pose
+    // as the combat weapon, so the dialogue about stick work is visible, not lore-only.
+    this.trainingWeapon = new THREE.Group();
+    const staffLength = Math.min(0.98, Math.max(0.82, this.weaponSpec.bladeLength));
+    const staff = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.021, staffLength, 10, 1),
+      mats.ashShaftWood
+    );
+    staff.position.y = staffLength * 0.5;
+    staff.castShadow = true;
+    this.trainingWeapon.add(staff);
+    const wrapMat = new THREE.MeshStandardMaterial({ color: 0x3f3026, roughness: 0.96 });
+    for (const y of [0.08, 0.13, 0.18, staffLength - 0.12]) {
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.012, 10), wrapMat);
+      wrap.position.y = y;
+      this.trainingWeapon.add(wrap);
+    }
+    this.trainingWeapon.visible = false;
+    this.handMount.add(this.trainingWeapon);
 
     this.telegraphGlow = new THREE.Mesh(
       new THREE.CylinderGeometry(0.014, 0.025, this.weaponSpec.bladeLength * 0.86, 6),
@@ -823,6 +843,23 @@ export class EnemyDuelist {
 
     this.trail = new BladeRibbonTrail(scene, 14, 0xff944d);
     this.updateWeaponWorldTransforms(1 / 60, true);
+  }
+
+  public setTrainingWeapon(active: boolean): void {
+    this.trainingWeapon.visible = active;
+    this.weaponRig.root.visible = !active;
+  }
+
+  /**
+   * Story close-ups go bare-headed. The nasal helm is correct for the duel, but
+   * at 1.4 m it reads as a bucket over the eyes and hides the face the scene is
+   * about. This only touches visibility; the helm's durability is untouched, so
+   * the fight after the cutscene still starts with a helmet you can knock off.
+   */
+  public setHelmVisible(visible: boolean): void {
+    const piece = this.armor.helm;
+    if (!piece || piece.broken) return;
+    piece.meshGroup.visible = visible;
   }
 
   public dispose(scene: THREE.Scene): void {

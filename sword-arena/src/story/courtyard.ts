@@ -95,6 +95,57 @@ function pavingTexture(): { map: THREE.CanvasTexture; normalMap: THREE.CanvasTex
   return { map, normalMap };
 }
 
+/** A single blossom-loaded twig cluster on a transparent quad. */
+function blossomTexture(): THREE.MeshStandardMaterial {
+  const S = 160;
+  const [c, ctx] = makeCanvas(S, S);
+  ctx.clearRect(0, 0, S, S);
+  // five-petal plum blossoms, drawn in white so instance colour tints them
+  const bloom = (bx: number, by: number, r: number, petals: number, rot: number, alpha: number) => {
+    for (let p = 0; p < petals; p++) {
+      const a = rot + (p / petals) * Math.PI * 2;
+      const px = bx + Math.cos(a) * r * 0.62;
+      const py = by + Math.sin(a) * r * 0.62;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, r * 0.62);
+      g.addColorStop(0, `rgba(255,248,247,${alpha})`);
+      g.addColorStop(0.55, `rgba(255,232,236,${alpha * 0.92})`);
+      g.addColorStop(1, 'rgba(255,225,232,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // warm stamen heart
+    const hg = ctx.createRadialGradient(bx, by, 0, bx, by, r * 0.3);
+    hg.addColorStop(0, `rgba(226,180,96,${alpha})`);
+    hg.addColorStop(1, 'rgba(226,180,96,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(bx, by, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  bloom(80, 80, 34, 5, 0.3, 1);
+  bloom(38, 50, 24, 5, 1.1, 0.98);
+  bloom(120, 44, 21, 5, 0.6, 0.96);
+  bloom(104, 120, 23, 5, 2.0, 0.94);
+  bloom(42, 122, 19, 5, 0.15, 0.9);
+  bloom(80, 30, 15, 5, 0.9, 0.8);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({
+    map: tex,
+    transparent: true,
+    alphaTest: 0.35,
+    depthWrite: true,
+    side: THREE.DoubleSide,
+    roughness: 0.72,
+    emissive: 0x2a1b20,
+    emissiveIntensity: 0.22,
+  });
+}
+
 /** Lime plaster with stains running down from the cap tiles. */
 function plasterTexture(): THREE.CanvasTexture {
   const S = 512;
@@ -156,13 +207,37 @@ function duskSkyTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function buildCourtyard(scene: THREE.Scene): Courtyard {
+export interface CourtyardTextures {
+  paving: string; plaster: string; wood: string; roof: string;
+  pavingNormal: string; plasterNormal: string; woodNormal: string; roofNormal: string;
+  pavingRoughness: string; plasterRoughness: string; woodRoughness: string; roofRoughness: string;
+}
+
+export function buildCourtyard(scene: THREE.Scene, images?: CourtyardTextures): Courtyard {
   const group = new THREE.Group();
   group.visible = false;
   scene.add(group);
 
   const paving = pavingTexture();
   const plaster = plasterTexture();
+  // Keep procedural textures as fallback if an image fails or is unavailable.
+  const loadColor = (url: string, repeatX: number, repeatY: number, apply: (texture: THREE.Texture) => void) => {
+    new THREE.TextureLoader().load(url, texture => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(repeatX, repeatY);
+      texture.anisotropy = 4;
+      apply(texture);
+    }, undefined, () => { /* Retain procedural/solid fallback. */ });
+  };
+  const loadData = (url: string, repeatX: number, repeatY: number, apply: (texture: THREE.Texture) => void) => {
+    new THREE.TextureLoader().load(url, texture => {
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(repeatX, repeatY);
+      texture.anisotropy = 4;
+      apply(texture);
+    }, undefined, () => { /* Keep authored procedural fallback on load failure. */ });
+  };
   const R = 10.5;
 
   // ---------- ground: stone paving inside, packed earth outside ----------
@@ -176,6 +251,16 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
     metalness: 0,
     color: 0xb9b2a2,
   });
+  if (images) loadColor(images.paving, 9, 9, tex => {
+    groundMat.map = tex;
+    // The procedural paving normals don't match the authored stones.
+    groundMat.color.set(0xffffff);
+    groundMat.needsUpdate = true;
+  });
+  if (images) {
+    loadData(images.pavingNormal, 9, 9, tex => { groundMat.normalMap = tex; groundMat.normalScale.set(0.16, 0.16); groundMat.needsUpdate = true; });
+    loadData(images.pavingRoughness, 9, 9, tex => { groundMat.roughnessMap = tex; groundMat.roughness = 0.96; groundMat.needsUpdate = true; });
+  }
   const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.receiveShadow = true;
   group.add(ground);
@@ -203,6 +288,14 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
     color: 0xd8cfba,
   });
   const capMat = new THREE.MeshStandardMaterial({ color: 0x3f4148, roughness: 0.7 });
+  if (images) {
+    loadColor(images.plaster, 1, 1, tex => { wallMat.map = tex; wallMat.color.set(0xffffff); wallMat.needsUpdate = true; });
+    loadData(images.plasterNormal, 1, 1, tex => { wallMat.normalMap = tex; wallMat.normalScale.set(0.10, 0.10); wallMat.needsUpdate = true; });
+    loadData(images.plasterRoughness, 1, 1, tex => { wallMat.roughnessMap = tex; wallMat.roughness = 0.94; wallMat.needsUpdate = true; });
+    loadColor(images.roof, 1, 1, tex => { capMat.map = tex; capMat.color.set(0xffffff); capMat.needsUpdate = true; });
+    loadData(images.roofNormal, 1, 1, tex => { capMat.normalMap = tex; capMat.normalScale.set(0.14, 0.14); capMat.needsUpdate = true; });
+    loadData(images.roofRoughness, 1, 1, tex => { capMat.roughnessMap = tex; capMat.roughness = 0.9; capMat.needsUpdate = true; });
+  }
   const WALL_R = 17;
   const SEG = 26;
   for (let i = 0; i < SEG; i++) {
@@ -231,6 +324,14 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
   // ---------- gate ----------
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.88 });
   const beamMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.92 });
+  if (images) loadColor(images.wood, 1, 1, tex => {
+    woodMat.map = tex; woodMat.color.set(0xffffff); woodMat.needsUpdate = true;
+    beamMat.map = tex; beamMat.color.set(0xaaaaaa); beamMat.needsUpdate = true;
+  });
+  if (images) {
+    loadData(images.woodNormal, 1, 1, tex => { woodMat.normalMap = tex; woodMat.normalScale.set(0.18, 0.18); beamMat.normalMap = tex; beamMat.normalScale.set(0.18, 0.18); woodMat.needsUpdate = beamMat.needsUpdate = true; });
+    loadData(images.woodRoughness, 1, 1, tex => { woodMat.roughnessMap = tex; beamMat.roughnessMap = tex; woodMat.roughness = beamMat.roughness = 0.92; woodMat.needsUpdate = beamMat.needsUpdate = true; });
+  }
   {
     const gz = -WALL_R;
     for (const px of [-1.9, 1.9]) {
@@ -248,20 +349,32 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
     roof.rotation.x = -0.12;
     roof.castShadow = true;
     group.add(roof);
-    for (const px of [-0.98, 0.98]) {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.9, 0.12), woodMat);
-      leaf.position.set(px, 1.5, gz + 0.02);
+    // The leaves stand OPEN, hinges at the posts, boards parallel to the wall:
+    // the low shot 2 dollies straight through this 2.9 m gap. Closed (and
+    // therefore camera-proof) leaves were the reason the gate read as a wall.
+    const studMat = new THREE.MeshStandardMaterial({ color: 0x8a7a4a, metalness: 0.8, roughness: 0.4 });
+    for (const side of [-1, 1]) {
+      const hinge = new THREE.Group();
+      hinge.position.set(side * 1.72, 0, gz + 0.3);
+      // swung almost flat back against the inner face of the wall
+      hinge.rotation.y = side * -1.42;
+      group.add(hinge);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.9, 0.12), woodMat);
+      leaf.position.set(side * -0.8, 1.5, 0);
       leaf.castShadow = true;
       leaf.receiveShadow = true;
-      group.add(leaf);
-      for (let k = 0; k < 5; k++) {
-        const stud = new THREE.Mesh(
-          new THREE.SphereGeometry(0.035, 6, 6),
-          new THREE.MeshStandardMaterial({ color: 0x8a7a4a, metalness: 0.8, roughness: 0.4 })
-        );
-        stud.position.set(px - 0.7 + k * 0.35, 0.9 + (k % 2) * 0.5, gz + 0.1);
-        group.add(stud);
+      hinge.add(leaf);
+      for (const row of [0.9, 1.45]) {
+        for (let k = 0; k < 4; k++) {
+          const stud = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), studMat);
+          stud.position.set(side * -(0.35 + k * 0.38), row + (k % 2) * 0.12, 0.075);
+          hinge.add(stud);
+        }
       }
+      // iron strap across each leaf
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.09, 0.03), studMat);
+      strap.position.set(side * -0.8, 1.72, 0.07);
+      hinge.add(strap);
     }
   }
 
@@ -305,40 +418,66 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
       branch(e.x, e.y, e.z, 1.1, 0.25 + rand() * 0.4, yaw + (rand() - 0.5) * 1.5, 0.055);
     }
 
-    // the crown: many small clusters sampled on an irregular ellipsoid shell,
-    // so the silhouette breaks up instead of reading as five balls
-    const clusterGeo = new THREE.IcosahedronGeometry(0.34, 1);
-    const COUNT = 132;
-    const clusters = new THREE.InstancedMesh(clusterGeo, blossomMat, COUNT);
+    // the crown: blossoms are tiny instanced quads with a real petal texture,
+    // not 130 shaded spheres. Big smooth spheres read as balloons at close
+    // range; a dense cloud of small alpha-cut petals keeps the silhouette soft
+    // and lets the low sun rim through it.
+    const petalMat = blossomTexture();
+    const COUNT = 1900;
+    const quad = new THREE.PlaneGeometry(0.3, 0.3);
+    const clusters = new THREE.InstancedMesh(quad, petalMat, COUNT);
+    clusters.frustumCulled = false;
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const scl = new THREE.Vector3();
     const pos = new THREE.Vector3();
+    const eul = new THREE.Euler();
     const col = new THREE.Color();
     for (let i = 0; i < COUNT; i++) {
+      // shells: dense inner mass + a thin outer haze so the edge breaks up
+      const shell = rand() < 0.74 ? 0.8 : 1.05;
       const a = rand() * Math.PI * 2;
-      const r = 1.05 + rand() * 1.35;
-      const up = (rand() - 0.15) * 1.15;
+      const r = (0.3 + Math.sqrt(rand()) * 1.95) * shell;
+      const up = (rand() - 0.22) * 1.35 * shell;
       pos.set(
         treeX + Math.cos(a) * r,
-        3.55 + up,
-        treeZ + Math.sin(a) * r * 0.9
+        3.35 + up,
+        treeZ + Math.sin(a) * r * 0.92
       );
-      // biased to the sunny side, thinner on the shaded side
-      if (rand() < 0.28) pos.y -= 0.55 + rand() * 0.5;
-      q.setFromEuler(new THREE.Euler(rand() * 3, rand() * 3, rand() * 3));
-      const s = 0.8 + rand() * 0.85;
-      scl.set(s, s * (0.72 + rand() * 0.25), s);
+      if (rand() < 0.3) pos.y -= 0.5 + rand() * 0.55;
+      eul.set(rand() * Math.PI, rand() * Math.PI * 2, rand() * Math.PI);
+      q.setFromEuler(eul);
+      const s = 0.55 + rand() * 0.9;
+      scl.set(s, s, s);
       m4.compose(pos, q, scl);
       clusters.setMatrixAt(i, m4);
       const t = rand();
-      col.setHSL(0.945 + (t - 0.5) * 0.035, 0.42 - t * 0.1, 0.78 + t * 0.12);
+      col.setHSL(0.955 + (t - 0.5) * 0.03, 0.34 - t * 0.12, 0.72 + t * 0.18);
+      col.offsetHSL(0, 0, (rand() - 0.5) * 0.06);
       clusters.setColorAt(i, col);
     }
     clusters.instanceMatrix.needsUpdate = true;
     if (clusters.instanceColor) clusters.instanceColor.needsUpdate = true;
     clusters.castShadow = true;
     group.add(clusters);
+
+    // a few thicker boughs carrying the crown, so the blossoms sit on wood
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.45;
+      const r = 0.85 + rand() * 0.5;
+      const e = new THREE.Vector3(
+        treeX + Math.cos(a) * r,
+        3.05 + rand() * 0.4,
+        treeZ + Math.sin(a) * r * 0.9
+      );
+      const dir = new THREE.Vector3(e.x - treeX, e.y - 2.5, e.z - treeZ);
+      const len = dir.length();
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.055, len, 5), barkMat);
+      b.position.set((treeX + e.x) / 2, (2.5 + e.y) / 2, (treeZ + e.z) / 2);
+      b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      b.castShadow = true;
+      group.add(b);
+    }
   }
 
   // fallen petals
@@ -370,6 +509,11 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
   {
     const postMat = new THREE.MeshStandardMaterial({ color: 0x5a2118, roughness: 0.85 });
     const eaveMat = new THREE.MeshStandardMaterial({ color: 0x2f3138, roughness: 0.9 });
+    if (images) {
+      loadColor(images.roof, 5, 2, tex => { eaveMat.map = tex; eaveMat.color.set(0xffffff); eaveMat.needsUpdate = true; });
+      loadData(images.roofNormal, 5, 2, tex => { eaveMat.normalMap = tex; eaveMat.normalScale.set(0.12, 0.12); eaveMat.needsUpdate = true; });
+      loadData(images.roofRoughness, 5, 2, tex => { eaveMat.roughnessMap = tex; eaveMat.roughness = 0.92; eaveMat.needsUpdate = true; });
+    }
     const y = 2.1;
     const pitch = -0.34;
     for (let i = 0; i < 7; i++) {
@@ -442,6 +586,8 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
     { x: -4.6, z: -9.2 },
     { x: 6.4, z: -6.0 },
     { x: 7.6, z: 6.8 },
+    // beside the well: gives the water insert a warm anchor and a rim light
+    { x: 1.0, z: 9.6 },
   ];
   for (const spot of lanternSpots) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.28, 6), stoneMat);
@@ -606,17 +752,20 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
   {
     const wx = -2.4;
     const wz = 8.4;
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.86, 0.72, 14, 1, true), stoneMat);
+    // open-ended cylinder: the inside faces are what the shot sees, so they
+    // need their own DoubleSide stone or the well reads as a hollow cut-out
+    const wellMat = new THREE.MeshStandardMaterial({ color: 0x6f6d63, roughness: 0.97, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.86, 0.72, 14, 1, true), wellMat);
     ring.position.set(wx, 0.36, wz);
     ring.castShadow = true;
     ring.receiveShadow = true;
     group.add(ring);
     const water = new THREE.Mesh(
       new THREE.CircleGeometry(0.76, 16),
-      new THREE.MeshStandardMaterial({ color: 0x16232b, roughness: 0.18, metalness: 0.5 })
+      new THREE.MeshStandardMaterial({ color: 0x0e171c, roughness: 0.32, metalness: 0.18 })
     );
     water.rotation.x = -Math.PI / 2;
-    water.position.set(wx, 0.56, wz);
+    water.position.set(wx, 0.58, wz);
     group.add(water);
     for (const dx of [-0.8, 0.8]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.9, 0.1), beamMat);
@@ -728,4 +877,46 @@ export function buildCourtyard(scene: THREE.Scene): Courtyard {
   };
 
   return api;
+}
+
+/**
+ * Character lighting for the dialogue close-up.
+ *
+ * The set light is a raking dusk sun: beautiful on stone, useless on a face
+ * that happens to be turned away from it. Rather than brightening the whole
+ * courtyard (which flattens the place), this adds the two lights a film crew
+ * would actually bring to a close-up — a warm key on the actor's sight line and
+ * a cool rim behind him — and hands back a disposer so nothing leaks into the
+ * duel that follows.
+ */
+export function addCloseUpLights(
+  parent: THREE.Object3D,
+  head: THREE.Vector3,
+  facingYaw: number,
+  strength = 1
+): () => void {
+  const make = (color: number, intensity: number, fromYaw: number, dist: number) => {
+    const spot = new THREE.SpotLight(color, intensity * strength, dist + 6, 0.62, 0.75, 1.4);
+    spot.position.set(
+      head.x + Math.sin(fromYaw) * dist,
+      head.y + dist * 0.28,
+      head.z + Math.cos(fromYaw) * dist
+    );
+    spot.target.position.copy(head);
+    parent.add(spot);
+    parent.add(spot.target);
+    return spot;
+  };
+  // key: camera-left of his sight line, warm, just above eye level
+  const key = make(0xffd2a1, 26, facingYaw - 0.62, 2.6);
+  // rim: behind and above his far shoulder, cold, to separate him from the wall
+  const rim = make(0x9fc4ff, 16, facingYaw + 2.5, 2.2);
+  return () => {
+    key.dispose?.();
+    rim.dispose?.();
+    parent.remove(key);
+    parent.remove(key.target);
+    parent.remove(rim);
+    parent.remove(rim.target);
+  };
 }

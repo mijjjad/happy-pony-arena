@@ -23,11 +23,32 @@ import { EnemyDuelist, DUELIST_ROSTER, buildWaveArchetype } from './combat/enemy
 import { SoldierCrowd, ORDER_INFO } from './battle/soldierCrowd.ts';
 import { WorldMap } from './campaign/worldMap.ts';
 import { CampaignUI } from './campaign/campaignUI.ts';
-import { buildCourtyard } from './story/courtyard.ts';
+import { buildCourtyard, addCloseUpLights } from './story/courtyard.ts';
 import { Cinematic } from './story/cinematic.ts';
 import { StoryOverlay } from './story/storyOverlay.ts';
-import { PROLOGUE_SHOTS, PROLOGUE_CUES } from './story/prologue.ts';
+import { PROLOGUE_SHOTS, PROLOGUE_CUES, PROLOGUE_VOICE_SECONDS, closeUpShot } from './story/prologue.ts';
 import { FacePerformance } from './story/performance.ts';
+import { StoryVoice } from './story/voice.ts';
+import narrator1 from './assets/voice/narrator-1.mp3?inline';
+import narrator2 from './assets/voice/narrator-2.mp3?inline';
+import narrator3 from './assets/voice/narrator-3.mp3?inline';
+import brother1 from './assets/voice/brother-1.mp3?inline';
+import brother2 from './assets/voice/brother-2.mp3?inline';
+import brother3 from './assets/voice/brother-3.mp3?inline';
+import brother4 from './assets/voice/brother-4.mp3?inline';
+import pavingImage from './assets/textures/paving.jpg?inline';
+import plasterImage from './assets/textures/plaster.jpg?inline';
+import woodImage from './assets/textures/wood.jpg?inline';
+import roofImage from './assets/textures/roof.jpg?inline';
+import pavingNormal from './assets/textures/paving-normal.jpg?inline';
+import plasterNormal from './assets/textures/plaster-normal.jpg?inline';
+import woodNormal from './assets/textures/wood-normal.jpg?inline';
+import roofNormal from './assets/textures/roof-normal.jpg?inline';
+import pavingRoughness from './assets/textures/paving-roughness.jpg?inline';
+import plasterRoughness from './assets/textures/plaster-roughness.jpg?inline';
+import woodRoughness from './assets/textures/wood-roughness.jpg?inline';
+import roofRoughness from './assets/textures/roof-roughness.jpg?inline';
+import { PostFX } from './render/postfx.ts';
 import { buildGrassField } from './battlefield/grassField.ts';
 import type { ArmorZoneId, DuelContext } from './combat/enemyDuelist.ts';
 import { FORGE_VOW_POOL } from './i18n.ts';
@@ -94,7 +115,7 @@ const telKe = document.getElementById('tel-ke') as HTMLSpanElement;
 const telFps = document.getElementById('tel-fps') as HTMLSpanElement;
 
 // --- Language Helper (Global Ready: 中文 & English) ---
-let lang: Lang = 'zh';
+let lang: Lang = 'en';
 const t = (zh: string, en: string): string => (lang === 'zh' ? zh : en);
 
 // --- Renderer & Scene ---
@@ -116,6 +137,7 @@ const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerH
 const STAND_EYE_HEIGHT = 1.62;
 const CROUCH_EYE_HEIGHT = 0.98;
 
+const post = new PostFX(renderer, scene, camera);
 const matLib = createArenaMaterials(renderer);
 const arena = buildCathedralArena(scene, matLib);
 const crowd = new SoldierCrowd(scene, matLib, 40);
@@ -136,17 +158,27 @@ const field = buildGrassField(scene);
 field.setVisible(false);
 
 // --- story mode: the prologue courtyard and the cutscene camera ---
-const courtyard = buildCourtyard(scene);
+const courtyard = buildCourtyard(scene, { paving: pavingImage, plaster: plasterImage, wood: woodImage, roof: roofImage, pavingNormal, plasterNormal, woodNormal, roofNormal, pavingRoughness, plasterRoughness, woodRoughness, roofRoughness });
 courtyard.setVisible(false);
 const cinematic = new Cinematic(camera);
 const storyOverlay = new StoryOverlay(() => lang);
 /** the brother's face while he talks: jaw on the syllables, brow on the hard lines */
 let face: FacePerformance | null = null;
+const storyVoice = new StoryVoice();
+if (import.meta.env.DEV) {
+  // QA handle: lets the browser smoke test measure the real audio analyser and
+  // pin the post stack instead of guessing from screenshots.
+  (window as unknown as { __ironVow?: unknown }).__ironVow = { post, storyVoice, cinematic };
+}
+const voiceTracks = [narrator1, brother1, brother2, brother3, narrator2, brother4, narrator3];
 cinematic.onCue = (cue) => {
   storyOverlay.showCue(cue);
-  if (cue && cue.who === '兄长') {
+  if (!cue) { storyVoice.stop(); return; }
+  const track = voiceTracks[PROLOGUE_CUES.indexOf(cue)];
+  if (track) storyVoice.play(track, cue.who === '兄长');
+  if (cue.who === '兄长') {
     const hard = /杀我|记住/.test(cue.zh) ? 1 : 0.3;
-    face?.speak(Math.min(4.4, 0.9 + cue.zh.length * 0.15), hard);
+    face?.speak(PROLOGUE_VOICE_SECONDS[PROLOGUE_CUES.indexOf(cue)] ?? 2.5, hard);
   }
 };
 
@@ -200,8 +232,14 @@ function leaveCourtyard(): void {
 }
 
 let prologueDone = false;
+let prologueShots = PROLOGUE_SHOTS.map((shot) => ({ ...shot }));
+let storyLights: (() => void) | null = null;
 
 /** 序章：运镜过场 → 与兄长在园中对练。 */
+function storyOverlayActive(): boolean {
+  return cinematic.playing;
+}
+
 function startPrologue(): void {
   prologueDone = false;
   practiceMode = false;
@@ -213,9 +251,11 @@ function startPrologue(): void {
   document.body.classList.add('cine-mode');
   swordPivot.visible = false;
   storyOverlay.setActive(true);
-  storyOverlay.showTitle('序 章', '园 中', 'THE COURTYARD', '永昌七年 · 北境 · 演武庭', 5200);
+  storyOverlay.showTitle('PROLOGUE', '', 'THE COURTYARD', 'THE NORTH · YEAR SEVEN', 5200);
+  // stage first: the actor's assembled eye line is what the final lens frames
+  prologueShots = PROLOGUE_SHOTS.map((shot) => ({ ...shot }));
   stageBrother();
-  cinematic.play(PROLOGUE_SHOTS, PROLOGUE_CUES, finishPrologue);
+  cinematic.play(prologueShots, PROLOGUE_CUES, finishPrologue);
 }
 
 /** 兄长此刻就站在桩边——镜头绕着的是人，不是空院子。 */
@@ -223,21 +263,37 @@ function stageBrother(): void {
   spawnWave(0, true);
   enemy.root.visible = true;
   enemy.trail.mesh.visible = false;
+  enemy.setTrainingWeapon(true);
+  enemy.setHelmVisible(false);
   const p = courtyard.pell;
   // stand a little off the pell, three-quarter to the camera
-  enemy.position.set(p.x - 2.9, 0, p.z + 0.3);
-  enemy.facingYaw = -0.42;
+  // stands west of the pell and turns to the final lens, whose sight line runs
+  // through him into the plum crown
+  enemy.position.set(p.x - 2.9, 0, p.z + 1.0);
+  enemy.facingYaw = 0.97;
   enemy.root.position.copy(enemy.position);
   enemy.root.rotation.y = enemy.facingYaw;
   enemy.root.updateMatrixWorld(true);
   face = new FacePerformance(enemy.headRig, enemy.headRig ? enemy.headRig.group : null);
   updateEnemyHud();
+  // the final lens is built from where the rig actually put his eyes
+  if (enemy.headRig) {
+    const head = enemy.headRig.group.getWorldPosition(new THREE.Vector3());
+    head.y += 0.02;
+    prologueShots[prologueShots.length - 1] = closeUpShot(head, enemy.facingYaw);
+    storyLights?.();
+    storyLights = addCloseUpLights(courtyard.group, head, enemy.facingYaw + 0.16, 1);
+  }
 }
 
 function finishPrologue(): void {
   if (!cinematic.playing && prologueDone) return;
   prologueDone = true;
   face = null;
+  enemy.setHelmVisible(true);
+  storyLights?.();
+  storyLights = null;
+  storyVoice.stop();
   storyOverlay.setActive(false);
   document.body.classList.remove('cine-mode');
   swordPivot.visible = true;
@@ -578,7 +634,16 @@ function spawnWave(waveIdx: number, clearFloorRelics: boolean): void {
 
 // --- Language Switcher ---
 function applyLanguageUI(): void {
-  document.getElementById('btn-lang')!.textContent = lang === 'zh' ? '🌐 中文 / EN' : '🌐 EN / 中文';
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  const langLabel = lang === 'zh' ? '🌐 中文 / EN' : '🌐 EN / 中文';
+  document.getElementById('btn-lang')!.textContent = langLabel;
+  const titleLang = document.getElementById('btn-title-lang');
+  if (titleLang) titleLang.textContent = langLabel;
+  document.getElementById('title-eyebrow')!.textContent = t('序章 · 园中', 'PROLOGUE · THE COURTYARD');
+  document.querySelector('#title-pills span:nth-child(1)')!.textContent = t('🧠 敌人会诱敌、读招、记住你的习惯', '🧠 Foes adapt, bait and remember your habits');
+  document.querySelector('#title-pills span:nth-child(2)')!.textContent = t('👤 可见对手的面容与表情', '👤 Face-to-face duels with expressive opponents');
+  document.querySelector('#title-pills span:nth-child(3)')!.textContent = t('🩸 物理驱动的钢刃与战斗反馈', '🩸 Physics-driven steel and visceral combat');
+  document.querySelector('#title-pills span:nth-child(4)')!.textContent = t('⚔ 一段关于兄弟、责任与刀剑的故事', '⚔ A story of brothers, duty and the blade');
   document.getElementById('lbl-diff')!.textContent = t('💀 难度:', '💀 TIER:');
   const diffBtns = document.querySelectorAll('.diff-btn');
   const diffLabels = lang === 'zh' ? ['骑士', '硬核', '炼狱'] : ['Knight', 'Hardcore', 'Inferno'];
@@ -624,20 +689,20 @@ function applyLanguageUI(): void {
 
   document.getElementById('title-sub')!.textContent = t('烬 铁 誓 约', 'ASHES & STEEL');
   document.getElementById('title-desc')!.textContent = t(
-    '决斗视角自动锁定 · 3D 枭首断肢物理终结 · [E] 副手铁拳盾脆响弹反 · 无尽血誓肉鸽赐福',
-    'Physics Sword Duels · 3D Decapitation & Dismemberment · [E] Iron Buckler Parries · Endless Blood Oath Gauntlet'
+    '一段关于兄弟、责任与刀剑的故事。从故事开始的庭院踏出第一步。',
+    'A story of brothers, duty and the blade. Begin in the courtyard where it all started.'
   );
   document.getElementById('btn-start-duel')!.textContent = t(
     '⚔ 开启无尽血誓连战 (WAVE 1 → ∞)',
-    '⚔ ENTER ENDLESS BLOOD OATH (WAVE 1 → ∞)'
+    '⚔ BEGIN THE STORY'
   );
   document.getElementById('btn-start-boss')!.textContent = t(
-    '👑 直接单挑「烬铁圣堂巨像 BOSS」',
-    '👑 FIGHT FINAL BOSS: THE ASHEN COLOSSUS'
+    '👑 直接挑战最终首领',
+    '👑 SKIP AHEAD · BOSS FIGHT'
   );
   document.getElementById('btn-start-pell')!.textContent = t(
-    '🪵 木桩试剑场',
-    '🪵 PRACTICE WOODEN PELL'
+    '🪵 练习场',
+    '🪵 PRACTICE YARD'
   );
   document.getElementById('title-tip')!.innerHTML =
     lang === 'zh'
@@ -649,10 +714,13 @@ function applyLanguageUI(): void {
   updatePlayerBladeHud();
 }
 
-document.getElementById('btn-lang')?.addEventListener('click', () => {
+function toggleLanguage(): void {
   lang = lang === 'zh' ? 'en' : 'zh';
   applyLanguageUI();
-});
+  storyOverlay.setSkipHint(storyOverlayActive());
+}
+document.getElementById('btn-lang')?.addEventListener('click', toggleLanguage);
+document.getElementById('btn-title-lang')?.addEventListener('click', toggleLanguage);
 
 // --- Banner & Screen Flash Helpers ---
 let bannerTimeout = 0;
@@ -1555,6 +1623,7 @@ document.querySelectorAll('.weapon-slot').forEach((btn) => {
 // Start Overlay Buttons
 document.getElementById('btn-start-duel')?.addEventListener('click', () => {
   audio.unlock();
+  storyVoice.unlock();
   startPrologue();
 });
 
@@ -1583,6 +1652,8 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  post.setSize(window.innerWidth, window.innerHeight);
   worldMap.resize();
 });
 
@@ -2901,7 +2972,7 @@ function animate(now: number): void {
 
   // Pause simulation while choosing a Forge Vow or viewing summary
   if (awaitingVowChoice || !summaryModal.classList.contains('hidden')) {
-    renderer.render(scene, camera);
+    post.render(rawDt);
     return;
   }
 
@@ -2924,10 +2995,10 @@ function animate(now: number): void {
         new THREE.Vector3(enemy.root.position.x, enemy.root.position.y + 1.5, enemy.root.position.z),
         enemy.facingYaw
       );
-      face.update(cineDt);
+      face.update(cineDt, storyVoice.mouthLevel());
     }
     cinematic.update(cineDt);
-    renderer.render(scene, camera);
+    post.render(cineDt);
     return;
   }
 
@@ -3214,7 +3285,7 @@ function animate(now: number): void {
     updateBattlePanel();
   }
 
-  renderer.render(scene, camera);
+  post.render(rawDt);
 }
 
 /** Commander's readout for the mass melee: numbers, morale, current order. */

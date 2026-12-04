@@ -105,6 +105,21 @@ export class Cinematic {
     cb?.();
   }
 
+  /** Jump the sequence to a time (QA/renders); cues fire on the next update. */
+  seek(seconds: number): void {
+    if (!this.running) return;
+    this.t = THREE.MathUtils.clamp(seconds, 0, this.total);
+    this.noiseT = this.t;
+    // arm the cue that should be speaking at this time so the next update
+    // fires it exactly once — a seek must not leave the scene silent
+    let idx = -1;
+    for (let i = 0; i < this.cues.length; i++) {
+      if (this.cues[i].at <= this.t) idx = i;
+    }
+    this.cueIndex = idx - 1;
+    if (idx < 0) this.onCue?.(null);
+  }
+
   /** Advance the sequence. Returns true while a cutscene owns the camera. */
   update(dt: number): boolean {
     if (!this.running) return false;

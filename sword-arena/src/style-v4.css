@@ -764,3 +764,22 @@ body.cine-mode #lock-diamond,
 body.cine-mode #clash-banner {
   display: none !important;
 }
+
+.story-titlecard .tc-zh.is-empty { display: none; }
+
+/* the in-HUD language pill sits under the title overlay, so the title screen
+   needs its own switch — otherwise a player who only reads Chinese is stuck */
+.title-lang {
+  margin-top: 14px;
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(233, 223, 200, 0.72);
+  background: transparent;
+  border: 1px solid rgba(201, 163, 94, 0.28);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.title-lang:hover { color: #f7ecd4; border-color: rgba(201, 163, 94, 0.7); }

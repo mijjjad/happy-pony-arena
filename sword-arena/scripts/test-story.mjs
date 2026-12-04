@@ -9,7 +9,7 @@ import { installCanvasMock } from './canvas-mock.mjs';
 installCanvasMock();
 const { buildCourtyard } = await import('../src/story/courtyard.ts');
 const { Cinematic } = await import('../src/story/cinematic.ts');
-const { PROLOGUE_SHOTS, PROLOGUE_CUES } = await import('../src/story/prologue.ts');
+const { PROLOGUE_SHOTS, PROLOGUE_CUES, PROLOGUE_VOICE_SECONDS } = await import('../src/story/prologue.ts');
 const { FacePerformance } = await import('../src/story/performance.ts');
 
 let pass = 0;
@@ -37,7 +37,7 @@ console.log('\n== courtyard set ==');
   // lantern flicker has to actually move the light
   const lanterns = [];
   court.group.traverse((o) => { if (o.isPointLight) lanterns.push(o); });
-  ok('three lanterns lit', lanterns.length === 3, `${lanterns.length}`);
+  ok('four lanterns lit', lanterns.length === 4, `${lanterns.length}`);
   const y0 = lanterns.map((l) => l.intensity);
   for (let i = 0; i < 90; i++) court.update(1 / 60);
   const moved = lanterns.some((l, i) => Math.abs(l.intensity - y0[i]) > 0.02);
@@ -125,6 +125,14 @@ console.log('\n== face performance ==');
   face2.lookAt(new THREE.Vector3(0, 1.6, 5), new THREE.Vector3(0, 1.6, 0), 0);
   for (let i = 0; i < 120; i++) face2.update(1 / 60);
   ok('head comes back to the speaker', Math.abs(head2.rotation.y) < 0.05, `${head2.rotation.y.toFixed(3)}`);
+}
+
+console.log('\n== voice timing ==');
+{
+  ok('every subtitle has a recorded line', PROLOGUE_VOICE_SECONDS.length === PROLOGUE_CUES.length);
+  const gaps = PROLOGUE_CUES.map((cue, i) => (PROLOGUE_CUES[i + 1]?.at ?? PROLOGUE_SHOTS.reduce((n, shot) => n + shot.dur, 0)) - cue.at);
+  ok('recorded dialogue never overlaps the next cue', PROLOGUE_VOICE_SECONDS.every((seconds, i) => seconds + 0.18 < gaps[i]), gaps.map((g, i) => `${PROLOGUE_VOICE_SECONDS[i].toFixed(2)}/${g.toFixed(2)}`).join(', '));
+  ok('final voice line ends before the sequence', PROLOGUE_CUES.at(-1).at + PROLOGUE_VOICE_SECONDS.at(-1) < PROLOGUE_SHOTS.reduce((n, shot) => n + shot.dur, 0));
 }
 
 console.log('\n== cue sheet ==');

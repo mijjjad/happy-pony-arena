@@ -55,7 +55,7 @@ export class FacePerformance {
     this.pitch = THREE.MathUtils.clamp(Math.atan2(dy, Math.max(0.2, flat)), -0.35, 0.4);
   }
 
-  update(dt: number): void {
+  update(dt: number, audioLevel: number | null = null): void {
     this.t += dt;
     this.expression += (this.expressionTarget - this.expression) * Math.min(1, dt * 3.2);
 
@@ -65,7 +65,7 @@ export class FacePerformance {
       const phrase = 0.55 + 0.45 * Math.sin(this.t * 3.1);
       const syl = Math.abs(Math.sin(this.t * 13.7)) * (0.55 + 0.45 * Math.sin(this.t * 27.3));
       const tail = Math.min(1, this.speakLeft / Math.max(0.2, this.speakTotal * 0.35));
-      this.rig?.setMouthOpen(THREE.MathUtils.clamp(syl * phrase * tail * 1.15, 0, 1));
+      this.rig?.setMouthOpen(audioLevel === null ? THREE.MathUtils.clamp(syl * phrase * tail * 1.15, 0, 1) : THREE.MathUtils.clamp(audioLevel, 0, 1));
     } else {
       this.rig?.setMouthOpen(0);
     }
