@@ -228,10 +228,12 @@ export class CampaignUI {
     this.dateEl = el('div', 'camp-date', this.topbar);
 
     const stats = el('div', 'camp-stats', this.topbar);
-    stats.appendChild(this.stat('⚜', T[this.lang].gold));
-    stats.appendChild(this.stat('🌾', T[this.lang].supply));
-    stats.appendChild(this.stat('⚔', T[this.lang].troops));
-    stats.appendChild(this.stat('🏰', T[this.lang].fiefs));
+    // geometric marks on purpose: an emoji here shows as a tofu box on any
+    // machine without a colour-emoji font, which is most Linux/Windows installs
+    stats.appendChild(this.stat('◆', T[this.lang].gold));
+    stats.appendChild(this.stat('❖', T[this.lang].supply));
+    stats.appendChild(this.stat('✕', T[this.lang].troops));
+    stats.appendChild(this.stat('▲', T[this.lang].fiefs));
 
     const speed = el('div', 'camp-speed', this.topbar);
     const speeds = [
