@@ -24,6 +24,7 @@ import { SoldierCrowd, ORDER_INFO } from './battle/soldierCrowd.ts';
 import { WorldMap } from './campaign/worldMap.ts';
 import { CampaignUI } from './campaign/campaignUI.ts';
 import { buildCourtyard, addCloseUpLights } from './story/courtyard.ts';
+import { buildChapterScene, type ChapterScene } from './story/chapters/scenes.ts';
 import { Cinematic } from './story/cinematic.ts';
 import { StoryOverlay } from './story/storyOverlay.ts';
 import { PROLOGUE_SHOTS, PROLOGUE_CUES, PROLOGUE_VOICE_SECONDS, closeUpShot } from './story/prologue.ts';
@@ -180,6 +181,40 @@ scene.traverse((o) => {
 for (const l of arenaLights) l.visible = true;
 
 const field = buildGrassField(scene);
+
+/**
+ * Chapter locations beyond the courtyard. Built on demand (a camp is ~40 ms of
+ * geometry) and kept so a rematch does not rebuild it.
+ */
+const chapterScenes = new Map<string, ChapterScene>();
+
+function showChapterScene(id: string | null): void {
+  // the courtyard, the grass field and the cathedral are mutually exclusive
+  courtyard.setVisible(false);
+  field.setVisible(false);
+  arena.group.visible = false;
+  for (const l of arenaLights) l.visible = false;
+  for (const [key, s] of chapterScenes) if (key !== id) s.setVisible(false);
+
+  if (id === null) {
+    arena.group.visible = true;
+    for (const l of arenaLights) l.visible = true;
+    arena.setBloodSurface(null, arena.arenaRadius - 0.3);
+    return;
+  }
+
+  let s = chapterScenes.get(id);
+  if (!s) {
+    s = buildChapterScene(id as Parameters<typeof buildChapterScene>[0]);
+    scene.add(s.group);
+    chapterScenes.set(id, s);
+  }
+  s.setVisible(true);
+  arena.setBloodSurface(s.bloodGroup, s.playRadius);
+}
+
+/** the location a scripted encounter takes place in, or null for the cathedral */
+let encounterSceneId: string | null = null;
 field.setVisible(false);
 
 // --- story mode: the prologue courtyard and the cutscene camera ---
@@ -659,14 +694,43 @@ interface StoryEncounter {
   title: string;
   /** line played over the slow-mo kill */
   slainLine: string;
+  /** which chapter location this takes place in; null = the cathedral */
+  sceneId: string | null;
+  /** the encounter the story hands you next, or null at the end of a chapter */
+  next: StoryEncounter | null;
 }
+
+/**
+ * 第一幕：与兄对练 → 营地（第一把真剑）→ 水寨。
+ * 后两段是本轮新做的场景，剧情台词先给最短的一版，等章节系统接上再扩写。
+ */
+const CAMP_ENCOUNTER: StoryEncounter = {
+  archetypeIndex: 1,
+  chapter: 'CHAPTER II',
+  title: 'THE BORDER CAMP',
+  slainLine: 'Your first real blade. It does not feel like the stick.',
+  sceneId: 'camp',
+  next: null,
+};
+
+const RIVER_ENCOUNTER: StoryEncounter = {
+  archetypeIndex: 2,
+  chapter: 'CHAPTER III',
+  title: 'THE RIVER FORT',
+  slainLine: 'The water carries the blood away before you can look at it.',
+  sceneId: 'river-fort',
+  next: null,
+};
 
 const FIRST_CHAPTER: StoryEncounter = {
   archetypeIndex: 0,
   chapter: 'CHAPTER I',
   title: 'SPAR WITH YOUR BROTHER',
   slainLine: 'You have learned to mean it.',
+  sceneId: null,
+  next: CAMP_ENCOUNTER,
 };
+CAMP_ENCOUNTER.next = RIVER_ENCOUNTER;
 
 let encounter: StoryEncounter = FIRST_CHAPTER;
 /** true once the end-of-chapter card is up; the loop then freezes */
@@ -1032,23 +1096,29 @@ function openForgeVowModal(): void {
 
   document.getElementById('vow-eyebrow')!.textContent = `${encounter.chapter} · COMPLETE`;
   document.getElementById('vow-heading')!.textContent = encounter.slainLine;
-  document.getElementById('vow-tip')!.innerHTML = t(
-    '故事继续 · 下一章正在修建 <b>[R] 再战一场</b>',
-    'The story continues — next chapter in production · <b>[R] duel again</b>'
-  );
+  document.getElementById('vow-tip')!.innerHTML = encounter.next
+    ? t(
+        `下一站：<b>${encounter.next.title}</b> · <b>[R] 继续</b>`,
+        `Next: <b>${encounter.next.title}</b> · <b>[R] to continue</b>`
+      )
+    : t('本章结束 · <b>[R] 再战一场</b>', 'End of chapter · <b>[R] duel again</b>');
 
   vowChoicesEl.innerHTML = '';
   vowModal.classList.remove('hidden');
 }
 
-/** Close the chapter card and replay the encounter (until Ch. II exists). */
+/**
+ * Close the chapter card: step into the next scripted encounter if the story has
+ * one, otherwise replay this one (that is the end of the currently written arc).
+ */
 function closeChapterCard(): void {
   if (!awaitingVowChoice) return;
   awaitingVowChoice = false;
   chapterEnded = false;
   vowModal.classList.add('hidden');
+  encounter = encounter.next ?? encounter;
   startNewRun(0);
-  showClashBanner(t('与兄再练一场', 'SPAR WITH YOUR BROTHER'), '#ffe1a8');
+  showClashBanner(`${encounter.chapter} · ${encounter.title}`, '#ffe1a8');
   requestSafePointerLock();
 }
 
@@ -1512,6 +1582,7 @@ function performFootworkDash(staminaCost: number): void {
 
 function startNewRun(startWaveIdx: number): void {
   chapterEnded = false;
+  showChapterScene(encounter.sceneId);
   playerHp = 100;
   playerStamina = 100;
   playerHpFill.style.width = '100%';
@@ -1713,6 +1784,8 @@ document.getElementById('btn-start-boss')?.addEventListener('click', () => {
     chapter: 'ARCHIVE',
     title: 'THE ASHEN COLOSSUS',
     slainLine: 'The giant kneels. Nothing is settled.',
+    sceneId: null,
+    next: null,
   };
   titleOverlay.classList.add('hidden');
   applyLanguageUI();
@@ -3197,11 +3270,14 @@ function animate(now: number): void {
     playerPos.addScaledVector(playerVel, simDt);
     playerVel.multiplyScalar(Math.exp(-8.8 * simDt));
 
+    const chapterScene = encounter.sceneId ? chapterScenes.get(encounter.sceneId) : undefined;
     const walkLimitR = field.active
       ? field.playRadius - 1.2
       : courtyard.active
         ? courtyard.playRadius - 0.7
-        : arena.arenaRadius - 0.55;
+        : chapterScene
+          ? chapterScene.playRadius - 0.7
+          : arena.arenaRadius - 0.55;
     const distFromCenter = Math.hypot(playerPos.x, playerPos.z);
     if (distFromCenter > walkLimitR) {
       const pull = walkLimitR / distFromCenter;
@@ -3318,6 +3394,8 @@ function animate(now: number): void {
   }
   arena.updateAtmosphere(simDt, elapsedSimTime);
   if (courtyard.active) courtyard.update(simDt);
+  const liveScene = encounter.sceneId ? chapterScenes.get(encounter.sceneId) : undefined;
+  if (liveScene?.active) liveScene.update(simDt, playerPos);
 
   const trailIntensity = Math.min(0.95, Math.max(0, (bladeState.tipSpeed - 2.4) * 0.16));
   const trailHex =
