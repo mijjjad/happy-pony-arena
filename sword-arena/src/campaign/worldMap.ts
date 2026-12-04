@@ -27,8 +27,32 @@ export const FACTIONS: FactionDef[] = [
   { id: 2, nameZh: '灰烬教团', nameEn: 'Ashen Order', color: 0xa0524c, accent: 0xe08a7c, motto: '火灭之处即吾乡' },
 ];
 
+export interface BattleSpoils {
+  loot: number;
+  prisoners: number;
+  factionZh: string;
+  lordZh: string;
+  lordEn: string;
+}
+
+const LORDS: Record<number, { zh: string; en: string }[]> = {
+  1: [
+    { zh: '哈尔森', en: 'Harthsen' },
+    { zh: '白鸦', en: 'Whitecrow' },
+    { zh: '寒铁', en: 'Coldiron' },
+  ],
+  2: [
+    { zh: '无面者', en: 'The Faceless' },
+    { zh: '灰烬执事', en: 'Dean of Ash' },
+    { zh: '焚钟', en: 'Burnt Bell' },
+  ],
+  0: [{ zh: '你自己', en: 'You' }],
+};
+
 export interface ArmyToken {
   id: string;
+  lordZh: string;
+  lordEn: string;
   faction: number;
   isPlayer: boolean;
   troops: number;
@@ -90,6 +114,8 @@ export interface SettlementView {
 
 export interface ArmyView {
   id: string;
+  lordZh: string;
+  lordEn: string;
   faction: number;
   troops: number;
   isPlayer: boolean;
@@ -380,8 +406,12 @@ export class WorldMap {
     group.scale.setScalar(1.5);
     group.position.set(x, y + 0.32, z);
     this.scene.add(group);
+    const pool = LORDS[faction] ?? LORDS[2];
+    const lord = pool[Math.floor(this.rnd() * pool.length)];
     const army: ArmyToken = {
       id,
+      lordZh: lord.zh,
+      lordEn: lord.en,
       faction,
       isPlayer,
       troops,
@@ -540,6 +570,21 @@ export class WorldMap {
     a.routed = false;
     a.huntId = null;
 
+    // 1. your own walls come first: if a holding of mine is under siege, the
+    //    nearest free warband rides to break it
+    for (const st of this.settlements) {
+      if (st.owner !== a.faction) continue;
+      const besieger = this.armies.find((o) => o.alive && o.engagedWith === `siege:${st.id}`);
+      if (!besieger) continue;
+      const d = Math.hypot(st.pos.x - a.pos.x, st.pos.z - a.pos.z);
+      if (d < 62) {
+        a.target = new THREE.Vector3(besieger.pos.x, 0, besieger.pos.z);
+        a.huntId = besieger.id;
+        a.siegeTarget = null;
+        return;
+      }
+    }
+
     // First: is there a rival warband worth hunting? Wars are settled by
     // meeting the enemy in the field, not by walking past him.
     let prey: ArmyToken | null = null;
@@ -567,6 +612,12 @@ export class WorldMap {
       const hostile = this.atWar(a.faction, s.owner);
       const d = Math.hypot(s.pos.x - a.pos.x, s.pos.z - a.pos.z);
       let score = (hostile ? 120 : -60) + (40 - s.garrison) * 1.4 - d * 0.45;
+      // mass on a target a brother-in-arms already chose — two banners on one
+      // gate is how a siege actually falls
+      const supported = this.armies.some(
+        (o) => o !== a && o.alive && o.faction === a.faction && o.siegeTarget === s.id
+      );
+      if (supported) score += 55;
       if (s.kind === 'town') score += 20;
       if (s.kind === 'castle') score -= 10;
       if (score > bestScore) {
@@ -782,6 +833,8 @@ export class WorldMap {
     if (!a) return null;
     return {
       id: a.id,
+      lordZh: a.lordZh,
+      lordEn: a.lordEn,
       faction: a.faction,
       troops: Math.round(a.troops),
       isPlayer: a.isPlayer,
@@ -1131,7 +1184,7 @@ export class WorldMap {
   }
 
   /** Called when the player wins or loses a battlefield fight. */
-  resolvePlayerBattle(won: boolean): void {
+  resolvePlayerBattle(won: boolean): BattleSpoils | null {
     const enemy =
       this.pendingEncounter ??
       this.armies.find((a) => a.engagedWith === 'player' && !a.isPlayer) ??
@@ -1142,7 +1195,7 @@ export class WorldMap {
       this.player.troops = won
         ? Math.max(6, this.player.troops - 3)
         : Math.max(4, this.player.troops - 10);
-      return;
+      return null;
     }
     enemy.engagedWith = null;
     if (won) {
@@ -1155,10 +1208,34 @@ export class WorldMap {
       this.onLog?.(`击溃敌军 · 缴获 ${loot} 金币`, `enemy routed · ${loot} gold`);
       // a victory buys you some respect
       this.shiftRelation(this.player.faction, enemy.faction, 5);
+      return {
+        loot,
+        prisoners: Math.max(1, Math.round(enemy.troops * 0.18)),
+        factionZh: FACTIONS[enemy.faction].nameZh,
+        lordZh: enemy.lordZh,
+        lordEn: enemy.lordEn,
+      };
     } else {
       this.player.troops = Math.max(4, this.player.troops - Math.round(this.player.troops * 0.35));
       enemy.troops = Math.max(6, enemy.troops - Math.round(enemy.troops * 0.25));
       this.onLog?.('你败退了，部队损失惨重', 'you were driven off');
+      return null;
+    }
+  }
+
+  /** Freed prisoners earn goodwill; recruited ones join the warband. */
+  handlePrisoners(n: number, choice: 'recruit' | 'ransom' | 'free'): void {
+    if (choice === 'recruit') {
+      this.player.troops = Math.min(120, this.player.troops + Math.round(n * 0.8));
+      this.onLog?.(`收编了 ${Math.round(n * 0.8)} 名俘虏`, `${Math.round(n * 0.8)} prisoners take the oath`);
+    } else if (choice === 'ransom') {
+      const gold = n * 14;
+      this.gold += gold;
+      this.onLog?.(`卖掉 ${n} 名俘虏，得 ${gold} 金币`, `sold ${n} prisoners for ${gold}`);
+    } else {
+      this.supply = Math.min(140, this.supply + n * 1.5);
+      this.shiftRelation(this.player.faction, 0, 0);
+      this.onLog?.(`释放 ${n} 名俘虏，你的名声在乡间传开`, `released ${n} prisoners`);
     }
   }
 

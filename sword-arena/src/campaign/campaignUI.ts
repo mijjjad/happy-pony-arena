@@ -423,7 +423,7 @@ export class CampaignUI {
     const head = el('div', 'camp-card-head', this.side);
     head.appendChild(this.crest(f.color));
     const t = el('div', 'camp-card-title', head);
-    t.innerHTML = `<b>${a.isPlayer ? '你的部队' : f.nameZh}</b><span>${a.isPlayer ? 'YOUR WARBAND' : f.nameEn.toUpperCase()}</span>`;
+    t.innerHTML = `<b>${a.isPlayer ? '你的部队' : a.lordZh}</b><span>${a.isPlayer ? 'YOUR WARBAND' : `${f.nameZh} · ${a.lordEn.toUpperCase()}`}</span>`;
 
     const rows = el('div', 'camp-card-rows', this.side);
     const add = (k: string, val: string, cls = '') => {
@@ -498,7 +498,7 @@ export class CampaignUI {
     const b = el('div', 'camp-versus-side', block);
     b.appendChild(this.crest(f.color));
     el('div', 'camp-versus-num', b).textContent = String(enemy.troops);
-    el('div', 'camp-versus-lbl', b).textContent = f.nameZh;
+    el('div', 'camp-versus-lbl', b).textContent = `${f.nameZh} · ${enemy.lordZh}`;
 
     const odds = mine / Math.max(1, enemy.troops);
     const note = el('div', 'camp-versus-odds');
@@ -506,7 +506,7 @@ export class CampaignUI {
     block.appendChild(note);
 
     const cost = 40 + Math.round(enemy.troops * 1.2);
-    this.openSheet(T[this.lang].encounter, `${f.nameEn.toUpperCase()} WARBAND`, [
+    this.openSheet(T[this.lang].encounter, `${enemy.lordEn.toUpperCase()} · ${f.nameEn.toUpperCase()} WARBAND`, [
       block,
       this.actionBar([
         { label: `${T[this.lang].battle}`, primary: true, onClick: onBattle },
@@ -526,6 +526,56 @@ export class CampaignUI {
         { label: T[this.lang].flee, onClick: onWithdraw },
       ]),
     ]);
+  }
+
+  /** M&B-style aftermath: loot, prisoners, and what you do with them. */
+  showSpoils(
+    loot: number,
+    prisoners: number,
+    factionZh: string,
+    lordZh: string,
+    onChoice: (c: 'recruit' | 'ransom' | 'free') => void
+  ): void {
+    const rows = el('div', 'camp-sheet-rows');
+    const mk = (k: string, v: string, cls = '') => {
+      const r = el('div', `camp-sheet-row ${cls}`, rows);
+      r.innerHTML = `<span>${k}</span><b>${v}</b>`;
+    };
+    mk('战利品', `${loot} 金币`, 'good');
+    mk('俘虏', `${prisoners} 人`);
+    mk('敌方领主', lordZh);
+
+    this.openSheet(
+      '战 后',
+      `${factionZh.toUpperCase()} WARBAND BROKEN`,
+      [
+        rows,
+        this.actionBar([
+          {
+            label: `收编 (${Math.round(prisoners * 0.8)} 人)`,
+            primary: true,
+            onClick: () => {
+              onChoice('recruit');
+              this.closeSheet();
+            },
+          },
+          {
+            label: `赎金 (${prisoners * 14} 金)`,
+            onClick: () => {
+              onChoice('ransom');
+              this.closeSheet();
+            },
+          },
+          {
+            label: '释放',
+            onClick: () => {
+              onChoice('free');
+              this.closeSheet();
+            },
+          },
+        ]),
+      ]
+    );
   }
 
   /** An enemy host is at your walls: ride out or watch it burn. */

@@ -52,6 +52,10 @@ interface Soldier {
   tint: THREE.Color;
   /** 1 while braced in a shield wall */
   guard: number;
+  /** lateral circling direction (+1 / -1) */
+  orbit: number;
+  /** 1 while this soldier is running for his life */
+  broken: number;
 }
 
 interface Part {
@@ -76,9 +80,15 @@ export class SoldierCrowd {
   onBlood: ((point: THREE.Vector3, dir: THREE.Vector3, power: number) => void) | null = null;
   /** called when a soldier dies (for audio / kill feed) */
   onKill: ((side: CrowdSide, point: THREE.Vector3) => void) | null = null;
+  /** a side has broken and is running */
+  onRout: ((side: CrowdSide) => void) | null = null;
 
   private scene: THREE.Scene;
   private order: CrowdOrder = 'charge';
+  private startAllies = 0;
+  private startFoes = 0;
+  /** 'foe' when the enemy line breaks, 'ally' when yours does */
+  routingSide: CrowdSide | null = null;
   private slotX: Float32Array;
   private slotZ: Float32Array;
 
@@ -90,6 +100,14 @@ export class SoldierCrowd {
     this.buildParts(mats);
     this.slotX = new Float32Array(this.capacity);
     this.slotZ = new Float32Array(this.capacity);
+  }
+
+  initialCount(side: CrowdSide): number {
+    return side === 'ally' ? this.startAllies : this.startFoes;
+  }
+
+  get routing(): CrowdSide | null {
+    return this.routingSide;
   }
 
   getOrder(): CrowdOrder {
@@ -273,6 +291,10 @@ export class SoldierCrowd {
       return pos;
     };
 
+    this.startAllies = allies;
+    this.startFoes = foes;
+    this.routingSide = null;
+
     let idx = 0;
     const push = (side: CrowdSide, n: number) => {
       for (let i = 0; i < n && idx < total; i++, idx++) {
@@ -292,6 +314,8 @@ export class SoldierCrowd {
           target: -1,
           attackingPlayer: false,
           guard: 0,
+          orbit: Math.random() < 0.5 ? 1 : -1,
+          broken: 0,
           tint: new THREE.Color().setHSL(
             0,
             0,
@@ -453,10 +477,25 @@ export class SoldierCrowd {
         const s = this.soldiers[i];
         if (s.side !== 'foe' || s.state === 'dead') continue;
         const d = Math.hypot(s.pos.x - playerPos.x, s.pos.z - playerPos.z);
-        if (d < 5.0) near.push({ i, d });
+        // anyone already on top of you swings at *you*, not at your men
+        if (d < 2.7) near.push({ i, d: d - 100 });
+        else if (d < 6.5) near.push({ i, d });
       }
       near.sort((a, b) => a.d - b.d);
-      for (let k = 0; k < Math.min(2, near.length); k++) playerAttackers.add(near[k].i);
+      // three blades at once is the ceiling; the rest hang back a half step so
+      // the press reads as a crowd instead of a stapler
+      for (let k = 0; k < Math.min(3, near.length); k++) playerAttackers.add(near[k].i);
+    }
+
+    // ---- morale: once a line is down to a third it breaks and runs ----
+    if (!this.routingSide) {
+      if (this.startFoes > 0 && this.countSide('foe') <= Math.max(1, this.startFoes * 0.34)) {
+        this.routingSide = 'foe';
+        this.onRout?.('foe');
+      } else if (this.startAllies > 0 && this.countSide('ally') <= Math.max(1, this.startAllies * 0.34)) {
+        this.routingSide = 'ally';
+        this.onRout?.('ally');
+      }
     }
 
     // ---- formation slots (only your own men take orders) ----
@@ -528,7 +567,7 @@ export class SoldierCrowd {
 
       // ---- a foe near the player turns on him ----
       const distToPlayer = Math.hypot(s.pos.x - playerPos.x, s.pos.z - playerPos.z);
-      const wantsPlayer =
+      let wantsPlayer =
         playerVulnerable &&
         playerAttackers.has(i) &&
         distToPlayer < 4.5 &&
@@ -549,14 +588,45 @@ export class SoldierCrowd {
         targetDist = Math.hypot(tx - s.pos.x, tz - s.pos.z);
       }
 
-      const meleeRange = wantsPlayer ? 1.55 : 1.15;
+      const meleeRange = wantsPlayer ? 1.75 : 1.2;
+
+      // ---- a broken line does not fight, it runs ----
+      const fleeing = this.routingSide === s.side;
+      if (fleeing) {
+        let ax = 0;
+        let az = 1;
+        let bestD = 1e9;
+        for (let j = 0; j < n; j++) {
+          const o = this.soldiers[j];
+          if (o === s || o.state === 'dead' || o.side === s.side) continue;
+          const d = s.pos.distanceToSquared(o.pos);
+          if (d < bestD) {
+            bestD = d;
+            ax = s.pos.x - o.pos.x;
+            az = s.pos.z - o.pos.z;
+          }
+        }
+        const pl = Math.hypot(s.pos.x - playerPos.x, s.pos.z - playerPos.z);
+        if (s.side === 'foe' && pl < Math.sqrt(bestD)) {
+          ax = s.pos.x - playerPos.x;
+          az = s.pos.z - playerPos.z;
+        }
+        const l = Math.hypot(ax, az) || 1;
+        tx = s.pos.x + (ax / l) * 8;
+        tz = s.pos.z + (az / l) * 8;
+        targetDist = 1e9;
+        wantsPlayer = false;
+        s.broken = Math.min(1, s.broken + dt * 4);
+      } else {
+        s.broken = Math.max(0, s.broken - dt * 4);
+      }
 
       // your men hold the formation instead of chasing, unless something is
       // already inside sword reach
       let moveX = tx;
       let moveZ = tz;
       const sx = this.slotX[i];
-      const hasSlot = s.side === 'ally' && !Number.isNaN(sx);
+      const hasSlot = !fleeing && s.side === 'ally' && !Number.isNaN(sx);
       let slotD = 1e9;
       if (hasSlot) {
         slotD = Math.hypot(sx - s.pos.x, this.slotZ[i] - s.pos.z);
@@ -576,7 +646,7 @@ export class SoldierCrowd {
           s.struck = true;
           // the blow lands
           if (wantsPlayer) {
-            if (distToPlayer < meleeRange + 0.5) {
+            if (distToPlayer < meleeRange + 1.0) {
               this.onPlayerStruck?.(12 + Math.round(Math.random() * 8), s.pos.clone());
             }
           } else if (s.target >= 0) {
@@ -599,10 +669,17 @@ export class SoldierCrowd {
           s.state = 'attack';
           s.t = 0;
           s.struck = false;
-          s.atkCd = 2.2 + Math.random() * 1.6;
+          s.atkCd = 1.55 + Math.random() * 1.5;
           s.attackingPlayer = wantsPlayer;
         } else {
           s.state = 'engage';
+          // circle the man you are fighting instead of standing frozen
+          const cdx = tx - s.pos.x;
+          const cdz = tz - s.pos.z;
+          const cl = Math.hypot(cdx, cdz) || 1;
+          s.pos.x += (-cdz / cl) * s.orbit * 1.15 * dt;
+          s.pos.z += (cdx / cl) * s.orbit * 1.15 * dt;
+          s.facing = Math.atan2(cdx, cdz);
         }
       } else {
         s.state = 'advance';

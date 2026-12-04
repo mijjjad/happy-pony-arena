@@ -50,6 +50,26 @@
       </div>
 
       <!-- Center Martial Stance Reticle, Parry Streak & Technique Callout -->
+      <div id="battle-panel" class="hidden">
+        <div class="bp-row">
+          <div class="bp-side bp-ally">
+            <span class="bp-crest">誓</span>
+            <span class="bp-name">誓约兄弟</span>
+            <span class="bp-count" id="bp-ally-count">0</span>
+          </div>
+          <div class="bp-mid" id="bp-order">冲锋</div>
+          <div class="bp-side bp-foe">
+            <span class="bp-count" id="bp-foe-count">0</span>
+            <span class="bp-name">敌军</span>
+            <span class="bp-crest foe">敌</span>
+          </div>
+        </div>
+        <div class="bp-bars">
+          <div class="bp-bar"><div class="bp-fill ally" id="bp-ally-fill"></div></div>
+          <div class="bp-bar"><div class="bp-fill foe" id="bp-foe-fill"></div></div>
+        </div>
+      </div>
+
       <div id="reticle-wrap">
         <div id="streak-badge" class="hidden">✦ PARRY STREAK x2</div>
         <svg id="stance-compass" viewBox="-60 -60 120 120">

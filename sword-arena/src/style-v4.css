@@ -603,3 +603,52 @@ body.campaign-mode {
 .camp-build-name { font-size: 12px; color: #eee0bd; letter-spacing: 1px; }
 .camp-build-name b { color: rgba(201, 163, 94, 0.8); font-weight: normal; font-size: 10px; }
 .camp-build-desc { font-size: 9.5px; color: rgba(233, 223, 200, 0.45); line-height: 1.35; min-height: 26px; }
+
+/* ==================== v0.8 · BATTLE ORDER PANEL ==================== */
+/* Mass melee needs a commander's readout: who is winning, how much fight is
+   left in each line, and which order is currently being shouted. */
+#battle-panel {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 420px;
+  padding: 8px 12px 9px;
+  background: linear-gradient(180deg, rgba(10, 9, 8, 0.82), rgba(10, 9, 8, 0.55));
+  border-top: 1px solid rgba(201, 163, 94, 0.4);
+  border-bottom: 1px solid rgba(201, 163, 94, 0.18);
+  z-index: 6;
+  pointer-events: none;
+  font-family: Georgia, 'Songti SC', serif;
+  transition: opacity 0.25s ease;
+}
+#battle-panel.hidden { display: none; }
+.bp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bp-side { display: flex; align-items: center; gap: 7px; flex: 1; }
+.bp-side.bp-foe { justify-content: flex-end; }
+.bp-crest {
+  width: 17px; height: 20px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 9px; color: #12100c;
+  background: linear-gradient(180deg, #d8bb7c, #a9863f);
+  clip-path: polygon(50% 0, 100% 26%, 100% 74%, 50% 100%, 0 74%, 0 26%);
+}
+.bp-crest.foe { background: linear-gradient(180deg, #c06050, #7c3128); color: #1a0d0a; }
+.bp-name { font-size: 10.5px; letter-spacing: 2px; color: rgba(233, 223, 200, 0.6); }
+.bp-count { font-size: 17px; color: #f3e6c6; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.bp-mid {
+  font-size: 10px; letter-spacing: 3px; color: rgba(201, 163, 94, 0.85);
+  padding: 2px 10px;
+  border-left: 1px solid rgba(201, 163, 94, 0.22);
+  border-right: 1px solid rgba(201, 163, 94, 0.22);
+  white-space: nowrap;
+}
+.bp-bars { display: flex; gap: 10px; margin-top: 6px; }
+.bp-bar {
+  flex: 1; height: 3px; background: rgba(255, 255, 255, 0.09); overflow: hidden;
+}
+.bp-fill { height: 100%; transition: width 0.25s linear; }
+.bp-fill.ally { background: linear-gradient(90deg, #b98f44, #e6c884); }
+.bp-fill.foe { background: linear-gradient(90deg, #7d2f26, #c25a48); margin-left: auto; }
+#battle-panel.rout-ally .bp-fill.ally,
+#battle-panel.rout-foe .bp-fill.foe { background: #4a4a46; }

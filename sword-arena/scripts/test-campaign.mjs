@@ -13,12 +13,17 @@ map.onDipEvent = (ev) => dip.push(ev);
 // Headless stand-in for a cautious player: when a hostile warband closes in,
 // back off instead of fighting. This keeps the AI armies alive so we can watch
 // what the factions do to *each other*.
+let hseed = 424242;
+const hrnd = () => {
+  hseed = (hseed * 16807) % 2147483647;
+  return (hseed - 1) / 2147483646;
+};
 map.onEncounter = (enemy) => {
   const dx = map.player.pos.x - enemy.pos.x;
   const dz = map.player.pos.z - enemy.pos.z;
   const l = Math.hypot(dx, dz) || 1;
-  const tx = Math.max(-70, Math.min(70, map.player.pos.x + (dx / l) * 26 + (Math.random() - 0.5) * 30));
-  const tz = Math.max(-50, Math.min(50, map.player.pos.z + (dz / l) * 26 + (Math.random() - 0.5) * 30));
+  const tx = Math.max(-70, Math.min(70, map.player.pos.x + (dx / l) * 26 + (hrnd() - 0.5) * 30));
+  const tz = Math.max(-50, Math.min(50, map.player.pos.z + (dz / l) * 26 + (hrnd() - 0.5) * 30));
   map.marchTo(tx, tz, null);
   enemy.engagedWith = null;
   map.player.engagedWith = null;

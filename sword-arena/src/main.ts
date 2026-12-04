@@ -63,6 +63,12 @@ const doc_recklessness_fill = document.getElementById('recklessness-fill') as HT
 const doc_recklessness_tag = document.getElementById('recklessness-tag') as HTMLSpanElement;
 const doc_parryCue = document.getElementById('parry-cue') as HTMLDivElement;
 const doc_parryCueText = document.getElementById('parry-cue-text') as HTMLDivElement;
+const battlePanelEl = document.getElementById('battle-panel') as HTMLDivElement;
+const bpAllyCount = document.getElementById('bp-ally-count') as HTMLSpanElement;
+const bpFoeCount = document.getElementById('bp-foe-count') as HTMLSpanElement;
+const bpAllyFill = document.getElementById('bp-ally-fill') as HTMLDivElement;
+const bpFoeFill = document.getElementById('bp-foe-fill') as HTMLDivElement;
+const bpOrderEl = document.getElementById('bp-order') as HTMLDivElement;
 const measureStateEl = document.getElementById('measure-state') as HTMLElement;
 const measureHintEl = document.getElementById('measure-hint') as HTMLElement;
 const lblMindEl = document.getElementById('lbl-mind') as HTMLSpanElement;
@@ -165,12 +171,20 @@ function leaveField(): void {
   arena.setBloodSurface(null, arena.arenaRadius - 0.3);
 }
 
+let pendingSpoils: { loot: number; prisoners: number; factionZh: string; lordZh: string } | null = null;
+
 function endMapBattle(won: boolean): void {
   mapBattleActive = false;
   leaveField();
+  pendingSpoils = null;
   if (mapBattleKind === 'assault') worldMap.resolveAssault(won);
   else if (mapBattleKind === 'defence') worldMap.resolveDefence(won);
-  else worldMap.resolvePlayerBattle(won);
+  else {
+    const spoils = worldMap.resolvePlayerBattle(won);
+    if (spoils) {
+      pendingSpoils = spoils;
+    }
+  }
   mapBattleKind = 'encounter';
   crowd.clear();
   pendingDeathModalTimer = 0;
@@ -184,6 +198,14 @@ function endMapBattle(won: boolean): void {
   campUI.setActive(true);
   document.body.classList.add('campaign-mode');
   document.exitPointerLock();
+  // the spoils of war, the way a campaign should end a fight
+  if (pendingSpoils) {
+    const sp = pendingSpoils;
+    pendingSpoils = null;
+    campUI.showSpoils(sp.loot, sp.prisoners, sp.factionZh, sp.lordZh, (choice) => {
+      worldMap.handlePrisoners(sp.prisoners, choice);
+    });
+  }
 }
 const audio = new ForgeAudioEngine();
 
@@ -2799,6 +2821,12 @@ function animate(now: number): void {
       endMapBattle(false);
     } else if (crowd.total > 0 && crowd.countSide('foe') === 0) {
       endMapBattle(true);
+    } else if (crowd.routing === 'foe') {
+      // the enemy line has broken — give it a moment to be run down
+      routTimer += rawDt;
+      if (routTimer > 2.4) endMapBattle(true);
+    } else {
+      routTimer = 0;
     }
   }
 
@@ -3062,9 +3090,38 @@ function animate(now: number): void {
   if (fpsFrames % 3 === 0) {
     updateMeasureHud();
     updateEnemyHud();
+    updateBattlePanel();
   }
 
   renderer.render(scene, camera);
+}
+
+/** Commander's readout for the mass melee: numbers, morale, current order. */
+function updateBattlePanel(): void {
+  const total = crowd.total;
+  if (total <= 0) {
+    battlePanelEl.classList.add('hidden');
+    battlePanelEl.classList.remove('rout-ally', 'rout-foe');
+    return;
+  }
+  battlePanelEl.classList.remove('hidden');
+  const allies = crowd.countSide('ally');
+  const foes = crowd.countSide('foe');
+  const allyMax = Math.max(1, crowd.initialCount('ally'));
+  const foeMax = Math.max(1, crowd.initialCount('foe'));
+  bpAllyCount.textContent = String(allies);
+  bpFoeCount.textContent = String(foes);
+  bpAllyFill.style.width = `${Math.min(100, (allies / allyMax) * 100)}%`;
+  bpFoeFill.style.width = `${Math.min(100, (foes / foeMax) * 100)}%`;
+  const order = ORDER_INFO[crowd.getOrder()];
+  const routing = crowd.routing;
+  bpOrderEl.textContent = routing
+    ? routing === 'foe'
+      ? '敌军溃散'
+      : '我军溃散'
+    : `${order.zh} [H]`;
+  battlePanelEl.classList.toggle('rout-ally', routing === 'ally');
+  battlePanelEl.classList.toggle('rout-foe', routing === 'foe');
 }
 
 // ---------------------------------------------------------------------------
@@ -3091,6 +3148,15 @@ crowd.onPlayerStruck = (dmg, from) => {
   arena.spawnBloodStain(playerPos.x, playerPos.z, 0.6);
 };
 
+crowd.onRout = (side) => {
+  if (side === 'foe') {
+    showClashBanner(t('⚑ 敌军溃散了 — 追杀！', '⚑ THE ENEMY LINE BREAKS — RUN THEM DOWN'), '#8fd7a0');
+    audio.playTelegraphCue(true);
+  } else {
+    showClashBanner(t('⚑ 你的人崩溃了', '⚑ YOUR LINE BREAKS'), '#e08a7c');
+  }
+};
+
 crowd.onBlood = (point, dir, power) => {
   blood.spawnSpray(point, dir, Math.round(10 * power) + 4, 2.2 * power);
 };
@@ -3102,6 +3168,7 @@ crowd.onKill = (_side, point) => {
 // Campaign encounter → drop into the battlefield with both armies' strength.
 type MapBattleKind = 'encounter' | 'assault' | 'defence';
 let mapBattleKind: MapBattleKind = 'encounter';
+let routTimer = 0;
 
 function startMapBattle(foeTroops: number, banner: string): void {
   if (mapBattleActive) return;
