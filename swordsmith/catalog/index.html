@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>武器图鉴 · 53 件</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#07080c; color:#dfe4ee;
+         font:14px/1.55 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+  header { padding:30px 32px 10px; }
+  h1 { margin:0 0 6px; font-size:25px; letter-spacing:.06em; font-weight:600; }
+  .sub { color:#7d8798; font-size:13px; }
+  .sub code { color:#c8a35a; }
+  .tabs { display:flex; gap:8px; padding:16px 32px 6px; flex-wrap:wrap; }
+  .tabs a { color:#a8b2c2; text-decoration:none; padding:5px 13px;
+            border:1px solid #232a36; border-radius:99px; font-size:13px; }
+  .tabs a:hover { border-color:#c8a35a; color:#ffd98a; }
+  h2 { margin:26px 32px 0; font-size:15px; font-weight:500; color:#9aa5b5; letter-spacing:.1em; }
+  h2 .count { margin-left:8px; color:#5f6a7a; font-size:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(198px,1fr));
+          gap:14px; padding:14px 32px 8px; }
+  .card { display:block; text-decoration:none; color:inherit; background:#0c0f16;
+          border:1px solid #1a212c; border-radius:10px; overflow:hidden; transition:.16s; }
+  .card:hover { border-color:#c8a35a; transform:translateY(-2px); box-shadow:0 10px 26px #0009; }
+  .thumb { aspect-ratio:3/4; background:radial-gradient(circle at 50% 38%,#141a24 0%,#080a0e 70%);
+           display:flex; align-items:center; justify-content:center; }
+  .thumb img { width:100%; height:100%; object-fit:contain; }
+  .missing { color:#4a5464; font-size:12px; }
+  .meta { padding:10px 12px 12px; }
+  .name { font-weight:600; font-size:14px; }
+  .en { color:#6b7686; font-size:11px; margin-top:1px; }
+  .tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; font-size:11px; color:#8b96a6; }
+  .tags span { background:#11161f; border:1px solid #1d2532; padding:1px 6px; border-radius:4px; }
+  .tags .tier.iron { color:#b8c0cc; border-color:#333c48; }
+  .tags .tier.forged { color:#8fd0b0; border-color:#245040; }
+  .tags .tier.arcane { color:#8fbcff; border-color:#25406a; }
+  .tags .tier.legend { color:#ffd98a; border-color:#5a4520; }
+  .tags .tier.chaos { color:#ff9fd0; border-color:#5a2444; }
+  .tags .tier.apocalypse { color:#ff8a7a; border-color:#5a2620; }
+  .files { margin-top:7px; font-size:11px; color:#5f6a7a; font-family:ui-monospace,monospace; }
+  .warn { color:#c86a5a; }
+  footer { padding:24px 32px 70px; color:#4a5464; font-size:12px; }
+</style></head>
+<body>
+<header>
+  <h1>武器图鉴</h1>
+  <div class="sub">
+    53 件 · 六档递进 · 点任意一件进 3D 预览
+    （拖动旋转 / 滚轮缩放 / <code>←</code> <code>→</code> 切换 / <code>空格</code> 自动旋转）
+  </div>
+</header>
+<nav class="tabs">
+  <a href="#iron">黑铁 11</a><a href="#forged">名匠 14</a><a href="#arcane">灵力 10</a><a href="#legend">史诗 6</a><a href="#chaos">狂想 6</a><a href="#apocalypse">末日 6</a>
+</nav>
+
+<h2 id="iron">黑铁<span class="count">11</span></h2>
+<div class="grid">
+  <a class="card" href="../preview/index.html?id=bill-guisarme" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/bill-guisarme.png" alt="英式钩镰枪" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">英式钩镰枪</div>
+      <div class="en">Bill — the English Hook</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>长柄枪</span></div>
+      <div class="files">glb/bill-guisarme.glb · 384 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=guandao" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/guandao.png" alt="偃月关刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">偃月关刀</div>
+      <div class="en">Guandao — Crescent Moon</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>长刀</span></div>
+      <div class="files">glb/guandao.glb · 434 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=huan-shou-dao" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/huan-shou-dao.png" alt="汉代环首刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">汉代环首刀</div>
+      <div class="en">Han Huan Shou Dao</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>单手长刀</span></div>
+      <div class="files">glb/huan-shou-dao.glb · 191 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=iron-longsword" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/iron-longsword.png" alt="黑铁长剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">黑铁长剑</div>
+      <div class="en">Blackiron Longsword</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>双手剑</span></div>
+      <div class="files">glb/iron-longsword.glb · 343 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=odachi" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/odachi.png" alt="大太刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">大太刀</div>
+      <div class="en">Ōdachi — Field Cutter</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>双手长刀</span></div>
+      <div class="files">glb/odachi.glb · 726 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=rondel-dagger" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/rondel-dagger.png" alt="圆盘护手短剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">圆盘护手短剑</div>
+      <div class="en">Rondel Dagger</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>短剑</span></div>
+      <div class="files">glb/rondel-dagger.glb · 146 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=seax" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/seax.png" alt="盎格鲁-撒克逊萨克斯" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">盎格鲁-撒克逊萨克斯</div>
+      <div class="en">Seax of the Settlements</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>单刃短刀</span></div>
+      <div class="files">glb/seax.glb · 123 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=shashka" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/shashka.png" alt="哥萨克恰西克" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">哥萨克恰西克</div>
+      <div class="en">Shashka — Cossack Sabre</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>单手弯刀</span></div>
+      <div class="files">glb/shashka.glb · 68 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=tang-hengdao" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/tang-hengdao.png" alt="唐横刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">唐横刀</div>
+      <div class="en">Tang Hèngdāo</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>单手刀</span></div>
+      <div class="files">glb/tang-hengdao.glb · 248 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=viking-bearded-axe" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/viking-bearded-axe.png" alt="维京胡须斧" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">维京胡须斧</div>
+      <div class="en">Bearded Axe of the North</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>战斧</span></div>
+      <div class="files">glb/viking-bearded-axe.glb · 430 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=war-scythe" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/war-scythe.png" alt="农夫战镰" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">农夫战镰</div>
+      <div class="en">Peasant War Scythe</div>
+      <div class="tags"><span class="tier iron">黑铁</span><span>长柄镰</span></div>
+      <div class="files">glb/war-scythe.glb · 385 KB</div>
+    </div>
+  </a></div>
+<h2 id="forged">名匠<span class="count">14</span></h2>
+<div class="grid">
+  <a class="card" href="../preview/index.html?id=cinquedea" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/cinquedea.png" alt="五指剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">五指剑</div>
+      <div class="en">Cinquedea</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>短剑</span></div>
+      <div class="files">glb/cinquedea.glb · 181 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=claymore" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/claymore.png" alt="苏格兰阔剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">苏格兰阔剑</div>
+      <div class="en">Highland Claymore</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>双手剑</span></div>
+      <div class="files">glb/claymore.glb · 435 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=damascus-scimitar" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/damascus-scimitar.png" alt="大马士革弯刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">大马士革弯刀</div>
+      <div class="en">Damascus Shamshir</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>弯刀</span></div>
+      <div class="files">glb/damascus-scimitar.glb · 263 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=gladius" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/gladius.png" alt="罗马军团短剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">罗马军团短剑</div>
+      <div class="en">Gladius Hispaniensis</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>单手剑</span></div>
+      <div class="files">glb/gladius.glb · 261 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=gunbai-tessen" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/gunbai-tessen.png" alt="军配团扇刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">军配团扇刀</div>
+      <div class="en">Gunbai Tessen</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>奇门兵器</span></div>
+      <div class="files">glb/gunbai-tessen.glb · 394 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=halberd" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/halberd.png" alt="瑞士长戟" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">瑞士长戟</div>
+      <div class="en">Swiss Halberd</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>长戟</span></div>
+      <div class="files">glb/halberd.glb · 446 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=katar" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/katar.png" alt="印度虎爪" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">印度虎爪</div>
+      <div class="en">Katar — Tiger Claw</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>拳刃</span></div>
+      <div class="files">glb/katar.glb · 59 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=kusarigama" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/kusarigama.png" alt="锁镰" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">锁镰</div>
+      <div class="en">Kusarigama</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>链镰</span></div>
+      <div class="files">glb/kusarigama.glb · 336 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=nunchaku" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/nunchaku.png" alt="双节棍" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">双节棍</div>
+      <div class="en">Nunchaku</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>双节棍</span></div>
+      <div class="files">glb/nunchaku.glb · 49 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=san-jie-gun" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/san-jie-gun.png" alt="三节棍" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">三节棍</div>
+      <div class="en">Three-Section Staff</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>三节棍</span></div>
+      <div class="files">glb/san-jie-gun.glb · 114 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=twin-hooks" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/twin-hooks.png" alt="虎头双钩" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">虎头双钩</div>
+      <div class="en">Tiger-Head Twin Hooks</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>双钩</span></div>
+      <div class="files">glb/twin-hooks.glb · 478 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=yanlingdao" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/yanlingdao.png" alt="雁翎刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">雁翎刀</div>
+      <div class="en">Yànlíngdāo — Goose-Feather Saber</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>单手刀</span></div>
+      <div class="files">glb/yanlingdao.glb · 285 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=yari" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/yari.png" alt="大身枪" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">大身枪</div>
+      <div class="en">Ōmi Yari</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>长枪</span></div>
+      <div class="files">glb/yari.glb · 326 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=zweihander" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/zweihander.png" alt="德意志双手大剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">德意志双手大剑</div>
+      <div class="en">Zweihänder — Flammenschwert</div>
+      <div class="tags"><span class="tier forged">名匠</span><span>双手大剑</span></div>
+      <div class="files">glb/zweihander.glb · 383 KB</div>
+    </div>
+  </a></div>
+<h2 id="arcane">灵力<span class="count">10</span></h2>
+<div class="grid">
+  <a class="card" href="../preview/index.html?id=blood-moon" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/blood-moon.png" alt="血月弯刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">血月弯刀</div>
+      <div class="en">Bloodmoon Falchion</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>单刃弯刀</span></div>
+      <div class="files">glb/blood-moon.glb · 232 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=ember-greatsword" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/ember-greatsword.png" alt="烬火大剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">烬火大剑</div>
+      <div class="en">Embergreat — Cinder Oath</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>双手大剑</span></div>
+      <div class="files">glb/ember-greatsword.glb · 315 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=frost-rapier" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/frost-rapier.png" alt="霜噬细剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">霜噬细剑</div>
+      <div class="en">Frostbite Rapier</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>刺剑</span></div>
+      <div class="files">glb/frost-rapier.glb · 283 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=jian-moyu" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/jian-moyu.png" alt="墨玉剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">墨玉剑</div>
+      <div class="en">Ink Jade Jian</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>双刃剑</span></div>
+      <div class="files">glb/jian-moyu.glb · 252 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=katana-sakura" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/katana-sakura.png" alt="樱花打刀 · 时雨" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">樱花打刀 · 时雨</div>
+      <div class="en">Sakura Katana — Shigure</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>打刀</span></div>
+      <div class="files">glb/katana-sakura.glb · 862 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=moon-shadow" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/moon-shadow.png" alt="月影双刃" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">月影双刃</div>
+      <div class="en">Moon Shadow Twins</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>双持短剑</span></div>
+      <div class="files">glb/moon-shadow.glb · 471 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=naginata-foxfire" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/naginata-foxfire.png" alt="薙刀 · 狐火" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">薙刀 · 狐火</div>
+      <div class="en">Naginata of Foxfire</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>长柄刀</span></div>
+      <div class="files">glb/naginata-foxfire.glb · 314 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=tachi-raikiri" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/tachi-raikiri.png" alt="雷切太刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">雷切太刀</div>
+      <div class="en">Raikiri — Lightning Cutter</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>太刀</span></div>
+      <div class="files">glb/tachi-raikiri.glb · 468 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=thunder-fang" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/thunder-fang.png" alt="雷牙巨斧" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">雷牙巨斧</div>
+      <div class="en">Thunderfang</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>双手战斧</span></div>
+      <div class="files">glb/thunder-fang.glb · 339 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=wakizashi-frost" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/wakizashi-frost.png" alt="霜月胁差" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">霜月胁差</div>
+      <div class="en">Frostmoon Wakizashi</div>
+      <div class="tags"><span class="tier arcane">灵力</span><span>短刀</span></div>
+      <div class="files">glb/wakizashi-frost.glb · 365 KB</div>
+    </div>
+  </a></div>
+<h2 id="legend">史诗<span class="count">6</span></h2>
+<div class="grid">
+  <a class="card" href="../preview/index.html?id=dragon-guandao" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/dragon-guandao.png" alt="赤龙偃月刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">赤龙偃月刀</div>
+      <div class="en">Crimson Dragon Guandao</div>
+      <div class="tags"><span class="tier legend">史诗</span><span>长刀</span></div>
+      <div class="files">glb/dragon-guandao.glb · 435 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=excalibur-oath" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/excalibur-oath.png" alt="誓约圣剑 · 石中之剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">誓约圣剑 · 石中之剑</div>
+      <div class="en">Oathkeeper — Sword in the Stone</div>
+      <div class="tags"><span class="tier legend">史诗</span><span>圣剑</span></div>
+      <div class="files">glb/excalibur-oath.glb · 339 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=frost-axe" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/frost-axe.png" alt="霜巨人之斧" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">霜巨人之斧</div>
+      <div class="en">Frost Giant\</div>
+      <div class="tags"><span class="tier legend">史诗</span><span>双刃战斧</span></div>
+      <div class="files">glb/frost-axe.glb · 503 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=reaper-scythe" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/reaper-scythe.png" alt="噬魂镰" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">噬魂镰</div>
+      <div class="en">Reaper — Soul Harvester</div>
+      <div class="tags"><span class="tier legend">史诗</span><span>战镰</span></div>
+      <div class="files">glb/reaper-scythe.glb · 502 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=starfall-greatsword" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/starfall-greatsword.png" alt="星陨巨剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">星陨巨剑</div>
+      <div class="en">Starfall Greatsword</div>
+      <div class="tags"><span class="tier legend">史诗</span><span>巨剑</span></div>
+      <div class="files">glb/starfall-greatsword.glb · 382 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=twin-gold-blades" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/twin-gold-blades.png" alt="黄金双刃" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">黄金双刃</div>
+      <div class="en">Twin Blades of Aurum</div>
+      <div class="tags"><span class="tier legend">史诗</span><span>双短剑</span></div>
+      <div class="files">glb/twin-gold-blades.glb · 649 KB</div>
+    </div>
+  </a></div>
+<h2 id="chaos">狂想<span class="count">6</span></h2>
+<div class="grid">
+  <a class="card" href="../preview/index.html?id=chainsaw-sword" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/chainsaw-sword.png" alt="链锯剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">链锯剑</div>
+      <div class="en">Chainblade — Ripper</div>
+      <div class="tags"><span class="tier chaos">狂想</span><span>链锯剑</span></div>
+      <div class="files">glb/chainsaw-sword.glb · 299 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=chakram-wheel" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/chakram-wheel.png" alt="战轮 · 日蚀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">战轮 · 日蚀</div>
+      <div class="en">Chakram of the Eclipse</div>
+      <div class="tags"><span class="tier chaos">狂想</span><span>环刃</span></div>
+      <div class="files">glb/chakram-wheel.glb · 648 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=double-glaive" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/double-glaive.png" alt="双头战刃" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">双头战刃</div>
+      <div class="en">Twin-Fang Double Glaive</div>
+      <div class="tags"><span class="tier chaos">狂想</span><span>双头长刀</span></div>
+      <div class="files">glb/double-glaive.glb · 950 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=gear-hammer" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/gear-hammer.png" alt="齿轮战锤" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">齿轮战锤</div>
+      <div class="en">Gearbreaker Maul</div>
+      <div class="tags"><span class="tier chaos">狂想</span><span>战锤</span></div>
+      <div class="files">glb/gear-hammer.glb · 306 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=paper-umbrella-sword" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/paper-umbrella-sword.png" alt="纸伞剑" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">纸伞剑</div>
+      <div class="en">Karakasa Blade</div>
+      <div class="tags"><span class="tier chaos">狂想</span><span>奇门兵器</span></div>
+      <div class="files">glb/paper-umbrella-sword.glb · 540 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=trident-poseidon" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/trident-poseidon.png" alt="海皇三叉戟" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">海皇三叉戟</div>
+      <div class="en">Trident of the Deep</div>
+      <div class="tags"><span class="tier chaos">狂想</span><span>长柄</span></div>
+      <div class="files">glb/trident-poseidon.glb · 862 KB</div>
+    </div>
+  </a></div>
+<h2 id="apocalypse">末日<span class="count">6</span></h2>
+<div class="grid">
+  <a class="card" href="../preview/index.html?id=bone-scythe" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/bone-scythe.png" alt="兽骨大镰" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">兽骨大镰</div>
+      <div class="en">Boneclaw Scythe</div>
+      <div class="tags"><span class="tier apocalypse">末日</span><span>长柄镰</span></div>
+      <div class="files">glb/bone-scythe.glb · 437 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=fire-axe" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/fire-axe.png" alt="消防斧" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">消防斧</div>
+      <div class="en">Fireman\</div>
+      <div class="tags"><span class="tier apocalypse">末日</span><span>单刃斧</span></div>
+      <div class="files">glb/fire-axe.glb · 267 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=fuel-chopper" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/fuel-chopper.png" alt="汽油锯大砍刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">汽油锯大砍刀</div>
+      <div class="en">Fuel-Chopper</div>
+      <div class="tags"><span class="tier apocalypse">末日</span><span>大砍刀</span></div>
+      <div class="files">glb/fuel-chopper.glb · 363 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=rad-mace" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/rad-mace.png" alt="辐射钉锤" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">辐射钉锤</div>
+      <div class="en">Rad-Hammer</div>
+      <div class="tags"><span class="tier apocalypse">末日</span><span>钉锤</span></div>
+      <div class="files">glb/rad-mace.glb · 271 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=rail-lance" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/rail-lance.png" alt="电磁长枪" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">电磁长枪</div>
+      <div class="en">Rail Lance — MK-IX</div>
+      <div class="tags"><span class="tier apocalypse">末日</span><span>长枪</span></div>
+      <div class="files">glb/rail-lance.glb · 593 KB</div>
+    </div>
+  </a>
+  <a class="card" href="../preview/index.html?id=scrap-sawblade" target="_blank" rel="noopener">
+    <div class="thumb"><img src="../thumbs/scrap-sawblade.png" alt="废铁链锯刀" loading="lazy"></div>
+    <div class="meta">
+      <div class="name">废铁链锯刀</div>
+      <div class="en">Scrap Sawblade Cleaver</div>
+      <div class="tags"><span class="tier apocalypse">末日</span><span>大砍刀</span></div>
+      <div class="files">glb/scrap-sawblade.glb · 421 KB</div>
+    </div>
+  </a></div>
+<footer>
+  模型：<code>glb/&lt;id&gt;.glb</code> · 只含网格与材质，不含特效（特效是运行时的独立图层）· 单位：米，+Y 为刀尖方向
+</footer>
+</body></html>
