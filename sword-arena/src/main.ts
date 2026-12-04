@@ -116,8 +116,6 @@ const telFps = document.getElementById('tel-fps') as HTMLSpanElement;
 
 // --- Language Helper (Global Ready: 中文 & English) ---
 let lang: Lang = 'en';
-const t = (zh: string, en: string): string => (lang === 'zh' ? zh : en);
-
 /**
  * Emoji in UI copy is an icon, not text: on machines with no colour-emoji font
  * (a lot of Linux and Windows installs) it renders as a tofu box. This swaps the
@@ -128,6 +126,7 @@ const UTF8_JOINERS = /[\uFE0E\uFE0F\u200D]/g;
 const GLYPH_FALLBACK: ReadonlyArray<readonly [RegExp, string]> = [
   [/[\u2694\u{1F5E1}\u{1F5E1}\uFE0F]/gu, '✕'], // swords, dagger
   [/[\u{1F451}]/gu, '◆'], // crown
+  [/[\u{1F50D}\u{1F50E}]/gu, '◎'], // magnifier
   [/[\u{1F9E0}]/gu, '✦'], // brain
   [/[\u{1F464}\u{1F465}]/gu, '◑'], // busts
   [/[\u{1FA78}\u{1F9B8}]/gu, '✦'], // blood, coat
@@ -143,7 +142,7 @@ const stripPua = (text: string): string => {
   for (const [re, glyph] of GLYPH_FALLBACK) out = out.replace(re, glyph);
   return out.replace(UTF8_JOINERS, '');
 };
-const tUi = (zh: string, en: string): string => stripPua(t(zh, en));
+const t = (zh: string, en: string): string => stripPua(lang === 'zh' ? zh : en);
 
 // --- Renderer & Scene ---
 const renderer = new THREE.WebGLRenderer({
@@ -680,6 +679,21 @@ function applyLanguageUI(): void {
     const el = document.getElementById(id);
     if (el) el.textContent = t(zh, en);
   }
+  // Icon prefixes inside the corner pills are bare text nodes, not elements:
+  // swap them here so they follow the same no-emoji rule as every other label.
+  for (const [id, glyph] of [
+    ['lock-pill', '◎'],
+    ['time-pill', '◇'],
+    ['grip-pill', '◈'],
+  ] as const) {
+    const pill = document.getElementById(id);
+    const first = pill?.firstChild;
+    if (first && first.nodeType === Node.TEXT_NODE) {
+      const text = first.nodeValue ?? '';
+      const cut = text.indexOf(' ');
+      if (cut > 0) first.nodeValue = `${glyph}${text.slice(cut)}`;
+    }
+  }
   const langLabel = lang === 'zh' ? '◑ 中文 / EN' : '◑ EN / 中文';
   document.getElementById('btn-lang')!.textContent = langLabel;
   const titleLang = document.getElementById('btn-title-lang');
@@ -835,7 +849,7 @@ function updateZoneBadge(
     el.textContent = `⚡ ${label} ${Math.ceil((hp / maxHp) * 100)}%`;
   } else {
     el.classList.add('intact');
-    el.textContent = `🛡 ${label}`;
+    el.textContent = `◆ ${label}`;
   }
 }
 
