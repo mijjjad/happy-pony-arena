@@ -51,8 +51,7 @@ import roofRoughness from './assets/textures/roof-roughness.jpg?inline';
 import { PostFX } from './render/postfx.ts';
 import { buildGrassField } from './battlefield/grassField.ts';
 import type { ArmorZoneId, DuelContext } from './combat/enemyDuelist.ts';
-import { FORGE_VOW_POOL } from './i18n.ts';
-import type { ForgeVowDef, Lang } from './i18n.ts';
+import type { Lang } from './i18n.ts';
 
 // --- DOM Elements ---
 const canvas = document.getElementById('duel-canvas') as HTMLCanvasElement;
@@ -199,6 +198,9 @@ if (import.meta.env.DEV) {
     // read-only QA probes (hud-qa.ts asserts distances from the real player
     // position rather than hard-coding where the pell should be)
     probePell: () => ({ pTip: pTip.clone(), pBase: pBase.clone(), player: playerPos.clone(), pell: arena.pell.position.clone(), tipSpeed: bladeState.tipSpeed }),
+    // QA only: drop the current duelist straight into the death state so the
+    // chapter card can be exercised without ten minutes of swordplay.
+    slayEnemy: () => { if (enemy.phase !== 'dead') { enemy.hp = 0; enemy.phase = 'dead'; enemy.root.rotation.x = -0.42; pendingWaveModalTimer = 0.05; } },
   };
 }
 const voiceTracks = [narrator1, brother1, brother2, brother3, narrator2, brother4, narrator3];
@@ -323,6 +325,7 @@ function stageBrother(): void {
 
 function finishPrologue(): void {
   if (!cinematic.playing && prologueDone) return;
+  encounter = FIRST_CHAPTER;
   prologueDone = true;
   face = null;
   enemy.setHelmVisible(true);
@@ -333,7 +336,10 @@ function finishPrologue(): void {
   document.body.classList.remove('cine-mode');
   swordPivot.visible = true;
   startNewRun(0);
-  showClashBanner(t('第一章 · 与兄对练', 'CHAPTER I · SPAR WITH YOUR BROTHER'), '#ffd88a');
+  showClashBanner(
+    t(`第一章 · ${encounter.title === FIRST_CHAPTER.title ? '与兄对练' : encounter.title}`, `${encounter.chapter} · ${encounter.title}`),
+    '#ffd88a'
+  );
   requestSafePointerLock();
 }
 
@@ -442,8 +448,13 @@ let chronosEnabled = true;
 let difficultyMult = 1.15;
 let currentWaveIndex = 0;
 let awaitingVowChoice = false;
-let currentVowOffer: ForgeVowDef[] = [];
-const activeVows = new Map<string, number>(); // vowId -> stack count
+/**
+ * The Forge Vow upgrade cards are cut with the tower (docs/STORY-DIRECTION.md):
+ * growth now comes from the story, not from a three-card picker. The query stays
+ * so the combat code keeps compiling; every upgrade tier reads as zero.
+ */
+const activeVows = new Map<string, number>();
+const FORGE_VOW_POOL: { id: string; nameZh: string; nameEn: string; icon: string }[] = [];
 
 const runStats = {
   maxWave: 1,
@@ -636,6 +647,31 @@ function restorePlayerBrokenSword(): void {
   updatePlayerBladeHud();
 }
 
+/**
+ * ENDLESS towers are gone (docs/STORY-DIRECTION.md). A run is now one scripted
+ * encounter: the story picks which duelist stands in the courtyard, and clearing
+ * it ends the chapter instead of rolling into wave N+1.
+ */
+interface StoryEncounter {
+  /** index into DUELIST_ROSTER, or an endless archetype for post-story duels */
+  archetypeIndex: number;
+  chapter: string;
+  title: string;
+  /** line played over the slow-mo kill */
+  slainLine: string;
+}
+
+const FIRST_CHAPTER: StoryEncounter = {
+  archetypeIndex: 0,
+  chapter: 'CHAPTER I',
+  title: 'SPAR WITH YOUR BROTHER',
+  slainLine: 'You have learned to mean it.',
+};
+
+let encounter: StoryEncounter = FIRST_CHAPTER;
+/** true once the end-of-chapter card is up; the loop then freezes */
+let chapterEnded = false;
+
 function spawnWave(waveIdx: number, clearFloorRelics: boolean): void {
   currentWaveIndex = Math.max(0, waveIdx);
   runStats.maxWave = Math.max(runStats.maxWave, currentWaveIndex + 1);
@@ -650,7 +686,7 @@ function spawnWave(waveIdx: number, clearFloorRelics: boolean): void {
     swingTracking = false;
   }
 
-  const arch = buildWaveArchetype(currentWaveIndex);
+  const arch = buildWaveArchetype(encounter.archetypeIndex);
   enemy = new EnemyDuelist(scene, matLib, arch, difficultyMult);
   enemy.root.visible = !practiceMode;
   enemy.trail.mesh.visible = !practiceMode;
@@ -701,10 +737,10 @@ function applyLanguageUI(): void {
   document.getElementById('title-eyebrow')!.textContent = t('序章 · 园中', 'PROLOGUE · THE COURTYARD');
   const pills = document.querySelectorAll('#title-pills span');
   const pillCopy = [
-    t('◆ 敌人会诱敌、读招、记住你的习惯', '◆ Foes adapt, bait and remember your habits'),
+    t('◆ 线性剧情 · 一场决斗一段故事', '◆ A linear story — every duel is a scene'),
     t('◆ 可见对手的面容与表情', '◆ Face-to-face duels with expressive opponents'),
     t('◆ 物理驱动的钢刃与战斗反馈', '◆ Physics-driven steel and visceral combat'),
-    t('◆ 一段关于兄弟、责任与刀剑的故事', '◆ A story of brothers, duty and the blade'),
+    t('◆ 关于兄弟、野心与代价的故事', '◆ A story of brothers, ambition and its price'),
   ];
   pills.forEach((pill, i) => { pill.textContent = pillCopy[i] ?? ''; });
   document.getElementById('lbl-diff')!.textContent = t('💀 难度:', '💀 TIER:');
@@ -761,8 +797,8 @@ function applyLanguageUI(): void {
   );
   document.getElementById('btn-start-duel')!.insertAdjacentHTML('afterbegin', '<i class="fx" aria-hidden="true">✕</i>');
   document.getElementById('btn-start-boss')!.textContent = t(
-    '直接挑战最终首领',
-    'SKIP AHEAD · BOSS FIGHT'
+    '档案决斗 · 灰烬巨像',
+    'ARCHIVE DUEL · THE ASHEN COLOSSUS'
   );
   document.getElementById('btn-start-pell')!.textContent = t(
     '练习场',
@@ -869,9 +905,9 @@ function updateEnemyHud(): void {
     return;
   }
 
-  const waveNum = currentWaveIndex + 1;
-  const isBoss = waveNum >= 5 && (waveNum === 5 || waveNum % 5 === 0);
-  enemyTierTag.textContent = isBoss ? `👑 BOSS · WAVE ${waveNum}` : `WAVE ${waveNum} / ∞`;
+  // One encounter per chapter, so there is no wave counter to show any more.
+  const isBoss = encounter.archetypeIndex >= DUELIST_ROSTER.length - 1;
+  enemyTierTag.textContent = `${encounter.chapter}${isBoss ? ' · DUEL' : ''}`;
   enemyNameEl.textContent =
     lang === 'zh'
       ? `${enemy.archetype.titleZh} · ${enemy.archetype.titleEn}`
@@ -970,6 +1006,7 @@ function renderActiveVowPills(): void {
 
 function openForgeVowModal(): void {
   awaitingVowChoice = true;
+  chapterEnded = true;
   if (document.pointerLockElement) {
     try {
       document.exitPointerLock();
@@ -993,66 +1030,26 @@ function openForgeVowModal(): void {
     updatePlayerBladeHud();
   }
 
-  document.getElementById('vow-eyebrow')!.textContent = t(
-    `⚔ 第 ${currentWaveIndex + 1} 阶强敌已斩 · 生命回复 +35 · 满地残甲皆为勋章`,
-    `⚔ WAVE ${currentWaveIndex + 1} CLEARED · +35 HP RESTORED · TROPHIES REMAIN`
-  );
-  document.getElementById('vow-heading')!.textContent = t(
-    `缔结一道「烬铁血誓」迎战第 ${currentWaveIndex + 2} 阶`,
-    `CHOOSE A FORGE VOW FOR WAVE ${currentWaveIndex + 2}`
-  );
+  document.getElementById('vow-eyebrow')!.textContent = `${encounter.chapter} · COMPLETE`;
+  document.getElementById('vow-heading')!.textContent = encounter.slainLine;
   document.getElementById('vow-tip')!.innerHTML = t(
-    `点击卡片或按键盘 <b>[Z] / [C] / [V]</b> 瞬间缔结血誓并踏入下一战`,
-    `Click a Vow or press <b>[Z] / [C] / [V]</b> to forge your oath &amp; fight on`
+    '故事继续 · 下一章正在修建 <b>[R] 再战一场</b>',
+    'The story continues — next chapter in production · <b>[R] duel again</b>'
   );
-
-  // Shuffle 3 distinct vows
-  const shuffled = [...FORGE_VOW_POOL].sort(() => Math.random() - 0.5);
-  currentVowOffer = shuffled.slice(0, 3);
-  const hotkeys = ['Z', 'C', 'V'];
 
   vowChoicesEl.innerHTML = '';
-  currentVowOffer.forEach((vow, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'vow-option';
-    btn.innerHTML = `
-      <span class="vow-hotkey">[${hotkeys[idx]}]</span>
-      <span class="vow-icon">${vow.icon}</span>
-      <span class="vow-title">${lang === 'zh' ? vow.nameZh : vow.nameEn}</span>
-      <span class="vow-desc">${lang === 'zh' ? vow.descZh : vow.descEn}</span>
-    `;
-    btn.addEventListener('click', () => chooseForgeVow(idx));
-    vowChoicesEl.appendChild(btn);
-  });
-
   vowModal.classList.remove('hidden');
 }
 
-function chooseForgeVow(idx: number): void {
-  if (!awaitingVowChoice || !currentVowOffer[idx]) return;
-  const chosen = currentVowOffer[idx];
+/** Close the chapter card and replay the encounter (until Ch. II exists). */
+function closeChapterCard(): void {
+  if (!awaitingVowChoice) return;
   awaitingVowChoice = false;
+  chapterEnded = false;
   vowModal.classList.add('hidden');
-
-  activeVows.set(chosen.id, (activeVows.get(chosen.id) || 0) + 1);
-  renderActiveVowPills();
-  audio.playBucklerParry();
-
-  // Advance to next wave while keeping all severed helmets/blades on the stone floor!
-  playerPos.set(0, 0, 3.6);
-  playerVel.set(0, 0, 0);
-  playerYaw = 0;
-  spawnWave(currentWaveIndex + 1, false);
+  startNewRun(0);
+  showClashBanner(t('与兄再练一场', 'SPAR WITH YOUR BROTHER'), '#ffe1a8');
   requestSafePointerLock();
-
-  const isBoss = (currentWaveIndex + 1) % 5 === 0;
-  showClashBanner(
-    isBoss
-      ? t(`👑 领主降临 · ${enemy.archetype.titleZh}`, `👑 BOSS WAVE · ${enemy.archetype.titleEn}`)
-      : t(`⚔ 第 ${currentWaveIndex + 1} 战 · ${enemy.archetype.titleZh}`, `⚔ WAVE ${currentWaveIndex + 1} · ${enemy.archetype.titleEn}`),
-    isBoss ? '#ffd478' : '#ffe1a8'
-  );
 }
 
 function openRunSummaryModal(): void {
@@ -1400,9 +1397,7 @@ window.addEventListener('keydown', (e) => {
 
   // Vow Modal Hotkeys [Z] / [C] / [V]
   if (awaitingVowChoice) {
-    if (e.code === 'KeyZ' || e.code === 'Digit1') chooseForgeVow(0);
-    if (e.code === 'KeyC' || e.code === 'Digit2') chooseForgeVow(1);
-    if (e.code === 'KeyV' || e.code === 'Digit3') chooseForgeVow(2);
+    if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Escape') closeChapterCard();
     return;
   }
 
@@ -1516,6 +1511,7 @@ function performFootworkDash(staminaCost: number): void {
 }
 
 function startNewRun(startWaveIdx: number): void {
+  chapterEnded = false;
   playerHp = 100;
   playerStamina = 100;
   playerHpFill.style.width = '100%';
@@ -1712,14 +1708,22 @@ document.getElementById('btn-start-boss')?.addEventListener('click', () => {
   practiceMode = false;
   duelLockEnabled = true;
   gameStarted = true;
+  encounter = {
+    archetypeIndex: DUELIST_ROSTER.length - 1,
+    chapter: 'ARCHIVE',
+    title: 'THE ASHEN COLOSSUS',
+    slainLine: 'The giant kneels. Nothing is settled.',
+  };
   titleOverlay.classList.add('hidden');
   applyLanguageUI();
-  startNewRun(DUELIST_ROSTER.length - 1);
+  startNewRun(0);
+  showClashBanner(t('档案决斗 · 灰烬巨像', 'ARCHIVE DUEL · THE ASHEN COLOSSUS'), '#ffd478');
   requestSafePointerLock();
 });
 
 document.getElementById('btn-start-pell')?.addEventListener('click', () => {
   audio.unlock();
+  encounter = FIRST_CHAPTER;
   practiceMode = true;
   gameStarted = true;
   titleOverlay.classList.add('hidden');
@@ -2917,18 +2921,15 @@ function onEnemySlain(canDecapitate: boolean, cutDir: THREE.Vector3): void {
   showClashBanner(
     didDecap
       ? t(
-          `💀 枭首终结 · DECAPITATION! 即将缔结血誓...`,
-          `💀 DECAPITATION FINISHER! PREPARE YOUR OATH...`
+          `枭首终结 · DECAPITATION`,
+          `DECAPITATION FINISHER`
         )
-      : t(
-          `🏆 斩决「${enemy.archetype.titleZh}」！即将开启血誓赐福...`,
-          `🏆 SLAIN ${enemy.archetype.titleEn}!`
-        ),
+      : t(`斩决「${enemy.archetype.titleZh}」`, `SLAIN ${enemy.archetype.titleEn}`),
     didDecap ? '#ff7a66' : '#ffe699'
   );
 
-  // Open 3-choice Forge Vow upgrade picker after savouring the slow-mo kill!
-  pendingWaveModalTimer = 1.55;
+  // Savour the slow-mo kill, then close the chapter.
+  pendingWaveModalTimer = 2.35;
 }
 
 // ==================== v0.4 BLOOD UPKEEP ====================
@@ -3036,7 +3037,7 @@ function animate(now: number): void {
     fpsTimer = 0;
   }
 
-  // Pending post-kill Vow modal or post-death Chronicle modal
+  // Post-kill chapter card, or post-death chronicle modal
   if (pendingWaveModalTimer > 0) {
     pendingWaveModalTimer -= rawDt;
     if (pendingWaveModalTimer <= 0 && enemy.phase === 'dead' && playerHp > 0) {
@@ -3050,7 +3051,7 @@ function animate(now: number): void {
     }
   }
 
-  // Pause simulation while choosing a Forge Vow or viewing summary
+  // Pause simulation while the chapter card or the summary is up
   if (awaitingVowChoice || !summaryModal.classList.contains('hidden')) {
     post.render(rawDt);
     return;
