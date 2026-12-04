@@ -27,6 +27,8 @@ const GradeShader = {
     uHighlightTint: { value: new THREE.Color(1.06, 1.0, 0.92) },
     uContrast: { value: 1.06 },
     uSaturation: { value: 1.02 },
+    // dialogue framing: warm centre, cool and darker edges. Zero during play.
+    uFocus: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -45,6 +47,7 @@ const GradeShader = {
     uniform vec3 uHighlightTint;
     uniform float uContrast;
     uniform float uSaturation;
+    uniform float uFocus;
     varying vec2 vUv;
 
     float hash(vec2 p) {
@@ -74,6 +77,18 @@ const GradeShader = {
 
       float vig = (1.0 - smoothstep(0.32, 0.95, length(c) * 1.28));
       col *= mix(1.0 - uVignette, 1.0, vig);
+
+      // Dialogue focus: pull the eye to the actor's face instead of the lit
+      // wall behind him. The falloff is elliptical (16:9) so the subtitles at
+      // the bottom stay readable, and it cools the rim of the frame the way a
+      // practical lens does.
+      if (uFocus > 0.001) {
+        vec2 fc = c * vec2(1.0, 1.32);
+        float d = length(fc);
+        float spot = 1.0 - smoothstep(0.16, 0.62, d);
+        col *= mix(1.0, 0.42 + 0.58 * spot, uFocus);
+        col = mix(col, col * vec3(0.92, 0.97, 1.06), (1.0 - spot) * uFocus * 0.6);
+      }
 
       // grain, stronger in the shadows where film has it
       float g = hash(vUv * 1024.0 + fract(uTime) * 61.0) - 0.5;
@@ -105,6 +120,14 @@ export class PostFX {
   private camera: THREE.PerspectiveCamera;
   /** extra "hurt" grade the combat code can push (0..1) */
   public intensity = 0;
+  /** 0 = normal play, 1 = dialogue close-up focus falloff */
+  private focus = 0;
+  private focusTarget = 0;
+
+  /** Engage the cinematic focus falloff for dialogue shots. */
+  setFocus(on: boolean): void {
+    this.focusTarget = on ? 1 : 0;
+  }
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.renderer = renderer;
@@ -201,6 +224,8 @@ export class PostFX {
     this.intensity *= Math.exp(-dt * 3.5);
     (this.grade.uniforms.uGrain as { value: number }).value = 0.035 + this.intensity * 0.06;
     (this.grade.uniforms.uVignette as { value: number }).value = 0.42 + this.intensity * 0.3;
+    this.focus += (this.focusTarget - this.focus) * Math.min(1, dt * 1.6);
+    (this.grade.uniforms.uFocus as { value: number }).value = this.focus;
     this.autoTune(dt);
     if (this.failed) { this.renderer.render(this.scene, this.camera); return; }
     try { this.composer.render(); }

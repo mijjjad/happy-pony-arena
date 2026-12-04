@@ -22,6 +22,8 @@ export interface Shot {
   ease?: 'inout' | 'out' | 'in' | 'linear';
   /** handheld amount, 0 = locked off on sticks */
   shake?: number;
+  /** OPTIONAL per-shot look: 0 = normal grade, 1 = dialogue focus falloff. */
+  gradeFocus?: number;
 }
 
 export interface Cue {
@@ -63,6 +65,8 @@ export class Cinematic {
 
   /** called with the cue to display, or null to clear */
   onCue: ((cue: Cue | null) => void) | null = null;
+  /** called every frame with the active shot's requested focus (0..1) */
+  onFocus: ((amount: number) => void) | null = null;
   onFinish: (() => void) | null = null;
 
   constructor(camera: THREE.PerspectiveCamera) {
@@ -160,6 +164,8 @@ export class Cinematic {
 
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.lookAt);
+
+    this.onFocus?.(shot.gradeFocus ?? 0);
 
     if (shot.fov !== undefined || shot.fovTo !== undefined) {
       const a = shot.fov ?? this.camera.fov;

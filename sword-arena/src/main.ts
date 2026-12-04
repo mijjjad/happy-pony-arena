@@ -176,6 +176,7 @@ if (import.meta.env.DEV) {
   };
 }
 const voiceTracks = [narrator1, brother1, brother2, brother3, narrator2, brother4, narrator3];
+cinematic.onFocus = (amount) => post.setFocus(amount > 0.5);
 cinematic.onCue = (cue) => {
   storyOverlay.showCue(cue);
   if (!cue) { storyVoice.stop(); return; }

@@ -148,13 +148,15 @@ export function closeUpShot(head: THREE.Vector3, facingYaw: number): Shot {
   // then fall out of frame instead of becoming two dark domes under his chin
   return {
     from: [head.x + dx * 3.9 + 0.72, head.y + 0.62, head.z + dz * 3.9 + 0.2],
-    to: [head.x + dx * 1.5, head.y + 0.16, head.z + dz * 1.5],
-    lookFrom: [head.x, head.y - 0.13, head.z],
-    lookTo: [head.x, head.y - 0.035, head.z],
+    to: [head.x + dx * 1.98, head.y + 0.2, head.z + dz * 1.98],
+    lookFrom: [head.x, head.y - 0.145, head.z],
+    lookTo: [head.x, head.y - 0.02, head.z],
     fov: 38,
-    fovTo: 28,
+    fovTo: 29,
     dur: 8.8,
     ease: 'out',
     shake: 0.02,
+    // only the face shot gets the falloff: the wide shots are about the place
+    gradeFocus: 1,
   };
 }

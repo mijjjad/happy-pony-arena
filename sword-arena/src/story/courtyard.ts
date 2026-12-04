@@ -960,15 +960,16 @@ export function addCloseUpLights(
     return spot;
   };
   // key: camera-left of his sight line, warm, just above eye level
-  const key = make(0xffd2a1, 26, facingYaw - 0.62, 2.6);
+  const key = make(0xffd2a1, 22, facingYaw - 0.62, 2.6);
   // rim: behind and above his far shoulder, cold, to separate him from the wall
-  const rim = make(0x9fc4ff, 16, facingYaw + 2.5, 2.2);
+  const rim = make(0x9fc4ff, 14, facingYaw + 2.5, 2.2);
+  // a soft warm kicker keeps the helmetless crown and the mail from going flat
+  const fill = make(0xffe6c4, 7, facingYaw + 0.85, 2.2);
   return () => {
-    key.dispose?.();
-    rim.dispose?.();
-    parent.remove(key);
-    parent.remove(key.target);
-    parent.remove(rim);
-    parent.remove(rim.target);
+    for (const light of [key, rim, fill]) {
+      light.dispose?.();
+      parent.remove(light);
+      parent.remove(light.target);
+    }
   };
 }
