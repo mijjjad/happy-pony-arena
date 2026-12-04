@@ -176,6 +176,19 @@ defineWeapon({
 
 ---
 
+### 20. **`lathe(profile, {segments: 8})` 不是八角柱**
+
+`segments` 是圆周细分段数，8 段得到的仍是个圆（而且看起来像蜡笔）。
+要做真正的多边形棱柱（八角棍、六角柄）用
+`new THREE.CylinderGeometry(r, r, h, 8, 1)`，再 `rotateY(π/8)` 让平面正对镜头。
+`nunchaku` 的第一版就是错在这里。
+
+### 21. **金属小件的颜色不由 `color` 决定**
+
+铜箍、铁箍这类大面积反射的小件，基色几乎被环境反射盖掉；把 `color` 调到近白，
+成品仍然偏暗偏绿。要它更亮，调 `envMapIntensity` / `roughness`，或者干脆换形状
+让高光落在上面。别在 `color` 上反复试（`nunchaku` 试了两轮）。
+
 ## 5. 硬知识（这些都是踩过的坑，别再踩）
 
 ### 几何
@@ -274,12 +287,13 @@ viking-bearded-axe、kusarigama、san-jie-gun、ember-greatsword、thunder-fang�
 
 **偏弱**（形状对但没记忆点，或细节不足）：
 > 2026-12-04：`seax` 已修（加宽刃根、楔形护手、铁箍与骨柄头，凑近看成立）。
+> 2026-12-04：`nunchaku` 已修（真八角棱柱、贴合的铜口金与铜帽、棉绳）。
 - `twin-gold-blades` — 已改成真交叉，但配色偏素
 - `paper-umbrella-sword` — 伞面出来了，伞尖偏短
 - `blood-moon` — 护手那圈尖刺太细，看不清
 - `moon-shadow` — 双刃的方向感弱
 - `fuel-chopper` — 刃身偏薄，像菜刀
-- `nunchaku` / `san-jie-gun` — 纯木棍，没有金属件，名匠档里显得素
+- `san-jie-gun` — 纯木棍，没有金属件，名匠档里显得素（nunchaku 已改，可照它的做法）
 
 ### 没做的
 - 动画（拔刀 / 收刀 / 挥砍轨迹）

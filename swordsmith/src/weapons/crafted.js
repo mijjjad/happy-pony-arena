@@ -544,37 +544,88 @@ defineWeapon({
   hand: { roll: 0 },
   fx: { label: '无', preset: null, aura: false, particles: false, trail: false, enabled: false },
   build() {
+    // v3：真冲绳双节棍是八角硬木——lathe 的 segments 只是圆周细分，
+    // 8 段仍然是个圆，所以必须用 CylinderGeometry（radialSegments=8）
+    // 才是真正的棱柱。铜箍收窄到只比木身大 2 mm，不再像扳指。
     const parts = [];
-    // 第一节（握在手上，竖直）
-    const s1 = new PartBuilder('stick-a', 'hardwood');
-    s1.add(lathe([[0.0165, 0], [0.018, 0.012], [0.018, 0.28], [0.0165, 0.30], [0.0175, 0.315]], { segments: 14, pos: [0, 0.02, 0] }));
-    // 节间的铜箍
-    s1.add(lathe([[0.0195, 0], [0.021, 0.006], [0.021, 0.02], [0.0195, 0.026]], { segments: 14, pos: [0, 0.315, 0] }));
-    parts.push(s1);
-    // 第二节：从顶端向侧面甩出去（真实持握姿态）
-    const s2 = new PartBuilder('stick-b', 'hardwood');
-    const stick2 = lathe([[0.0165, 0], [0.018, 0.012], [0.018, 0.28], [0.0165, 0.30], [0.0175, 0.315]], { segments: 14 });
-    stick2.rotateZ(-PI * 0.62);
-    stick2.translate(0.052, 0.36, 0);
-    s2.add(stick2);
-    const fer2 = lathe([[0.0195, 0], [0.021, 0.006], [0.021, 0.02], [0.0195, 0.026]], { segments: 14 });
-    fer2.rotateZ(-PI * 0.62);
-    fer2.translate(0.052, 0.36, 0);
-    s2.add(fer2);
-    parts.push(s2);
-    // 连接绳
+    const STICK = 0.30;
+    const R = 0.0175;
+    const stick = (name, tiltX, offset) => {
+      const g = new THREE.CylinderGeometry(R, R * 1.03, STICK, 8, 1);
+      g.rotateY(Math.PI / 8); // 让平面正对镜头，棱角更清楚
+      if (tiltX) g.rotateX(tiltX);
+      if (offset) g.translate(...offset);
+      g.translate(0, STICK / 2, 0);
+      return { g };
+    };
+    const addStick = (name, tilt, dy) => {
+      const pb = new PartBuilder(name, 'hardwood');
+      const g = new THREE.CylinderGeometry(R, R * 1.03, STICK, 8, 1);
+      g.rotateY(Math.PI / 8);
+      g.translate(0, STICK / 2, 0);
+      if (tilt) g.rotateX(tilt);
+      g.translate(0, dy, 0);
+      pb.add(g);
+      return pb;
+    };
+    // 第一节：竖直，握把在 y 0.02…0.30
+    parts.push(addStick('stick-a', 0, 0.0));
+    // 手侧口金 + 底端铜帽
+    const brassRing = (pos, tilt) => {
+      const pb = new PartBuilder('brass-fit', 'brass');
+      const g = new THREE.CylinderGeometry(R + 0.0016, R + 0.0016, 0.020, 8, 1);
+      g.rotateY(Math.PI / 8);
+      g.translate(0, 0.010, 0);
+      if (tilt) g.rotateX(tilt);
+      g.translate(...pos);
+      pb.add(g);
+      return pb;
+    };
+    parts.push(brassRing([0, 0.276, 0]));
+    parts.push(brassRing([0, 0.000, 0], 0));
+    // 第二节：沿 -Z 甩出去，侧视图不重叠
+    const TILT = Math.PI * 0.34;
+    const PIVOT = [0, 0.306, 0];
+    const stickB = new PartBuilder('stick-b', 'hardwood');
+    const gb = new THREE.CylinderGeometry(R, R * 1.03, STICK, 8, 1);
+    gb.rotateY(Math.PI / 8);
+    gb.translate(0, STICK / 2, 0);
+    gb.rotateX(TILT);
+    gb.translate(...PIVOT);
+    stickB.add(gb);
+    parts.push(stickB);
+    // 第二节两端铜箍
+    const ringB1 = new PartBuilder('brass-fit', 'brass');
+    const r1 = new THREE.CylinderGeometry(R + 0.0016, R + 0.0016, 0.020, 8, 1);
+    r1.rotateY(Math.PI / 8);
+    r1.translate(0, 0.026, 0);
+    r1.rotateX(TILT);
+    r1.translate(PIVOT[0], PIVOT[1], PIVOT[2]);
+    ringB1.add(r1);
+    parts.push(ringB1);
+    const ringB2 = new PartBuilder('brass-fit', 'brass');
+    const r2 = new THREE.CylinderGeometry(R + 0.0016, R + 0.0016, 0.020, 8, 1);
+    r2.rotateY(Math.PI / 8);
+    r2.translate(0, STICK - 0.010, 0);
+    r2.rotateX(TILT);
+    r2.translate(PIVOT[0], PIVOT[1], PIVOT[2]);
+    ringB2.add(r2);
+    parts.push(ringB2);
+    // 节间棉绳：从第一节顶端到第二节根端，中间垂一点
     const cord = new PartBuilder('cord', 'cord');
     cord.add(pathTube([
-      { x: 0, y: 0.335, z: 0 },
-      { x: 0.020, y: 0.360, z: 0 },
-      { x: 0.045, y: 0.372, z: 0 },
-    ], 0.0042, { sides: 6 }));
+      { x: 0, y: 0.300, z: 0.004 },
+      { x: 0, y: 0.312, z: -0.016 },
+      { x: 0, y: 0.310, z: -0.032 },
+      { x: 0, y: 0.304, z: -0.044 },
+    ], 0.0048, { sides: 7 }));
     parts.push(cord);
     return {
       bladeGeo: null, parts,
       materials: {
-        hardwood: { kind: 'wood', color: '#a8763e', roughness: 0.42, clearcoat: 0.5 },
+        hardwood: { kind: 'wood', color: '#8f5f2c', roughness: 0.30, clearcoat: 0.65 },
         cord: { kind: 'fabric', color: '#2a2420' },
+        brass: { kind: 'brass', color: '#f0cd86', roughness: 0.24, metalness: 1.0, envMapIntensity: 1.5 },
       },
     };
   },
