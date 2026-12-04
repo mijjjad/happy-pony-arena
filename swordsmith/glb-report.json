@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-04T09:34:59.074Z",
+  "generatedAt": "2026-12-04T09:47:13.541Z",
   "count": 53,
   "report": [
     {
       "id": "iron-longsword",
-      "bytes": 350960,
+      "bytes": 988684,
       "ok": true,
       "mass": 1.55,
       "length": 1.2785199714126065,
@@ -25,7 +25,7 @@
     },
     {
       "id": "viking-bearded-axe",
-      "bytes": 439924,
+      "bytes": 1052164,
       "ok": true,
       "mass": 1.35,
       "length": 1.275000000372529,
@@ -46,7 +46,7 @@
     },
     {
       "id": "tang-hengdao",
-      "bytes": 254020,
+      "bytes": 1078680,
       "ok": true,
       "mass": 1.1,
       "length": 1.0702044181525707,
@@ -67,7 +67,7 @@
     },
     {
       "id": "war-scythe",
-      "bytes": 394384,
+      "bytes": 1208532,
       "ok": true,
       "mass": 2.4,
       "length": 1.993259934708476,
@@ -88,7 +88,7 @@
     },
     {
       "id": "guandao",
-      "bytes": 444884,
+      "bytes": 1112708,
       "ok": true,
       "mass": 3.2,
       "length": 1.9720000587403774,
@@ -109,7 +109,7 @@
     },
     {
       "id": "bill-guisarme",
-      "bytes": 392920,
+      "bytes": 1207068,
       "ok": true,
       "mass": 2.6,
       "length": 2.09999992325902,
@@ -130,7 +130,7 @@
     },
     {
       "id": "odachi",
-      "bytes": 743724,
+      "bytes": 1669412,
       "ok": true,
       "mass": 5.4,
       "length": 2.075000122189522,
@@ -151,7 +151,7 @@
     },
     {
       "id": "shashka",
-      "bytes": 69724,
+      "bytes": 671744,
       "ok": true,
       "mass": 1.15,
       "length": 1.034999961964786,
@@ -172,7 +172,7 @@
     },
     {
       "id": "rondel-dagger",
-      "bytes": 149132,
+      "bytes": 843020,
       "ok": true,
       "mass": 0.42,
       "length": 0.5139999906532466,
@@ -193,7 +193,7 @@
     },
     {
       "id": "huan-shou-dao",
-      "bytes": 195704,
+      "bytes": 1023620,
       "ok": true,
       "mass": 1.05,
       "length": 1.1661691833287477,
@@ -214,7 +214,7 @@
     },
     {
       "id": "seax",
-      "bytes": 126188,
+      "bytes": 962268,
       "ok": true,
       "mass": 0.55,
       "length": 0.5849999785423279,
@@ -235,7 +235,7 @@
     },
     {
       "id": "damascus-scimitar",
-      "bytes": 269604,
+      "bytes": 1171048,
       "ok": true,
       "mass": 1.05,
       "length": 0.9911999953910708,
@@ -256,7 +256,7 @@
     },
     {
       "id": "zweihander",
-      "bytes": 391724,
+      "bytes": 905940,
       "ok": true,
       "mass": 3.4,
       "length": 1.5800000336021185,
@@ -277,7 +277,7 @@
     },
     {
       "id": "cinquedea",
-      "bytes": 185664,
+      "bytes": 667964,
       "ok": true,
       "mass": 0.9,
       "length": 0.5880000332836062,
@@ -298,7 +298,7 @@
     },
     {
       "id": "yanlingdao",
-      "bytes": 291748,
+      "bytes": 941280,
       "ok": true,
       "mass": 1.2,
       "length": 1.1892405152320862,
@@ -319,7 +319,7 @@
     },
     {
       "id": "claymore",
-      "bytes": 445812,
+      "bytes": 1093184,
       "ok": true,
       "mass": 2.35,
       "length": 1.4242170602083206,
@@ -340,7 +340,7 @@
     },
     {
       "id": "katar",
-      "bytes": 60116,
+      "bytes": 576640,
       "ok": true,
       "mass": 0.6,
       "length": 0.43168136721942574,
@@ -361,7 +361,7 @@
     },
     {
       "id": "gladius",
-      "bytes": 267636,
+      "bytes": 832320,
       "ok": true,
       "mass": 1,
       "length": 0.6814800025895238,
@@ -382,7 +382,7 @@
     },
     {
       "id": "gunbai-tessen",
-      "bytes": 403848,
+      "bytes": 1137248,
       "ok": true,
       "mass": 0.85,
       "length": 0.517999978736043,
@@ -403,7 +403,7 @@
     },
     {
       "id": "twin-hooks",
-      "bytes": 489176,
+      "bytes": 1242804,
       "ok": true,
       "mass": 1.25,
       "length": 0.8980000242590904,
@@ -424,7 +424,7 @@
     },
     {
       "id": "kusarigama",
-      "bytes": 344148,
+      "bytes": 1161708,
       "ok": true,
       "mass": 1.35,
       "length": 0.5503667742013931,
@@ -445,7 +445,7 @@
     },
     {
       "id": "yari",
-      "bytes": 334172,
+      "bytes": 1069352,
       "ok": true,
       "mass": 2.9,
       "length": 2.339999932795763,
@@ -466,7 +466,7 @@
     },
     {
       "id": "nunchaku",
-      "bytes": 50264,
+      "bytes": 363124,
       "ok": true,
       "mass": 0.72,
       "length": 0.35767607018351555,
@@ -487,7 +487,7 @@
     },
     {
       "id": "halberd",
-      "bytes": 456464,
+      "bytes": 1270616,
       "ok": true,
       "mass": 3.6,
       "length": 1.9249999765306711,
@@ -508,7 +508,7 @@
     },
     {
       "id": "san-jie-gun",
-      "bytes": 116696,
+      "bytes": 420064,
       "ok": true,
       "mass": 1.5,
       "length": 1.0727011263370514,
@@ -529,7 +529,7 @@
     },
     {
       "id": "katana-sakura",
-      "bytes": 883196,
+      "bytes": 1659672,
       "ok": true,
       "mass": 1.15,
       "length": 0.9739999994635582,
@@ -550,7 +550,7 @@
     },
     {
       "id": "tachi-raikiri",
-      "bytes": 479160,
+      "bytes": 1095492,
       "ok": true,
       "mass": 1.28,
       "length": 1.0220000706613064,
@@ -571,7 +571,7 @@
     },
     {
       "id": "jian-moyu",
-      "bytes": 258172,
+      "bytes": 1011644,
       "ok": true,
       "mass": 0.95,
       "length": 1.2342023104429245,
@@ -592,7 +592,7 @@
     },
     {
       "id": "wakizashi-frost",
-      "bytes": 373284,
+      "bytes": 937100,
       "ok": true,
       "mass": 0.72,
       "length": 0.6669999975711107,
@@ -613,7 +613,7 @@
     },
     {
       "id": "naginata-foxfire",
-      "bytes": 321848,
+      "bytes": 1075324,
       "ok": true,
       "mass": 2.6,
       "length": 1.9000000040978193,
@@ -634,7 +634,7 @@
     },
     {
       "id": "ember-greatsword",
-      "bytes": 322392,
+      "bytes": 1004148,
       "ok": true,
       "mass": 3.9,
       "length": 1.570560023188591,
@@ -655,7 +655,7 @@
     },
     {
       "id": "frost-rapier",
-      "bytes": 289732,
+      "bytes": 1080876,
       "ok": true,
       "mass": 0.95,
       "length": 1.206400029361248,
@@ -676,7 +676,7 @@
     },
     {
       "id": "thunder-fang",
-      "bytes": 347528,
+      "bytes": 1153668,
       "ok": true,
       "mass": 4.6,
       "length": 1.4299999754875898,
@@ -697,7 +697,7 @@
     },
     {
       "id": "moon-shadow",
-      "bytes": 482196,
+      "bytes": 1083348,
       "ok": true,
       "mass": 1.4,
       "length": 1.5199999809265137,
@@ -718,7 +718,7 @@
     },
     {
       "id": "blood-moon",
-      "bytes": 237640,
+      "bytes": 919244,
       "ok": true,
       "mass": 1.6,
       "length": 0.8686224054545164,
@@ -739,7 +739,7 @@
     },
     {
       "id": "excalibur-oath",
-      "bytes": 347204,
+      "bytes": 1076156,
       "ok": true,
       "mass": 2.1,
       "length": 1.4622603207826614,
@@ -760,7 +760,7 @@
     },
     {
       "id": "reaper-scythe",
-      "bytes": 513684,
+      "bytes": 1350072,
       "ok": true,
       "mass": 3.1,
       "length": 1.7681613452732563,
@@ -781,7 +781,7 @@
     },
     {
       "id": "starfall-greatsword",
-      "bytes": 391208,
+      "bytes": 1129396,
       "ok": true,
       "mass": 4.2,
       "length": 1.7026400370523334,
@@ -802,7 +802,7 @@
     },
     {
       "id": "dragon-guandao",
-      "bytes": 445748,
+      "bytes": 1098540,
       "ok": true,
       "mass": 3.8,
       "length": 1.959999956190586,
@@ -823,7 +823,7 @@
     },
     {
       "id": "frost-axe",
-      "bytes": 515004,
+      "bytes": 1208896,
       "ok": true,
       "mass": 5.6,
       "length": 1.3700000531971455,
@@ -844,7 +844,7 @@
     },
     {
       "id": "twin-gold-blades",
-      "bytes": 664260,
+      "bytes": 1260052,
       "ok": true,
       "mass": 1.3,
       "length": 0.5917977765202522,
@@ -865,7 +865,7 @@
     },
     {
       "id": "chainsaw-sword",
-      "bytes": 305692,
+      "bytes": 943568,
       "ok": true,
       "mass": 4.6,
       "length": 1.0456567956134677,
@@ -886,7 +886,7 @@
     },
     {
       "id": "double-glaive",
-      "bytes": 972372,
+      "bytes": 1707564,
       "ok": true,
       "mass": 4,
       "length": 1.1810026168823242,
@@ -907,7 +907,7 @@
     },
     {
       "id": "trident-poseidon",
-      "bytes": 883104,
+      "bytes": 1711180,
       "ok": true,
       "mass": 3,
       "length": 1.8199999891221523,
@@ -928,7 +928,7 @@
     },
     {
       "id": "chakram-wheel",
-      "bytes": 663204,
+      "bytes": 1363388,
       "ok": true,
       "mass": 2.2,
       "length": 0.6000000238418579,
@@ -949,7 +949,7 @@
     },
     {
       "id": "gear-hammer",
-      "bytes": 313260,
+      "bytes": 1264848,
       "ok": true,
       "mass": 5.2,
       "length": 1.434999980032444,
@@ -970,7 +970,7 @@
     },
     {
       "id": "paper-umbrella-sword",
-      "bytes": 552452,
+      "bytes": 1205700,
       "ok": true,
       "mass": 1.8,
       "length": 0.844000019133091,
@@ -991,7 +991,7 @@
     },
     {
       "id": "scrap-sawblade",
-      "bytes": 431556,
+      "bytes": 1099676,
       "ok": true,
       "mass": 3.9,
       "length": 1.1400000043213367,
@@ -1012,7 +1012,7 @@
     },
     {
       "id": "fire-axe",
-      "bytes": 273780,
+      "bytes": 997608,
       "ok": true,
       "mass": 1.9,
       "length": 1.4749999567866325,
@@ -1033,7 +1033,7 @@
     },
     {
       "id": "fuel-chopper",
-      "bytes": 372168,
+      "bytes": 1040436,
       "ok": true,
       "mass": 4.4,
       "length": 0.8200000151991844,
@@ -1054,7 +1054,7 @@
     },
     {
       "id": "rad-mace",
-      "bytes": 277148,
+      "bytes": 901756,
       "ok": true,
       "mass": 6.2,
       "length": 1.3295488730072975,
@@ -1075,7 +1075,7 @@
     },
     {
       "id": "bone-scythe",
-      "bytes": 447804,
+      "bytes": 1083044,
       "ok": true,
       "mass": 3.4,
       "length": 1.792773338034749,
@@ -1096,7 +1096,7 @@
     },
     {
       "id": "rail-lance",
-      "bytes": 607336,
+      "bytes": 1151792,
       "ok": true,
       "mass": 7.5,
       "length": 1.6899999659508467,
@@ -1119,7 +1119,7 @@
   "byId": {
     "iron-longsword": {
       "id": "iron-longsword",
-      "bytes": 350960,
+      "bytes": 988684,
       "ok": true,
       "mass": 1.55,
       "length": 1.2785199714126065,
@@ -1140,7 +1140,7 @@
     },
     "viking-bearded-axe": {
       "id": "viking-bearded-axe",
-      "bytes": 439924,
+      "bytes": 1052164,
       "ok": true,
       "mass": 1.35,
       "length": 1.275000000372529,
@@ -1161,7 +1161,7 @@
     },
     "tang-hengdao": {
       "id": "tang-hengdao",
-      "bytes": 254020,
+      "bytes": 1078680,
       "ok": true,
       "mass": 1.1,
       "length": 1.0702044181525707,
@@ -1182,7 +1182,7 @@
     },
     "war-scythe": {
       "id": "war-scythe",
-      "bytes": 394384,
+      "bytes": 1208532,
       "ok": true,
       "mass": 2.4,
       "length": 1.993259934708476,
@@ -1203,7 +1203,7 @@
     },
     "guandao": {
       "id": "guandao",
-      "bytes": 444884,
+      "bytes": 1112708,
       "ok": true,
       "mass": 3.2,
       "length": 1.9720000587403774,
@@ -1224,7 +1224,7 @@
     },
     "bill-guisarme": {
       "id": "bill-guisarme",
-      "bytes": 392920,
+      "bytes": 1207068,
       "ok": true,
       "mass": 2.6,
       "length": 2.09999992325902,
@@ -1245,7 +1245,7 @@
     },
     "odachi": {
       "id": "odachi",
-      "bytes": 743724,
+      "bytes": 1669412,
       "ok": true,
       "mass": 5.4,
       "length": 2.075000122189522,
@@ -1266,7 +1266,7 @@
     },
     "shashka": {
       "id": "shashka",
-      "bytes": 69724,
+      "bytes": 671744,
       "ok": true,
       "mass": 1.15,
       "length": 1.034999961964786,
@@ -1287,7 +1287,7 @@
     },
     "rondel-dagger": {
       "id": "rondel-dagger",
-      "bytes": 149132,
+      "bytes": 843020,
       "ok": true,
       "mass": 0.42,
       "length": 0.5139999906532466,
@@ -1308,7 +1308,7 @@
     },
     "huan-shou-dao": {
       "id": "huan-shou-dao",
-      "bytes": 195704,
+      "bytes": 1023620,
       "ok": true,
       "mass": 1.05,
       "length": 1.1661691833287477,
@@ -1329,7 +1329,7 @@
     },
     "seax": {
       "id": "seax",
-      "bytes": 126188,
+      "bytes": 962268,
       "ok": true,
       "mass": 0.55,
       "length": 0.5849999785423279,
@@ -1350,7 +1350,7 @@
     },
     "damascus-scimitar": {
       "id": "damascus-scimitar",
-      "bytes": 269604,
+      "bytes": 1171048,
       "ok": true,
       "mass": 1.05,
       "length": 0.9911999953910708,
@@ -1371,7 +1371,7 @@
     },
     "zweihander": {
       "id": "zweihander",
-      "bytes": 391724,
+      "bytes": 905940,
       "ok": true,
       "mass": 3.4,
       "length": 1.5800000336021185,
@@ -1392,7 +1392,7 @@
     },
     "cinquedea": {
       "id": "cinquedea",
-      "bytes": 185664,
+      "bytes": 667964,
       "ok": true,
       "mass": 0.9,
       "length": 0.5880000332836062,
@@ -1413,7 +1413,7 @@
     },
     "yanlingdao": {
       "id": "yanlingdao",
-      "bytes": 291748,
+      "bytes": 941280,
       "ok": true,
       "mass": 1.2,
       "length": 1.1892405152320862,
@@ -1434,7 +1434,7 @@
     },
     "claymore": {
       "id": "claymore",
-      "bytes": 445812,
+      "bytes": 1093184,
       "ok": true,
       "mass": 2.35,
       "length": 1.4242170602083206,
@@ -1455,7 +1455,7 @@
     },
     "katar": {
       "id": "katar",
-      "bytes": 60116,
+      "bytes": 576640,
       "ok": true,
       "mass": 0.6,
       "length": 0.43168136721942574,
@@ -1476,7 +1476,7 @@
     },
     "gladius": {
       "id": "gladius",
-      "bytes": 267636,
+      "bytes": 832320,
       "ok": true,
       "mass": 1,
       "length": 0.6814800025895238,
@@ -1497,7 +1497,7 @@
     },
     "gunbai-tessen": {
       "id": "gunbai-tessen",
-      "bytes": 403848,
+      "bytes": 1137248,
       "ok": true,
       "mass": 0.85,
       "length": 0.517999978736043,
@@ -1518,7 +1518,7 @@
     },
     "twin-hooks": {
       "id": "twin-hooks",
-      "bytes": 489176,
+      "bytes": 1242804,
       "ok": true,
       "mass": 1.25,
       "length": 0.8980000242590904,
@@ -1539,7 +1539,7 @@
     },
     "kusarigama": {
       "id": "kusarigama",
-      "bytes": 344148,
+      "bytes": 1161708,
       "ok": true,
       "mass": 1.35,
       "length": 0.5503667742013931,
@@ -1560,7 +1560,7 @@
     },
     "yari": {
       "id": "yari",
-      "bytes": 334172,
+      "bytes": 1069352,
       "ok": true,
       "mass": 2.9,
       "length": 2.339999932795763,
@@ -1581,7 +1581,7 @@
     },
     "nunchaku": {
       "id": "nunchaku",
-      "bytes": 50264,
+      "bytes": 363124,
       "ok": true,
       "mass": 0.72,
       "length": 0.35767607018351555,
@@ -1602,7 +1602,7 @@
     },
     "halberd": {
       "id": "halberd",
-      "bytes": 456464,
+      "bytes": 1270616,
       "ok": true,
       "mass": 3.6,
       "length": 1.9249999765306711,
@@ -1623,7 +1623,7 @@
     },
     "san-jie-gun": {
       "id": "san-jie-gun",
-      "bytes": 116696,
+      "bytes": 420064,
       "ok": true,
       "mass": 1.5,
       "length": 1.0727011263370514,
@@ -1644,7 +1644,7 @@
     },
     "katana-sakura": {
       "id": "katana-sakura",
-      "bytes": 883196,
+      "bytes": 1659672,
       "ok": true,
       "mass": 1.15,
       "length": 0.9739999994635582,
@@ -1665,7 +1665,7 @@
     },
     "tachi-raikiri": {
       "id": "tachi-raikiri",
-      "bytes": 479160,
+      "bytes": 1095492,
       "ok": true,
       "mass": 1.28,
       "length": 1.0220000706613064,
@@ -1686,7 +1686,7 @@
     },
     "jian-moyu": {
       "id": "jian-moyu",
-      "bytes": 258172,
+      "bytes": 1011644,
       "ok": true,
       "mass": 0.95,
       "length": 1.2342023104429245,
@@ -1707,7 +1707,7 @@
     },
     "wakizashi-frost": {
       "id": "wakizashi-frost",
-      "bytes": 373284,
+      "bytes": 937100,
       "ok": true,
       "mass": 0.72,
       "length": 0.6669999975711107,
@@ -1728,7 +1728,7 @@
     },
     "naginata-foxfire": {
       "id": "naginata-foxfire",
-      "bytes": 321848,
+      "bytes": 1075324,
       "ok": true,
       "mass": 2.6,
       "length": 1.9000000040978193,
@@ -1749,7 +1749,7 @@
     },
     "ember-greatsword": {
       "id": "ember-greatsword",
-      "bytes": 322392,
+      "bytes": 1004148,
       "ok": true,
       "mass": 3.9,
       "length": 1.570560023188591,
@@ -1770,7 +1770,7 @@
     },
     "frost-rapier": {
       "id": "frost-rapier",
-      "bytes": 289732,
+      "bytes": 1080876,
       "ok": true,
       "mass": 0.95,
       "length": 1.206400029361248,
@@ -1791,7 +1791,7 @@
     },
     "thunder-fang": {
       "id": "thunder-fang",
-      "bytes": 347528,
+      "bytes": 1153668,
       "ok": true,
       "mass": 4.6,
       "length": 1.4299999754875898,
@@ -1812,7 +1812,7 @@
     },
     "moon-shadow": {
       "id": "moon-shadow",
-      "bytes": 482196,
+      "bytes": 1083348,
       "ok": true,
       "mass": 1.4,
       "length": 1.5199999809265137,
@@ -1833,7 +1833,7 @@
     },
     "blood-moon": {
       "id": "blood-moon",
-      "bytes": 237640,
+      "bytes": 919244,
       "ok": true,
       "mass": 1.6,
       "length": 0.8686224054545164,
@@ -1854,7 +1854,7 @@
     },
     "excalibur-oath": {
       "id": "excalibur-oath",
-      "bytes": 347204,
+      "bytes": 1076156,
       "ok": true,
       "mass": 2.1,
       "length": 1.4622603207826614,
@@ -1875,7 +1875,7 @@
     },
     "reaper-scythe": {
       "id": "reaper-scythe",
-      "bytes": 513684,
+      "bytes": 1350072,
       "ok": true,
       "mass": 3.1,
       "length": 1.7681613452732563,
@@ -1896,7 +1896,7 @@
     },
     "starfall-greatsword": {
       "id": "starfall-greatsword",
-      "bytes": 391208,
+      "bytes": 1129396,
       "ok": true,
       "mass": 4.2,
       "length": 1.7026400370523334,
@@ -1917,7 +1917,7 @@
     },
     "dragon-guandao": {
       "id": "dragon-guandao",
-      "bytes": 445748,
+      "bytes": 1098540,
       "ok": true,
       "mass": 3.8,
       "length": 1.959999956190586,
@@ -1938,7 +1938,7 @@
     },
     "frost-axe": {
       "id": "frost-axe",
-      "bytes": 515004,
+      "bytes": 1208896,
       "ok": true,
       "mass": 5.6,
       "length": 1.3700000531971455,
@@ -1959,7 +1959,7 @@
     },
     "twin-gold-blades": {
       "id": "twin-gold-blades",
-      "bytes": 664260,
+      "bytes": 1260052,
       "ok": true,
       "mass": 1.3,
       "length": 0.5917977765202522,
@@ -1980,7 +1980,7 @@
     },
     "chainsaw-sword": {
       "id": "chainsaw-sword",
-      "bytes": 305692,
+      "bytes": 943568,
       "ok": true,
       "mass": 4.6,
       "length": 1.0456567956134677,
@@ -2001,7 +2001,7 @@
     },
     "double-glaive": {
       "id": "double-glaive",
-      "bytes": 972372,
+      "bytes": 1707564,
       "ok": true,
       "mass": 4,
       "length": 1.1810026168823242,
@@ -2022,7 +2022,7 @@
     },
     "trident-poseidon": {
       "id": "trident-poseidon",
-      "bytes": 883104,
+      "bytes": 1711180,
       "ok": true,
       "mass": 3,
       "length": 1.8199999891221523,
@@ -2043,7 +2043,7 @@
     },
     "chakram-wheel": {
       "id": "chakram-wheel",
-      "bytes": 663204,
+      "bytes": 1363388,
       "ok": true,
       "mass": 2.2,
       "length": 0.6000000238418579,
@@ -2064,7 +2064,7 @@
     },
     "gear-hammer": {
       "id": "gear-hammer",
-      "bytes": 313260,
+      "bytes": 1264848,
       "ok": true,
       "mass": 5.2,
       "length": 1.434999980032444,
@@ -2085,7 +2085,7 @@
     },
     "paper-umbrella-sword": {
       "id": "paper-umbrella-sword",
-      "bytes": 552452,
+      "bytes": 1205700,
       "ok": true,
       "mass": 1.8,
       "length": 0.844000019133091,
@@ -2106,7 +2106,7 @@
     },
     "scrap-sawblade": {
       "id": "scrap-sawblade",
-      "bytes": 431556,
+      "bytes": 1099676,
       "ok": true,
       "mass": 3.9,
       "length": 1.1400000043213367,
@@ -2127,7 +2127,7 @@
     },
     "fire-axe": {
       "id": "fire-axe",
-      "bytes": 273780,
+      "bytes": 997608,
       "ok": true,
       "mass": 1.9,
       "length": 1.4749999567866325,
@@ -2148,7 +2148,7 @@
     },
     "fuel-chopper": {
       "id": "fuel-chopper",
-      "bytes": 372168,
+      "bytes": 1040436,
       "ok": true,
       "mass": 4.4,
       "length": 0.8200000151991844,
@@ -2169,7 +2169,7 @@
     },
     "rad-mace": {
       "id": "rad-mace",
-      "bytes": 277148,
+      "bytes": 901756,
       "ok": true,
       "mass": 6.2,
       "length": 1.3295488730072975,
@@ -2190,7 +2190,7 @@
     },
     "bone-scythe": {
       "id": "bone-scythe",
-      "bytes": 447804,
+      "bytes": 1083044,
       "ok": true,
       "mass": 3.4,
       "length": 1.792773338034749,
@@ -2211,7 +2211,7 @@
     },
     "rail-lance": {
       "id": "rail-lance",
-      "bytes": 607336,
+      "bytes": 1151792,
       "ok": true,
       "mass": 7.5,
       "length": 1.6899999659508467,

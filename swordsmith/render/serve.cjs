@@ -11,7 +11,13 @@ const MIME = {
 };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
-  if (p === '/') p = '/preview/index.html';
+  /* 根路径必须「重定向」而不是直接返回 index.html：
+     页面里的 main.js / vendor/ 都是相对路径，从 / 打开会去请求 /main.js（404），
+     结果就是一个空壳子 —— canvas 停在 300x150，一件武器都不加载。 */
+  if (p === '/') {
+    res.writeHead(302, { Location: '/preview/' + (req.url.includes('?') ? req.url.slice(1) : '') });
+    return res.end();
+  }
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(root, p);
   if (!file.startsWith(root)) { res.writeHead(403); return res.end('forbidden'); }

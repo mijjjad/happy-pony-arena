@@ -35,7 +35,37 @@ function stripTextures(m) {
   if (m.normalMap) m.normalMap = null;
   if (m.roughnessMap) m.roughnessMap = null;
   if (m.metalnessMap) m.metalnessMap = null;
+  /* 贴图去掉了，但顶点色 COLOR_0 还在 —— 必须打开 vertexColors，
+     否则几何里带着顶点色、材质却不采样，等于白导。 */
+  m.vertexColors = true;
+  // 纯色需要更亮一点来补偿贴图里被平均掉的细节
+  m.color.multiplyScalar(1.04);
   m.needsUpdate = true;
+}
+
+/**
+ * 把自定义顶点属性 aShade 转成 glTF 标准 COLOR_0。
+ *
+ * GLB 导出时贴图被 stripTextures 去掉了，预览里那些锻打纹 / 血槽 / 刃口研磨带
+ * 有一大半是靠 aShade 顶点色撑起来的。不转成 COLOR_0 的话，游戏里拿到的就是一片素色
+ * 金属 —— 看着比预览里差一大截。
+ *
+ * three 的 GLTFExporter 会自动把 COLOR_0 挂成 vertexColors，material.vertexColors
+ * 不需要手动开（导出器会处理），所以这里只管把属性名换掉。
+ */
+function aShadeToVertexColor(geo) {
+  const sh = geo.attributes.aShade;
+  if (!sh) return geo;
+  const n = sh.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = Math.max(0, Math.min(2, sh.getX(i)));   // aShade 会略微 >1（刃口亮线）
+    // 顶点色是线性空间的乘数：>1 的亮部压到 1，否则会被裁掉
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = Math.min(1, v);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.deleteAttribute('aShade');
+  return geo;
 }
 
 /* ------------------------------------------------------------ 注册表 */
@@ -130,6 +160,7 @@ export function buildWeapon(spec, opts = {}) {
   // 2) 刃身
   if (bladeGeo) {
     const mat = matFor(spec.bladeMat || 'blade');
+    if (exportMode) aShadeToVertexColor(bladeGeo);
     const mesh = new THREE.Mesh(bladeGeo, mat);
     mesh.name = 'blade';
     mesh.castShadow = true;
@@ -141,6 +172,7 @@ export function buildWeapon(spec, opts = {}) {
   for (const pb of parts) {
     if (!pb || !pb.geos || !pb.geos.length) continue;
     const geo = mergeGeos(pb.geos);
+    if (exportMode) aShadeToVertexColor(geo);
     const mat = matFor(pb.matKey);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = pb.name;
@@ -150,6 +182,7 @@ export function buildWeapon(spec, opts = {}) {
   }
   for (const ex of extras) {
     if (!ex.geo) continue;
+    if (exportMode) aShadeToVertexColor(ex.geo);
     const mesh = new THREE.Mesh(ex.geo, matFor(ex.matKey || 'steel'));
     mesh.name = ex.name || 'extra';
     mesh.castShadow = true;

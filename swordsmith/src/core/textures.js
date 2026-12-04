@@ -146,8 +146,20 @@ const GOLD = hex2rgb('#f0c96a');
 
 const LIB = {};
 
-function def(name, fn, size = 512) {
-  LIB[name] = () => { if (!LIB[name]._t) LIB[name]._t = bake(size, fn); return LIB[name]._t; };
+/* 贴图分辨率可以全局覆盖：导出 HQ GLB 时降到 256，
+   像素数少 4 倍，体积大概砍到 1/4，而拉丝纹在这个尺度上仍然看得出来。 */
+let TEX_SIZE = 512;
+export function setTextureSize(n) {
+  TEX_SIZE = n;
+  LIB_RESET();
+}
+/** 当前生效的贴图尺寸（调试用） */
+export function getTextureSize() { return TEX_SIZE; }
+function LIB_RESET() { for (const k of Object.keys(LIB)) delete LIB[k]._t; }
+
+function def(name, fn, size) {
+  if (size === undefined) size = null;
+  LIB[name] = () => { if (!LIB[name]._t) LIB[name]._t = bake(size ?? TEX_SIZE, fn); return LIB[name]._t; };
 }
 
 /* 拉丝钢：沿 v（刃身长度方向）的细密拉丝 */

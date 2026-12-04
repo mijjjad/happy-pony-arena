@@ -11,7 +11,8 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/loaders/GLTFExporter.js';
 import { buildWeapon, allWeapons, catalogEntry } from '../src/index.js';
-import { studioEnv } from '../src/core/materials.js';
+import { studioEnv, resetMaterials } from '../src/core/materials.js';
+import { setTextureSize } from '../src/core/textures.js';
 
 const params = new URLSearchParams(location.search);
 const SHOT = params.get('shot') === '1';
@@ -88,7 +89,9 @@ turntable.add(ringGlow);
 
 let current = null;
 let currentId = params.get('id') || null;
-let autoRotate = !SHOT;
+/* 默认「静止正面展示」，不自动旋转。
+   自动转的话，转到刃身侧面时剑就变成一条线，第一眼会以为模型是坏的。 */
+let autoRotate = false;
 let swing = 0;
 let swingPhase = 0;
 const clock = new THREE.Clock();
@@ -148,7 +151,9 @@ function show(id) {
 
 let camDist = 2.2;
 let camTargetY = 0.1;
-let camRot = Number(new URLSearchParams(location.search).get('cz') || 0.55);
+/* cz=0 才是「刃面正对镜头」——这时看得到完整刃宽、血槽、刃口高光。
+   往 ±π/2 转就变成刀背朝前，薄成一条线，第一眼会以为模型是坏的。 */
+let camRot = Number(new URLSearchParams(location.search).get('cz') || 0.0);
 let camPitch = 0.08;
 function updateCamera() {
   const y = Number(params.get('y') || camTargetY);
@@ -180,7 +185,11 @@ canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
 }, { passive: false });
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space') { autoRotate = !autoRotate; e.preventDefault(); }
+  if (e.code === 'Space') {
+    autoRotate = !autoRotate;
+    document.body.classList.toggle('spinning', autoRotate);
+    e.preventDefault();
+  }
   const specs = allWeapons();
   const i = specs.findIndex((s) => s.id === currentId);
   if (e.code === 'ArrowRight') show(specs[(i + 1) % specs.length].id);
@@ -335,7 +344,13 @@ window.__bbox = (id) => {
   const bb = new THREE.Box3().setFromObject(w.raw);
   return { h: bb.max.y - bb.min.y, w: bb.max.x - bb.min.x, d: bb.max.z - bb.min.z, y0: bb.min.y, y1: bb.max.y };
 };
-window.__export = async (id) => {
+window.__export = async (id, opts = {}) => {
+  const withTextures = !!opts.textures;
+  // HQ 导出默认用 256px 贴图：512 的话 53 件要 145 MB，256 大约 1/4
+  if (withTextures) {
+    setTextureSize(opts.texSize || window.__TEX_SIZE || 256);
+    resetMaterials();   // 清掉已缓存的材质，否则还是 512 贴图
+  }
   const specs = allWeapons();
   const spec = specs.find((s) => s.id === id) || specs[0];
   show(spec.id);
@@ -343,11 +358,11 @@ window.__export = async (id) => {
   const w = current;
   const fxGroup = w.fx ? w.fx.group : null;
   if (fxGroup) fxGroup.visible = false;
-  // 导出专用重建（去掉贴图）
+  // 导出专用重建：默认去掉贴图（小），withTextures=true 时保留贴图（像预览）
   const specNow = w.spec;
   turntable.remove(w.__holder);
   w.dispose();
-  const w2 = buildWeapon(specNow, { fx: false, exportMode: true });
+  const w2 = buildWeapon(specNow, { fx: false, exportMode: !withTextures });
   const exporter = new GLTFExporter();
   const glb = await new Promise((resolve, reject) => {
     try {
