@@ -555,6 +555,47 @@ export function buildCourtyard(scene: THREE.Scene, images?: CourtyardTextures): 
     group.add(step);
   }
 
+  // ---------- training props: rakes and a broom leaning on the walk ----------
+  {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x6a5236, roughness: 0.94 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0x2d2a24, roughness: 0.9, metalness: 0.3 });
+    const strawMat = new THREE.MeshStandardMaterial({ color: 0xa88f5c, roughness: 0.97 });
+    for (const [x, z, tilt, kind] of [
+      [-6.2, 13.0, 0.16, 'rake'],
+      [-5.6, 12.95, -0.1, 'broom'],
+      [-4.2, 13.05, 0.05, 'spear'],
+    ] as [number, number, number, string][]) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.z = tilt;
+      g.rotation.y = 0.3 + (x % 0.7);
+      // lean back against the wall, base out on the paving
+      g.rotation.x = -0.2;
+      const len = kind === 'broom' ? 1.5 : 1.9;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, len, 6), poleMat);
+      pole.position.y = len * 0.5;
+      pole.castShadow = true;
+      g.add(pole);
+      if (kind === 'broom') {
+        const bristles = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 7), strawMat);
+        bristles.position.y = 0.15;
+        bristles.rotation.x = Math.PI;
+        g.add(bristles);
+      } else {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.09, 0.3), headMat);
+        head.position.y = len + 0.02;
+        head.castShadow = true;
+        g.add(head);
+        for (let k = 0; k < 4; k++) {
+          const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.005, 0.24, 4), headMat);
+          tine.position.set(0, len - 0.1, -0.09 + k * 0.06);
+          g.add(tine);
+        }
+      }
+      group.add(g);
+    }
+  }
+
   // ---------- bamboo along the east wall ----------
   {
     const bambooMat = new THREE.MeshStandardMaterial({ color: 0x5e6b3c, roughness: 0.85 });
@@ -746,6 +787,17 @@ export function buildCourtyard(scene: THREE.Scene, images?: CourtyardTextures): 
     dummy.position.set(pellPos.x - 2.0, 0, pellPos.z - 3.8);
     dummy.rotation.y = 0.9;
     group.add(dummy);
+
+    // a stack of practice staves by the pell
+    const stackMat = new THREE.MeshStandardMaterial({ color: 0x55422c, roughness: 0.95 });
+    for (let i = 0; i < 4; i++) {
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 2.05, 6), stackMat);
+      staff.rotation.z = Math.PI / 2;
+      staff.rotation.y = 0.25;
+      staff.position.set(pellPos.x - 1.1 + (i % 2) * 0.07, 0.045 + i * 0.055, pellPos.z + 1.15);
+      staff.castShadow = true;
+      group.add(staff);
+    }
   }
 
   // ---------- the well ----------
