@@ -13,6 +13,8 @@ case "$cmd" in
   catalog) exec node render/catalog.cjs "$@" ;;
   audit)   exec node render/audit.cjs "$@" ;;
   sheet)   exec node render/sheetall.cjs "$@" ;;
+  poster)  exec node render/poster.cjs "$@" ;;
+  detail)  exec node render/detail.cjs "$@" ;;
   serve)   exec node render/serve.cjs "$@" ;;
-  *) echo "用法: ./render/run.sh {thumbs|export|catalog|audit|sheet|serve} [参数]"; exit 1 ;;
+  *) echo "用法: ./render/run.sh {thumbs|export|catalog|audit|sheet|poster|detail|serve} [参数]"; exit 1 ;;
 esac

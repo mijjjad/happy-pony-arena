@@ -27,7 +27,9 @@ const SURFACE = {
   meteor:   { kind: 'meteor',   color: '#aeb6c0', rough: 0.30, metal: 1.0, cc: 0.08 },
   steelDark:{ kind: 'steel',    color: '#6a7078', rough: 0.42, metal: 1.0, cc: 0.06 },
   // 刃口不要用纯白：金属的高光应该来自环境图，底色太白就会“爆成一片白板”
-  blade:    { kind: 'steel',    color: '#ccd4dd', rough: 0.20, metal: 1.0, cc: 0.22 },
+  // 刃口：metalness 保持 1.0（真金属），但环境反射必须加倍 ——
+  // 刃身是平面，正对镜头时反射的是相机背后那块暗区，不加亮就是一整块黑板。
+  blade:    { kind: 'steel',    color: '#ccd4dd', rough: 0.20, metal: 1.0, cc: 0.22, env: 2.6 },
 };
 
 /* ---------------------------------------------------------- 摄影棚环境 */
@@ -62,11 +64,24 @@ export function studioEnv(renderer) {
     ctx.fill();
     ctx.globalAlpha = 1;
   };
+  /* 均匀的“天穹底光”：从地平线往上，整个上半球都有一层柔光。
+     没有这一层，狭窄的平面刃身正对镜头时（反射方向恰好落在相机背后）
+     就只能反射到下半球的暗部 → 整片变黑。细长的太刀/薙刀最容易中招。 */
+  const dome = ctx.createLinearGradient(0, H * 0.5, 0, 0);
+  dome.addColorStop(0.0, 'rgba(120,140,168,0.55)');
+  dome.addColorStop(1.0, 'rgba(200,218,242,0.85)');
+  ctx.fillStyle = dome;
+  ctx.fillRect(0, 0, W, H * 0.5);
+
   lamp(W * 0.18, H * 0.22, 260, 150, '#fffaf0', 1.0);
   lamp(W * 0.62, H * 0.14, 210, 130, '#eef6ff', 0.95);
   lamp(W * 0.88, H * 0.38, 230, 110, '#fff0d2', 0.8);
   lamp(W * 0.4, H * 0.44, 300, 90, '#d2e2ff', 0.55);
   lamp(W * 0.05, H * 0.5, 160, 80, '#ffd9b0', 0.45);
+  /* 相机背后（赤道附近）加两盏：这是“正对镜头的平面”唯一能反射到的地方 */
+  lamp(W * 0.5, H * 0.56, 340, 120, '#dfeaf8', 0.70);
+  lamp(W * 0.0,  H * 0.30, 200, 170, '#eaf2ff', 0.60);
+  lamp(W * 1.0,  H * 0.30, 200, 170, '#eaf2ff', 0.60);
   const tex = new THREE.CanvasTexture(c);
   tex.mapping = THREE.EquirectangularReflectionMapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -155,7 +170,7 @@ function surfaceMat(kind, override = {}) {
     color: override.color ?? def.color,
     clearcoat: override.clearcoat ?? def.cc,
     clearcoatRoughness: override.clearcoatRoughness ?? 0.18,
-    envMapIntensity: override.envMapIntensity ?? 1.25,
+    envMapIntensity: override.envMapIntensity ?? def.env ?? 1.25,
     side: THREE.FrontSide,
   });
   // roughnessMap/metalnessMap 采样的是 ORM：G=粗糙度、B=金属度。
