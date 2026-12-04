@@ -103,6 +103,7 @@ export class Cinematic {
     this.running = false;
     this.camera.fov = this.savedFov;
     this.camera.updateProjectionMatrix();
+    this.onFocus?.(0);
     this.onCue?.(null);
     const cb = this.done;
     this.done = null;
@@ -193,6 +194,8 @@ export class Cinematic {
       this.running = false;
       this.camera.fov = this.savedFov;
       this.camera.updateProjectionMatrix();
+      // release any per-shot look before handing the frame back to gameplay
+      this.onFocus?.(0);
       this.onCue?.(null);
       const cb = this.done;
       this.done = null;
