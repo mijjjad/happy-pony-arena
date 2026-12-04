@@ -23,6 +23,10 @@ import { EnemyDuelist, DUELIST_ROSTER, buildWaveArchetype } from './combat/enemy
 import { SoldierCrowd, ORDER_INFO } from './battle/soldierCrowd.ts';
 import { WorldMap } from './campaign/worldMap.ts';
 import { CampaignUI } from './campaign/campaignUI.ts';
+import { buildCourtyard } from './story/courtyard.ts';
+import { Cinematic } from './story/cinematic.ts';
+import { StoryOverlay } from './story/storyOverlay.ts';
+import { PROLOGUE_SHOTS, PROLOGUE_CUES } from './story/prologue.ts';
 import { buildGrassField } from './battlefield/grassField.ts';
 import type { ArmorZoneId, DuelContext } from './combat/enemyDuelist.ts';
 import { FORGE_VOW_POOL } from './i18n.ts';
@@ -130,6 +134,13 @@ for (const l of arenaLights) l.visible = true;
 const field = buildGrassField(scene);
 field.setVisible(false);
 
+// --- story mode: the prologue courtyard and the cutscene camera ---
+const courtyard = buildCourtyard(scene);
+courtyard.setVisible(false);
+const cinematic = new Cinematic(camera);
+const storyOverlay = new StoryOverlay(() => lang);
+cinematic.onCue = (cue) => storyOverlay.showCue(cue);
+
 const worldMap = new WorldMap(renderer.domElement);
 const campUI = new CampaignUI(worldMap, {
   onBattle: (id) => {
@@ -162,6 +173,73 @@ function enterField(): void {
   for (const l of arenaLights) l.visible = false;
   field.setVisible(true);
   arena.setBloodSurface(field.bloodGroup, field.playRadius);
+}
+
+function enterCourtyard(): void {
+  arena.group.visible = false;
+  for (const l of arenaLights) l.visible = false;
+  field.setVisible(false);
+  courtyard.setVisible(true);
+  arena.setBloodSurface(courtyard.bloodGroup, courtyard.playRadius);
+}
+
+function leaveCourtyard(): void {
+  courtyard.setVisible(false);
+  arena.group.visible = true;
+  for (const l of arenaLights) l.visible = true;
+  arena.setBloodSurface(null, arena.arenaRadius - 0.3);
+}
+
+let prologueDone = false;
+
+/** 序章：运镜过场 → 与兄长在园中对练。 */
+function startPrologue(): void {
+  prologueDone = false;
+  practiceMode = false;
+  duelLockEnabled = true;
+  gameStarted = true;
+  titleOverlay.classList.add('hidden');
+  applyLanguageUI();
+  enterCourtyard();
+  document.body.classList.add('cine-mode');
+  swordPivot.visible = false;
+  storyOverlay.setActive(true);
+  storyOverlay.showTitle('序 章', '园 中', 'THE COURTYARD', '永昌七年 · 北境 · 演武庭', 5200);
+  stageBrother();
+  cinematic.play(PROLOGUE_SHOTS, PROLOGUE_CUES, finishPrologue);
+}
+
+/** 兄长此刻就站在桩边——镜头绕着的是人，不是空院子。 */
+function stageBrother(): void {
+  spawnWave(0, true);
+  enemy.root.visible = true;
+  enemy.trail.mesh.visible = false;
+  const p = courtyard.pell;
+  // stand a little off the pell, three-quarter to the camera
+  enemy.position.set(p.x - 2.9, 0, p.z + 0.3);
+  enemy.facingYaw = -0.42;
+  enemy.root.position.copy(enemy.position);
+  enemy.root.rotation.y = enemy.facingYaw;
+  enemy.root.updateMatrixWorld(true);
+  updateEnemyHud();
+}
+
+function finishPrologue(): void {
+  if (!cinematic.playing && prologueDone) return;
+  prologueDone = true;
+  storyOverlay.setActive(false);
+  document.body.classList.remove('cine-mode');
+  swordPivot.visible = true;
+  startNewRun(0);
+  showClashBanner(t('第一章 · 与兄对练', 'CHAPTER I · SPAR WITH YOUR BROTHER'), '#ffd88a');
+  requestSafePointerLock();
+}
+
+/** 过场可跳过：Esc 或点击画面。 */
+function skipPrologue(): void {
+  if (!cinematic.playing) return;
+  cinematic.stop();
+  finishPrologue();
 }
 
 function leaveField(): void {
@@ -1385,6 +1463,21 @@ document.getElementById('btn-jump-boss')?.addEventListener('click', () => {
   requestSafePointerLock();
 });
 
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.code === 'Escape' && cinematic.playing) {
+      e.preventDefault();
+      skipPrologue();
+    }
+    if (e.code === 'KeyN' && cinematic.playing) skipPrologue();
+  },
+  true
+);
+canvas.addEventListener('mousedown', () => {
+  if (cinematic.playing) skipPrologue();
+});
+
 document.getElementById('btn-spawn-practice')?.addEventListener('click', () => {
   practiceMode = !practiceMode;
   enemy.root.visible = !practiceMode;
@@ -1451,13 +1544,7 @@ document.querySelectorAll('.weapon-slot').forEach((btn) => {
 // Start Overlay Buttons
 document.getElementById('btn-start-duel')?.addEventListener('click', () => {
   audio.unlock();
-  practiceMode = false;
-  duelLockEnabled = true;
-  gameStarted = true;
-  titleOverlay.classList.add('hidden');
-  applyLanguageUI();
-  startNewRun(0);
-  requestSafePointerLock();
+  startPrologue();
 });
 
 document.getElementById('btn-start-boss')?.addEventListener('click', () => {
@@ -2815,6 +2902,15 @@ function animate(now: number): void {
     return;
   }
 
+  // --- story cutscene: the camera is on rails, the world keeps living ---
+  if (cinematic.playing) {
+    courtyard.update(rawDt);
+    // a stalled tab must not fast-forward the cutscene past a line
+    cinematic.update(Math.min(rawDt, 0.1));
+    renderer.render(scene, camera);
+    return;
+  }
+
   // --- a battle fought for the campaign: resolve when one side breaks ---
   if (mapBattleActive) {
     if (playerHp <= 0) {
@@ -2929,7 +3025,11 @@ function animate(now: number): void {
     playerPos.addScaledVector(playerVel, simDt);
     playerVel.multiplyScalar(Math.exp(-8.8 * simDt));
 
-    const walkLimitR = field.active ? field.playRadius - 1.2 : arena.arenaRadius - 0.55;
+    const walkLimitR = field.active
+      ? field.playRadius - 1.2
+      : courtyard.active
+        ? courtyard.playRadius - 0.7
+        : arena.arenaRadius - 0.55;
     const distFromCenter = Math.hypot(playerPos.x, playerPos.z);
     if (distFromCenter > walkLimitR) {
       const pull = walkLimitR / distFromCenter;
@@ -2937,7 +3037,7 @@ function animate(now: number): void {
       playerPos.z *= pull;
     }
 
-    if (!field.active) for (const p of arena.pillars) {
+    if (!field.active && !courtyard.active) for (const p of arena.pillars) {
       const dx = playerPos.x - p.x;
       const dz = playerPos.z - p.y;
       const d = Math.hypot(dx, dz);
@@ -3045,6 +3145,7 @@ function animate(now: number): void {
     );
   }
   arena.updateAtmosphere(simDt, elapsedSimTime);
+  if (courtyard.active) courtyard.update(simDt);
 
   const trailIntensity = Math.min(0.95, Math.max(0, (bladeState.tipSpeed - 2.4) * 0.16));
   const trailHex =

@@ -9,12 +9,14 @@
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "test:physics": "node scripts/test-physics.mjs",
     "test:crowd": "node --experimental-strip-types scripts/test-crowd.mjs",
-    "test": "node --experimental-strip-types scripts/test-physics.mjs && node --experimental-strip-types scripts/test-crowd.mjs && node --experimental-strip-types scripts/test-field.mjs && node --experimental-strip-types scripts/test-map.mjs && node --experimental-strip-types scripts/test-campaign.mjs && node --experimental-strip-types scripts/test-campaign-ui.mjs",
+    "test": "node --experimental-strip-types scripts/test-physics.mjs && node --experimental-strip-types scripts/test-crowd.mjs && node --experimental-strip-types scripts/test-field.mjs && node --experimental-strip-types scripts/test-map.mjs && node --experimental-strip-types scripts/test-campaign.mjs && node --experimental-strip-types scripts/test-campaign-ui.mjs && node --experimental-strip-types scripts/test-story.mjs",
     "test:map": "node --experimental-strip-types scripts/test-map.mjs",
     "test:field": "node --experimental-strip-types scripts/test-field.mjs",
     "render:field": "node --experimental-strip-types scripts/render-field.mjs",
     "test:campaign": "node --experimental-strip-types scripts/test-campaign.mjs",
-    "test:ui": "node --experimental-strip-types scripts/test-campaign-ui.mjs"
+    "test:ui": "node --experimental-strip-types scripts/test-campaign-ui.mjs",
+    "test:story": "node --experimental-strip-types scripts/test-story.mjs",
+    "render:story": "node --experimental-strip-types scripts/render-courtyard.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
