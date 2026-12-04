@@ -90,7 +90,7 @@ map.onAssault = (st) => {
 };
 ui.openSettlement(map.settlementView(enemySt.id));
 const assaultBtn = [...document.querySelectorAll('.camp-sheet-acts .camp-btn')].find((b) =>
-  b.textContent.includes('强攻')
+  /强攻|STORM THE WALLS/i.test(b.textContent)
 );
 if (!assaultBtn) fail('hostile settlement has no assault option');
 assaultBtn.click();

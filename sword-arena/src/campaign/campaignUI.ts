@@ -399,7 +399,9 @@ export class CampaignUI {
     const head = el('div', 'camp-card-head', this.side);
     head.appendChild(this.crest(f.color));
     const t = el('div', 'camp-card-title', head);
-    t.innerHTML = `<b>${pick(v.nameZh, v.nameEn, this.lang)}</b><span>${(this.lang === 'en' ? v.nameZh : v.nameEn).toUpperCase()}</span>`;
+    t.innerHTML = this.lang === 'en'
+      ? `<b>${v.nameEn}</b><span>${f.nameEn.toUpperCase()} HOLDING</span>`
+      : `<b>${v.nameZh}</b><span>${v.nameEn.toUpperCase()}</span>`;
 
     const rows = el('div', 'camp-card-rows', this.side);
     const add = (k: string, val: string, cls = '') => {
@@ -408,10 +410,12 @@ export class CampaignUI {
     };
     add(this.lang === 'en' ? 'LIEGE' : '宗主', pick(f.nameZh, f.nameEn, this.lang), mine ? 'good' : state === 'war' ? 'bad' : '');
     add(T[this.lang].garrison, String(v.garrison));
-    add(T[this.lang].income, `${v.income}/日`);
+    add(T[this.lang].income, this.lang === 'en' ? `${v.income}/day` : `${v.income}/日`);
     add(
-      '营建',
-      `兵${v.buildings.barracks} 市${v.buildings.market} 墙${v.buildings.walls}`
+      this.lang === 'en' ? 'WORKS' : '营建',
+      this.lang === 'en'
+        ? `BAR ${v.buildings.barracks} · MKT ${v.buildings.market} · WALL ${v.buildings.walls}`
+        : `兵${v.buildings.barracks} 市${v.buildings.market} 墙${v.buildings.walls}`
     );
 
     const acts = el('div', 'camp-card-acts', this.side);
@@ -563,12 +567,13 @@ export class CampaignUI {
       const r = el('div', `camp-sheet-row ${cls}`, rows);
       r.innerHTML = `<span>${k}</span><b>${v}</b>`;
     };
-    mk('战利品', `${loot} 金币`, 'good');
-    mk('俘虏', `${prisoners} 人`);
-    mk('敌方领主', lordZh);
+    const en = this.lang === 'en';
+    mk(en ? 'SPOILS' : '战利品', en ? `${loot} gold` : `${loot} 金币`, 'good');
+    mk(en ? 'PRISONERS' : '俘虏', en ? `${prisoners}` : `${prisoners} 人`);
+    mk(en ? 'ENEMY LORD' : '敌方领主', lordZh);
 
     this.openSheet(
-      '战 后',
+      en ? 'AFTERMATH' : '战 后',
       `${factionZh.toUpperCase()} WARBAND BROKEN`,
       [
         rows,
@@ -607,11 +612,12 @@ export class CampaignUI {
       const r = el('div', `camp-sheet-row ${cls}`, rows);
       r.innerHTML = `<span>${k}</span><b>${v}</b>`;
     };
-    mk('守军', String(st.garrison));
-    mk('围城敌军', String(attackerTroops), 'bad');
-    mk('墙防', `${st.buildings.walls}/3`);
+    const en = this.lang === 'en';
+    mk(en ? 'GARRISON' : '守军', String(st.garrison));
+    mk(en ? 'BESIEGERS' : '围城敌军', String(attackerTroops), 'bad');
+    mk(en ? 'WALLS' : '墙防', `${st.buildings.walls}/3`);
     this.openSheet(
-      '城 下',
+      en ? 'UNDER SIEGE' : '城 下',
       `${st.nameEn.toUpperCase()} UNDER SIEGE`,
       [
         rows,
@@ -634,16 +640,16 @@ export class CampaignUI {
     };
     add(this.lang === 'en' ? 'LIEGE' : '宗主', pick(FACTIONS[v.owner].nameZh, FACTIONS[v.owner].nameEn, this.lang), mine ? 'good' : 'bad');
     add(T[this.lang].garrison, String(v.garrison));
-    add(T[this.lang].income, `${v.income}/日`);
+    add(T[this.lang].income, this.lang === 'en' ? `${v.income}/day` : `${v.income}/日`);
 
     if (!mine) {
       const atWar = this.map.dipState(0, v.owner) === 'war';
-      this.openSheet(pick(v.nameZh, v.nameEn, this.lang), (this.lang === 'en' ? v.nameZh : v.nameEn).toUpperCase(), [
+      this.openSheet(pick(v.nameZh, v.nameEn, this.lang), (this.lang === 'en' ? 'ENEMY SETTLEMENT' : v.nameEn.toUpperCase()), [
         rows,
         this.actionBar([
           atWar
             ? {
-                label: `强攻 (守军 ${v.garrison})`,
+                label: this.lang === 'en' ? `STORM THE WALLS (${v.garrison})` : `强攻 (守军 ${v.garrison})`,
                 primary: true,
                 onClick: () => {
                   this.closeSheet();
@@ -659,17 +665,20 @@ export class CampaignUI {
     }
 
     const build = el('div', 'camp-build-grid');
+    const en = this.lang === 'en';
     const kinds: { key: 'barracks' | 'market' | 'walls'; zh: string; desc: string }[] = [
-      { key: 'barracks', zh: T[this.lang].barracks, desc: '征兵上限 +，守军 +4' },
-      { key: 'market', zh: T[this.lang].market, desc: '税 +26/日' },
-      { key: 'walls', zh: T[this.lang].walls, desc: '守军 +8，更难被攻陷' },
+      { key: 'barracks', zh: T[this.lang].barracks, desc: en ? 'Recruit cap +5, garrison +4' : '征兵上限 +，守军 +4' },
+      { key: 'market', zh: T[this.lang].market, desc: en ? 'Tax +26/day' : '税 +26/日' },
+      { key: 'walls', zh: T[this.lang].walls, desc: en ? 'Garrison +8, harder to storm' : '守军 +8，更难被攻陷' },
     ];
     for (const k of kinds) {
       const lvl = v.buildings[k.key];
       const card = el('div', `camp-build ${lvl >= 3 ? 'max' : ''}`, build);
       card.innerHTML = `<div class="camp-build-name">${k.zh} <b>${lvl}/3</b></div><div class="camp-build-desc">${k.desc}</div>`;
       const btn = el('button', 'camp-btn small', card);
-      btn.textContent = lvl >= 3 ? '已至顶' : `营建 ${this.map.buildCost(k.key)}`;
+      btn.textContent = lvl >= 3
+      ? (this.lang === 'en' ? 'MAXED' : '已至顶')
+      : (this.lang === 'en' ? `BUILD ${this.map.buildCost(k.key)}` : `营建 ${this.map.buildCost(k.key)}`);
       btn.disabled = lvl >= 3;
       btn.onclick = (e) => {
         e.stopPropagation();
@@ -680,7 +689,7 @@ export class CampaignUI {
 
     this.openSheet(
       pick(v.nameZh, v.nameEn, this.lang),
-      (this.lang === 'en' ? v.nameZh : `${v.nameEn.toUpperCase()} · ${T[this.lang].yours}`),
+      (this.lang === 'en' ? `${v.nameEn.toUpperCase()} · ${T[this.lang].yours}` : `${v.nameEn.toUpperCase()} · ${T[this.lang].yours}`),
       [
       rows,
       build,
@@ -720,14 +729,14 @@ export class CampaignUI {
       const r = el('div', `camp-sheet-row ${cls}`, rows);
       r.innerHTML = `<span>${k}</span><b>${v}</b>`;
     };
-    mk('现状', state === 'war' ? T[this.lang].war : state === 'alliance' ? T[this.lang].alliance : T.zh.peace,
+    mk(this.lang === 'en' ? 'STANDING' : '现状', state === 'war' ? T[this.lang].war : state === 'alliance' ? T[this.lang].alliance : T[this.lang].peace,
       state === 'war' ? 'bad' : state === 'alliance' ? 'good' : '');
-    mk('关系', `${rel}`);
-    mk('实力', String(Math.round(this.map.factionStrength(faction))));
-    mk('封地', String(this.map.fiefs(faction).length));
+    mk(this.lang === 'en' ? 'RELATION' : '关系', `${rel}`);
+    mk(this.lang === 'en' ? 'STRENGTH' : '实力', String(Math.round(this.map.factionStrength(faction))));
+    mk(this.lang === 'en' ? 'FIEFS' : '封地', String(this.map.fiefs(faction).length));
 
     const envoy = 90;
-    this.openSheet(pick(f.nameZh, f.nameEn, this.lang), (this.lang === 'en' ? f.nameZh : f.nameEn.toUpperCase()), [
+    this.openSheet(pick(f.nameZh, f.nameEn, this.lang), (this.lang === 'en' ? 'THE IRON VOW · DIPLOMACY' : f.nameEn.toUpperCase()), [
       rows,
       this.actionBar([
         {

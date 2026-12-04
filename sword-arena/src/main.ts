@@ -183,6 +183,8 @@ cinematic.onCue = (cue) => {
 };
 
 const worldMap = new WorldMap(renderer.domElement);
+const qa = (window as unknown as { __ironVow?: Record<string, unknown> }).__ironVow;
+if (import.meta.env.DEV && qa) { qa.worldMap = worldMap; }
 const campUI = new CampaignUI(worldMap, {
   onBattle: (id) => {
     const enemy = worldMap.armies.find((a) => a.id === id);
@@ -192,6 +194,7 @@ const campUI = new CampaignUI(worldMap, {
   onOpenBattlefield: () => {},
 });
 worldMap.setActive(false);
+if (import.meta.env.DEV && qa) { qa.campUI = campUI; }
 let mapMode = false;
 let mapBattleActive = false;
 let mapBattleEnemyTroops = 0;
