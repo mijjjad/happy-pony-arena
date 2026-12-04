@@ -110,9 +110,10 @@ ui.showEncounter(
 );
 const nums = [...document.querySelectorAll('.camp-versus-num')].map((n) => n.textContent);
 if (nums.length !== 2) fail('encounter sheet needs both headcounts');
-if (!document.querySelector('.camp-versus-odds')?.textContent.includes('优势')) fail('odds line missing');
+const oddsText = document.querySelector('.camp-versus-odds')?.textContent ?? '';
+if (!/优势|ADVANTAGE/i.test(oddsText)) fail('odds line missing');
 const fightBtn = [...document.querySelectorAll('.camp-sheet-acts .camp-btn')].find((b) =>
-  b.textContent.includes('开战')
+  /开战|FIGHT/i.test(b.textContent)
 );
 if (!fightBtn) fail('no FIGHT button');
 fightBtn.click();

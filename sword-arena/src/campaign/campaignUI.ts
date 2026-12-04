@@ -107,6 +107,9 @@ const T = {
   },
 };
 
+/** Pick the name the player can read; the data keeps both for the toggle. */
+const pick = (zh: string, en: string, lang: Lang): string => (lang === 'en' ? en : zh);
+
 export class CampaignUI {
   private map: WorldMap;
   private hooks: CampaignHooks;
@@ -117,7 +120,7 @@ export class CampaignUI {
   private modal: HTMLDivElement;
   private sheet: HTMLDivElement;
   private active = false;
-  private lang: Lang = 'zh';
+  private lang: Lang = 'en';
   private logs: string[] = [];
   private refreshAcc = 0;
   private pausedBySheet = false;
@@ -126,6 +129,14 @@ export class CampaignUI {
   private dateEl!: HTMLDivElement;
   private diploRows: { fill: HTMLDivElement; tag: HTMLDivElement }[] = [];
   private lastKey = '';
+
+  /** Follow the game's language switch; the board is part of the same UI. */
+  setLanguage(lang: Lang): void {
+    if (this.lang === lang) return;
+    this.lang = lang;
+    this.map.useEnglish = lang === 'en';
+    if (this.active) this.render();
+  }
 
   constructor(map: WorldMap, hooks: CampaignHooks) {
     this.map = map;
@@ -210,7 +221,7 @@ export class CampaignUI {
     left.appendChild(this.crest(FACTIONS[0].color));
     const names = el('div', 'camp-brand-text', left);
     const h = el('div', 'camp-brand-zh', names);
-    h.textContent = MODE_ZH_NAME;
+    h.textContent = this.lang === 'en' ? 'IRON VOW' : MODE_ZH_NAME;
     const sub = el('div', 'camp-brand-en', names);
     sub.textContent = 'THE IRON VOW';
 
@@ -246,7 +257,9 @@ export class CampaignUI {
 
   private updateBar(): void {
     const day = Math.floor(this.map.day);
-    const phase = ['破晓', '午后', '黄昏', '子夜'][day % 4];
+    const phase = (this.lang === 'en'
+      ? ['DAWN', 'AFTERNOON', 'DUSK', 'MIDNIGHT']
+      : ['破晓', '午后', '黄昏', '子夜'])[day % 4];
     if (this.dateEl) {
       this.dateEl.innerHTML = `<b>${T[this.lang].day} ${day}</b><span>${phase}</span>`;
     }
@@ -316,7 +329,9 @@ export class CampaignUI {
       const row = el('div', 'camp-diplo-row', strip);
       row.appendChild(this.crest(f.color));
       const name = el('div', 'camp-diplo-name', row);
-      name.innerHTML = `<b>${f.nameZh}</b><span>${f.nameEn}</span>`;
+      name.innerHTML = this.lang === 'en'
+        ? `<b>${f.nameEn}</b><span>${f.mottoEn ?? ''}</span>`
+        : `<b>${f.nameZh}</b><span>${f.nameEn}</span>`;
       const meter = el('div', 'camp-diplo-meter', row);
       const fill = el('div', 'camp-diplo-fill', meter);
       const tag = el('div', 'camp-diplo-tag', row);
@@ -384,14 +399,14 @@ export class CampaignUI {
     const head = el('div', 'camp-card-head', this.side);
     head.appendChild(this.crest(f.color));
     const t = el('div', 'camp-card-title', head);
-    t.innerHTML = `<b>${v.nameZh}</b><span>${v.nameEn.toUpperCase()}</span>`;
+    t.innerHTML = `<b>${pick(v.nameZh, v.nameEn, this.lang)}</b><span>${(this.lang === 'en' ? v.nameZh : v.nameEn).toUpperCase()}</span>`;
 
     const rows = el('div', 'camp-card-rows', this.side);
     const add = (k: string, val: string, cls = '') => {
       const r = el('div', `camp-card-row ${cls}`, rows);
       r.innerHTML = `<span>${k}</span><b>${val}</b>`;
     };
-    add('宗主', f.nameZh, mine ? 'good' : state === 'war' ? 'bad' : '');
+    add(this.lang === 'en' ? 'LIEGE' : '宗主', pick(f.nameZh, f.nameEn, this.lang), mine ? 'good' : state === 'war' ? 'bad' : '');
     add(T[this.lang].garrison, String(v.garrison));
     add(T[this.lang].income, `${v.income}/日`);
     add(
@@ -423,7 +438,9 @@ export class CampaignUI {
     const head = el('div', 'camp-card-head', this.side);
     head.appendChild(this.crest(f.color));
     const t = el('div', 'camp-card-title', head);
-    t.innerHTML = `<b>${a.isPlayer ? '你的部队' : a.lordZh}</b><span>${a.isPlayer ? 'YOUR WARBAND' : `${f.nameZh} · ${a.lordEn.toUpperCase()}`}</span>`;
+    t.innerHTML = this.lang === 'en'
+      ? `<b>${a.isPlayer ? 'YOUR WARBAND' : a.lordEn}</b><span>${a.isPlayer ? 'IRON VOW' : `${f.nameEn.toUpperCase()} WARBAND`}</span>`
+      : `<b>${a.isPlayer ? '你的部队' : a.lordZh}</b><span>${a.isPlayer ? 'YOUR WARBAND' : `${f.nameZh} · ${a.lordEn.toUpperCase()}`}</span>`;
 
     const rows = el('div', 'camp-card-rows', this.side);
     const add = (k: string, val: string, cls = '') => {
@@ -498,7 +515,8 @@ export class CampaignUI {
     const b = el('div', 'camp-versus-side', block);
     b.appendChild(this.crest(f.color));
     el('div', 'camp-versus-num', b).textContent = String(enemy.troops);
-    el('div', 'camp-versus-lbl', b).textContent = `${f.nameZh} · ${enemy.lordZh}`;
+    el('div', 'camp-versus-lbl', b).textContent =
+      this.lang === 'en' ? `${f.nameEn.toUpperCase()} · ${enemy.lordEn.toUpperCase()}` : `${f.nameZh} · ${enemy.lordZh}`;
 
     const odds = mine / Math.max(1, enemy.troops);
     const note = el('div', 'camp-versus-odds');
@@ -519,7 +537,11 @@ export class CampaignUI {
             }
             this.map.gold -= cost;
             this.map.shiftRelation(0, enemy.faction, 30);
-            this.log(`向${f.nameZh}送上 ${cost} 金币，暂时化解兵锋`);
+            this.log(
+              this.lang === 'en'
+                ? `${cost} gold sent to the ${f.nameEn}; their march halts.`
+                : `向${f.nameZh}送上 ${cost} 金币，暂时化解兵锋`
+            );
             onParley();
           },
         },
@@ -610,13 +632,13 @@ export class CampaignUI {
       const r = el('div', `camp-sheet-row ${cls}`, rows);
       r.innerHTML = `<span>${k}</span><b>${val}</b>`;
     };
-    add('宗主', FACTIONS[v.owner].nameZh, mine ? 'good' : 'bad');
+    add(this.lang === 'en' ? 'LIEGE' : '宗主', pick(FACTIONS[v.owner].nameZh, FACTIONS[v.owner].nameEn, this.lang), mine ? 'good' : 'bad');
     add(T[this.lang].garrison, String(v.garrison));
     add(T[this.lang].income, `${v.income}/日`);
 
     if (!mine) {
       const atWar = this.map.dipState(0, v.owner) === 'war';
-      this.openSheet(v.nameZh, v.nameEn.toUpperCase(), [
+      this.openSheet(pick(v.nameZh, v.nameEn, this.lang), (this.lang === 'en' ? v.nameZh : v.nameEn).toUpperCase(), [
         rows,
         this.actionBar([
           atWar
@@ -656,7 +678,10 @@ export class CampaignUI {
       };
     }
 
-    this.openSheet(v.nameZh, `${v.nameEn.toUpperCase()} · ${T[this.lang].yours}`, [
+    this.openSheet(
+      pick(v.nameZh, v.nameEn, this.lang),
+      (this.lang === 'en' ? v.nameZh : `${v.nameEn.toUpperCase()} · ${T[this.lang].yours}`),
+      [
       rows,
       build,
       this.actionBar([
@@ -702,11 +727,11 @@ export class CampaignUI {
     mk('封地', String(this.map.fiefs(faction).length));
 
     const envoy = 90;
-    this.openSheet(f.nameZh, f.nameEn.toUpperCase(), [
+    this.openSheet(pick(f.nameZh, f.nameEn, this.lang), (this.lang === 'en' ? f.nameZh : f.nameEn.toUpperCase()), [
       rows,
       this.actionBar([
         {
-          label: `遣使议和 (${envoy})`,
+          label: this.lang === 'en' ? `SEND ENVOY (${envoy})` : `遣使议和 (${envoy})`,
           primary: true,
           onClick: () => {
             if (this.map.gold < envoy) {
@@ -715,7 +740,11 @@ export class CampaignUI {
             }
             this.map.gold -= envoy;
             this.map.shiftRelation(0, faction, 45, true);
-            this.log(`使者带回${f.nameZh}的回信`);
+            this.log(
+              this.lang === 'en'
+                ? `An envoy returns with words from the ${f.nameEn}.`
+                : `使者带回${f.nameZh}的回信`
+            );
             this.closeSheet();
           },
         },

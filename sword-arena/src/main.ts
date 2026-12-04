@@ -721,6 +721,8 @@ function applyLanguageUI(): void {
   renderActiveVowPills();
   updateEnemyHud();
   updatePlayerBladeHud();
+  // The campaign board owns its own copy; keep it on the same language.
+  campUI.setLanguage(lang);
 }
 
 function toggleLanguage(): void {

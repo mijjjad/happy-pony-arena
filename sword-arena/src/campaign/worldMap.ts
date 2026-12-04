@@ -16,15 +16,17 @@ export interface FactionDef {
   id: number;
   nameZh: string;
   nameEn: string;
+  /** Optional English motto for the English build's tooltips. */
+  mottoEn?: string;
   color: number;
   accent: number;
   motto: string;
 }
 
 export const FACTIONS: FactionDef[] = [
-  { id: 0, nameZh: '铁誓', nameEn: 'Iron Vow', color: 0xc8a05a, accent: 0xf0d9a8, motto: '以誓换铁' },
-  { id: 1, nameZh: '北庭', nameEn: 'Northern Court', color: 0x5b8fc4, accent: 0xa9cdf0, motto: '雪下皆王土' },
-  { id: 2, nameZh: '灰烬教团', nameEn: 'Ashen Order', color: 0xa0524c, accent: 0xe08a7c, motto: '火灭之处即吾乡' },
+  { id: 0, nameZh: '铁誓', nameEn: 'Iron Vow', color: 0xc8a05a, accent: 0xf0d9a8, motto: '以誓换铁', mottoEn: 'Iron for an oath' },
+  { id: 1, nameZh: '北庭', nameEn: 'Northern Court', color: 0x5b8fc4, accent: 0xa9cdf0, motto: '雪下皆王土', mottoEn: 'All under snow is the king\'s' },
+  { id: 2, nameZh: '灰烬教团', nameEn: 'Ashen Order', color: 0xa0524c, accent: 0xe08a7c, motto: '火灭之处即吾乡', mottoEn: 'Where the fire dies, we live' },
 ];
 
 export interface BattleSpoils {
@@ -158,6 +160,8 @@ export class WorldMap {
   private pointer = new THREE.Vector2();
   private dom: HTMLElement;
   private enabled = false;
+  /** Set by CampaignUI: tooltips follow the board language. */
+  public useEnglish = true;
 
   day = 1;
   gold = 240;
@@ -778,8 +782,10 @@ export class WorldMap {
       this.tooltip.style.top = `${e.clientY + 16}px`;
       const f = FACTIONS[army.faction];
       const st = this.dipState(this.player.faction, army.faction);
-      const tag = st === 'war' ? '交战' : st === 'alliance' ? '同盟' : '中立';
-      this.tooltip.innerHTML = `<b style="color:#${f.color.toString(16)}">${f.nameZh}</b> · ${tag}<br>${Math.round(army.troops)} 人`;
+      const en = this.useEnglish;
+      const tag = st === 'war' ? (en ? 'AT WAR' : '交战') : st === 'alliance' ? (en ? 'ALLIED' : '同盟') : (en ? 'NEUTRAL' : '中立');
+      const fname = en ? f.nameEn : f.nameZh;
+      this.tooltip.innerHTML = `<b style="color:#${f.color.toString(16)}">${fname}</b> · ${tag}<br>${Math.round(army.troops)} ${en ? 'men' : '人'}`;
       return;
     }
     const pt = this.pickTerrain();
@@ -790,7 +796,10 @@ export class WorldMap {
         this.tooltip.classList.remove('hidden');
         this.tooltip.style.left = `${e.clientX + 16}px`;
         this.tooltip.style.top = `${e.clientY + 16}px`;
-        this.tooltip.innerHTML = `<b>${st.nameZh}</b> · ${st.nameEn}<br><span style="color:#${f.color.toString(16)}">${f.nameZh}</span> · 守军 ${st.garrison}`;
+        const en = this.useEnglish;
+        const fname = en ? f.nameEn : f.nameZh;
+        const head = en ? st.nameEn : `${st.nameZh} · ${st.nameEn}`;
+        this.tooltip.innerHTML = `<b>${head}</b><br><span style="color:#${f.color.toString(16)}">${fname}</span> · ${en ? 'garrison' : '守军'} ${st.garrison}`;
         return;
       }
     }
