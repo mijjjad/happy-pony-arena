@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GLB 查看器 — Swordsmith</title>
+<style>
+  :root {
+    --bg: #070a0e;
+    --panel: #0d1218;
+    --line: #1a222c;
+    --text: #e6ecf6;
+    --dim: #6f7d8f;
+    --accent: #ffd76a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; overflow: hidden; }
+  #app { display: grid; grid-template-columns: 1fr 268px; height: 100%; }
+  #stage { position: relative; }
+  canvas { display: block; }
+
+  /* ---- 左上：文件信息 ---- */
+  #info { position: absolute; left: 0; top: 0; padding: 20px 24px; pointer-events: none; }
+  #info .brand { font-size: 11px; letter-spacing: 3.2px; color: var(--dim); text-transform: uppercase; }
+  #info h1 { margin: 6px 0 0; font-size: 26px; font-weight: 700; letter-spacing: .5px; }
+  #info .file { margin-top: 4px; font: 11.5px ui-monospace, monospace; color: #46525f; }
+
+  /* ---- 左下：统计 ---- */
+  #stats { position: absolute; left: 0; bottom: 0; padding: 18px 24px 22px; font: 11.5px ui-monospace, monospace; color: var(--dim); line-height: 1.75; }
+  #stats b { color: #a8bccd; font-weight: 600; }
+  #stats .ok { color: #6fd3a0; }
+  #stats .warn { color: #ff9f6a; }
+
+  /* ---- 底部提示 ---- */
+  #hint { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+    font-size: 11.5px; color: #3a4652; letter-spacing: .5px; white-space: nowrap; }
+  #hint kbd { background: #131a22; border: 1px solid #1e2732; border-radius: 3px;
+    padding: 1px 5px; font: inherit; color: #62717f; }
+
+  /* ---- 右侧列表 ---- */
+  aside { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+  aside h2 { margin: 0; padding: 18px 16px 12px; font-size: 11px; letter-spacing: 2.6px; color: var(--dim); text-transform: uppercase; }
+  #list { overflow-y: auto; flex: 1; padding-bottom: 12px; }
+  #list::-webkit-scrollbar { width: 6px; }
+  #list::-webkit-scrollbar-thumb { background: #1e2732; border-radius: 3px; }
+  .row { display: block; width: 100%; text-align: left; background: none; border: 0;
+    border-left: 2px solid transparent; padding: 8px 14px; cursor: pointer; color: #97a5b5;
+    font-family: inherit; font-size: 12.5px; transition: background .12s, color .12s; }
+  .row:hover { background: #121a22; color: #cfdce9; }
+  .row.active { background: #141d26; border-left-color: var(--accent); color: #fff; }
+  .row .r-name { font-weight: 600; }
+  .row .r-meta { font: 10.5px ui-monospace, monospace; color: #46525f; margin-top: 2px; }
+  .row.active .r-meta { color: #6f7d8f; }
+  .row .tierdot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+
+  /* ---- 加载态 ---- */
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; background: #070a0eee;
+    font: 12px ui-monospace, monospace; color: #46525f; letter-spacing: 1.5px; transition: opacity .25s; }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  #err { position: absolute; inset: 0; display: none; place-items: center; text-align: center; padding: 40px;
+    font: 13px ui-monospace, monospace; color: #ff8a7a; background: #070a0e; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="info">
+      <div class="brand" id="brand">GLB Viewer · 只读 glb/ 文件</div>
+      <h1 id="title">—</h1>
+      <div class="file" id="file">—</div>
+    </div>
+    <div id="stats"></div>
+    <div id="hint">拖动旋转 · 滚轮缩放 · <kbd>←</kbd><kbd>→</kbd> 换武器 · <kbd>空格</kbd> 自动旋转</div>
+    <div id="loading">LOADING…</div>
+    <div id="err"></div>
+  </div>
+  <aside>
+    <h2>GLB 文件 · <span id="count">0</span></h2>
+    <div id="list"></div>
+  </aside>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------------------------------------------------------------- 场景 */
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.setClearColor(0x070a0e, 1);
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100);
+camera.position.set(0.55, 0.15, 1.35);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.12;
+controls.maxDistance = 8;
+controls.target.set(0, 0.35, 0);
+
+/* 环境：RoomEnvironment 是 three 自带的摄影棚，比手搓的等距图更“像照片” */
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+/* 三灯：主光 + 侧逆 + 补光 */
+const key = new THREE.DirectionalLight(0xffffff, 3.2);
+key.position.set(2.4, 3.0, 2.6);
+scene.add(key);
+const rim = new THREE.DirectionalLight(0xbcd8ff, 2.6);
+rim.position.set(-2.8, 1.4, -2.2);
+scene.add(rim);
+const fill = new THREE.HemisphereLight(0xdfe9f6, 0x1a2028, 1.1);
+scene.add(fill);
+
+/* 地面（只是给个空间参照，不接影子） */
+const grid = new THREE.GridHelper(6, 24, 0x1a2430, 0x101720);
+grid.position.y = -0.02;
+scene.add(grid);
+
+/* 转台 */
+const pivot = new THREE.Group();
+scene.add(pivot);
+
+/* ---------------------------------------------------------------- 列表 */
+const TIER_COLOR = {
+  iron: '#9aa6b4', forged: '#7fc6a8', arcane: '#7fd0ff',
+  legend: '#ffd76a', chaos: '#ff9fd0', apocalypse: '#ff8a7a',
+};
+
+let items = [];
+let currentId = null;
+let currentObj = null;
+const loader = new GLTFLoader();
+/* 目录可切：glb/（默认，无贴图）或 glb-hq/（带贴图，体积大 6 倍） */
+const DIR = new URLSearchParams(location.search).get('dir') || 'glb';
+
+const listEl = document.getElementById('list');
+
+function buildList() {
+  listEl.innerHTML = items.map((it) => `
+    <button class="row" data-id="${it.id}">
+      <div class="r-name"><span class="tierdot" style="background:${TIER_COLOR[it.tier] || '#888'}"></span>${it.name}</div>
+      <div class="r-meta">${it.tierName} · ${Math.round(it.bytes / 1024)} KB</div>
+    </button>`).join('');
+  document.getElementById('count').textContent = items.length;
+  listEl.querySelectorAll('.row').forEach((el) => {
+    el.addEventListener('click', () => load(el.dataset.id));
+  });
+}
+
+/* ---------------------------------------------------------------- 加载 */
+function disposeObj(obj) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry?.dispose();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m) => {
+      if (!m) return;
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) m[k]?.dispose();
+      m.dispose();
+    });
+  });
+}
+
+async function load(id) {
+  const it = items.find((x) => x.id === id);
+  if (!it) return;
+  currentId = id;
+  document.querySelectorAll('.row').forEach((r) => r.classList.toggle('active', r.dataset.id === id));
+  document.getElementById('title').textContent = it.name;
+  document.getElementById('file').textContent = `${DIR}/${id}.glb`;
+  document.getElementById('brand').textContent = DIR === 'glb-hq'
+    ? 'GLB Viewer · glb-hq/（带贴图）' : 'GLB Viewer · glb/（无贴图）';
+  const loading = document.getElementById('loading');
+  const errEl = document.getElementById('err');
+  loading.classList.remove('hide');
+  errEl.style.display = 'none';
+
+  if (currentObj) { pivot.remove(currentObj); disposeObj(currentObj); currentObj = null; }
+
+  try {
+    const gltf = await loader.loadAsync(`../${DIR}/${id}.glb`);
+    currentObj = gltf.scene;
+    pivot.add(currentObj);
+
+    /* 居 + 取景：按包围盒把模型挪到原点上方，相机按最长边退到合适距离 */
+    const box = new THREE.Box3().setFromObject(currentObj);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    currentObj.position.sub(center);
+    currentObj.position.y += size.y / 2;
+
+    const maxDim = Math.max(size.x, size.y, size.z);
+    const dist = maxDim * 1.5;
+    controls.target.set(0, size.y / 2, 0);
+    camera.position.set(dist * 0.42, size.y * 0.58, dist * 0.86);
+    camera.near = maxDim / 400;
+    camera.far = maxDim * 40;
+    camera.updateProjectionMatrix();
+    controls.update();
+
+    /* 统计：网格 / 顶点 / 三角形 / 材质 / 贴图 */
+    let meshes = 0, verts = 0, tris = 0, nan = 0;
+    const mats = new Set();
+    currentObj.traverse((o) => {
+      if (!o.isMesh) return;
+      meshes++;
+      const g = o.geometry;
+      const pos = g.attributes.position;
+      if (pos) {
+        verts += pos.count;
+        tris += (g.index ? g.index.count : pos.count) / 3;
+        const a = pos.array;
+        for (let i = 0; i < a.length; i += 23) if (!Number.isFinite(a[i])) nan++;
+      }
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m && mats.add(m));
+    });
+    const textured = [...mats].filter((m) => m.map || m.normalMap).length;
+
+    document.getElementById('stats').innerHTML =
+      `<div>网格 <b>${meshes}</b> · 材质 <b>${mats.size}</b> · 贴图 <b>${textured}</b></div>` +
+      `<div>顶点 <b>${verts.toLocaleString()}</b> · 三角面 <b>${Math.round(tris).toLocaleString()}</b></div>` +
+      `<div>尺寸 <b>${(size.x * 100).toFixed(1)}</b> × <b>${(size.y * 100).toFixed(1)}</b> × <b>${(size.z * 100).toFixed(1)}</b> cm</div>` +
+      `<div>文件 <b>${Math.round(it.bytes / 1024)}</b> KB · ${nan ? `<span class="warn">${nan} 个 NaN 顶点</span>` : '<span class="ok">顶点数据正常 ✓</span>'}</div>`;
+
+    loading.classList.add('hide');
+  } catch (e) {
+    loading.classList.add('hide');
+    errEl.style.display = 'grid';
+    errEl.textContent = `加载失败: ${DIR}/${id}.glb\n${e.message}`;
+    console.error(e);
+  }
+}
+
+/* ---------------------------------------------------------------- 交互 */
+let autoSpin = false;
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { autoSpin = !autoSpin; e.preventDefault(); }
+  if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') {
+    const i = items.findIndex((x) => x.id === currentId);
+    const n = (i + (e.code === 'ArrowRight' ? 1 : -1) + items.length) % items.length;
+    load(items[n].id);
+    e.preventDefault();
+  }
+});
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (autoSpin) pivot.rotation.y += dt * 0.5;
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+/* ---------------------------------------------------------------- 启动 */
+(async () => {
+  resize();
+  animate();
+  try {
+    const rep = await fetch('../glb-report.json').then((r) => r.json());
+    items = (rep.report || []).filter((r) => r.ok && r.name);
+    buildList();
+    const want = new URLSearchParams(location.search).get('id');
+    await load(want && items.some((i) => i.id === want) ? want : items[0].id);
+  } catch (e) {
+    document.getElementById('err').style.display = 'grid';
+    document.getElementById('err').textContent = '读不到 glb-report.json\n' + e.message;
+  }
+})();
+</script>
+</body>
+</html>

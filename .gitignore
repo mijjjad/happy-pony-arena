@@ -19,3 +19,11 @@ captures/
 screenshots/
 *.zip
 
+
+# swordsmith: GLB binaries are regenerated, not committed on this branch
+# (24 MB + 55 MB would crowd the 128 MB / 10k-file branch snapshot cap).
+# Rebuild with: cd swordsmith && ./render/run.sh export [--textures]
+swordsmith/glb/
+swordsmith/glb-hq/
+swordsmith/thumbs/
+swordsmith/details/
