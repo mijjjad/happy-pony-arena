@@ -118,6 +118,33 @@ const telFps = document.getElementById('tel-fps') as HTMLSpanElement;
 let lang: Lang = 'en';
 const t = (zh: string, en: string): string => (lang === 'zh' ? zh : en);
 
+/**
+ * Emoji in UI copy is an icon, not text: on machines with no colour-emoji font
+ * (a lot of Linux and Windows installs) it renders as a tofu box. This swaps the
+ * decorative glyphs for geometric ones drawn by the body font, and leaves the
+ * text — including CJK — untouched. Applied centrally at every HUD write below.
+ */
+const UTF8_JOINERS = /[\uFE0E\uFE0F\u200D]/g;
+const GLYPH_FALLBACK: ReadonlyArray<readonly [RegExp, string]> = [
+  [/[\u2694\u{1F5E1}\u{1F5E1}\uFE0F]/gu, '✕'], // swords, dagger
+  [/[\u{1F451}]/gu, '◆'], // crown
+  [/[\u{1F9E0}]/gu, '✦'], // brain
+  [/[\u{1F464}\u{1F465}]/gu, '◑'], // busts
+  [/[\u{1FA78}\u{1F9B8}]/gu, '✦'], // blood, coat
+  [/[\u{1FAB5}\u{1F333}]/gu, '❖'], // wood, tree
+  [/[\u{1F310}\u{1F5FA}]/gu, '◑'], // globe, map
+  [/[\u2699\u{1F527}]/gu, '◆'], // gear, wrench
+  [/[\u{1F3AF}]/gu, '◎'], // target
+  [/[\u26A0]\uFE0F?/gu, '△'], // warning
+  [/[\u{1F525}]/gu, '▲'], // fire
+];
+const stripPua = (text: string): string => {
+  let out = text;
+  for (const [re, glyph] of GLYPH_FALLBACK) out = out.replace(re, glyph);
+  return out.replace(UTF8_JOINERS, '');
+};
+const tUi = (zh: string, en: string): string => stripPua(t(zh, en));
+
 // --- Renderer & Scene ---
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -595,8 +622,8 @@ function equipWeapon(id: WeaponId): void {
   updatePlayerBladeHud();
   showClashBanner(
     t(
-      `⚔ 佩剑切换 · ${currentWeapon.nameZh} (${currentWeapon.massKg.toFixed(2)} kg)`,
-      `⚔ EQUIPPED · ${currentWeapon.nameEn} (${currentWeapon.massKg.toFixed(2)} kg)`
+      `◈ 佩剑切换 · ${currentWeapon.nameZh} (${currentWeapon.massKg.toFixed(2)} kg)`,
+      `◈ EQUIPPED · ${currentWeapon.nameEn} (${currentWeapon.massKg.toFixed(2)} kg)`
     )
   );
 }
@@ -653,15 +680,19 @@ function applyLanguageUI(): void {
     const el = document.getElementById(id);
     if (el) el.textContent = t(zh, en);
   }
-  const langLabel = lang === 'zh' ? '🌐 中文 / EN' : '🌐 EN / 中文';
+  const langLabel = lang === 'zh' ? '◑ 中文 / EN' : '◑ EN / 中文';
   document.getElementById('btn-lang')!.textContent = langLabel;
   const titleLang = document.getElementById('btn-title-lang');
   if (titleLang) titleLang.textContent = langLabel;
   document.getElementById('title-eyebrow')!.textContent = t('序章 · 园中', 'PROLOGUE · THE COURTYARD');
-  document.querySelector('#title-pills span:nth-child(1)')!.textContent = t('🧠 敌人会诱敌、读招、记住你的习惯', '🧠 Foes adapt, bait and remember your habits');
-  document.querySelector('#title-pills span:nth-child(2)')!.textContent = t('👤 可见对手的面容与表情', '👤 Face-to-face duels with expressive opponents');
-  document.querySelector('#title-pills span:nth-child(3)')!.textContent = t('🩸 物理驱动的钢刃与战斗反馈', '🩸 Physics-driven steel and visceral combat');
-  document.querySelector('#title-pills span:nth-child(4)')!.textContent = t('⚔ 一段关于兄弟、责任与刀剑的故事', '⚔ A story of brothers, duty and the blade');
+  const pills = document.querySelectorAll('#title-pills span');
+  const pillCopy = [
+    t('◆ 敌人会诱敌、读招、记住你的习惯', '◆ Foes adapt, bait and remember your habits'),
+    t('◆ 可见对手的面容与表情', '◆ Face-to-face duels with expressive opponents'),
+    t('◆ 物理驱动的钢刃与战斗反馈', '◆ Physics-driven steel and visceral combat'),
+    t('◆ 一段关于兄弟、责任与刀剑的故事', '◆ A story of brothers, duty and the blade'),
+  ];
+  pills.forEach((pill, i) => { pill.textContent = pillCopy[i] ?? ''; });
   document.getElementById('lbl-diff')!.textContent = t('💀 难度:', '💀 TIER:');
   const diffBtns = document.querySelectorAll('.diff-btn');
   const diffLabels = lang === 'zh' ? ['骑士', '硬核', '炼狱'] : ['Knight', 'Hardcore', 'Inferno'];
@@ -712,15 +743,16 @@ function applyLanguageUI(): void {
   );
   document.getElementById('btn-start-duel')!.textContent = t(
     '⚔ 开启无尽血誓连战 (WAVE 1 → ∞)',
-    '⚔ BEGIN THE STORY'
+    'BEGIN THE STORY'
   );
+  document.getElementById('btn-start-duel')!.insertAdjacentHTML('afterbegin', '<i class="fx" aria-hidden="true">✕</i>');
   document.getElementById('btn-start-boss')!.textContent = t(
-    '👑 直接挑战最终首领',
-    '👑 SKIP AHEAD · BOSS FIGHT'
+    '直接挑战最终首领',
+    'SKIP AHEAD · BOSS FIGHT'
   );
   document.getElementById('btn-start-pell')!.textContent = t(
-    '🪵 练习场',
-    '🪵 PRACTICE YARD'
+    '练习场',
+    'PRACTICE YARD'
   );
   document.getElementById('title-tip')!.innerHTML =
     lang === 'zh'

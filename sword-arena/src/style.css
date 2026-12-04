@@ -836,6 +836,27 @@ body.slowmo-cine .letterbox {
   color: #eadcc3;
 }
 
+/* In UI copy the geometric glyphs (◆ ✕ ·) are part of the house style; they are
+   drawn here so a machine without a colour-emoji font never shows a tofu box. */
+.feature-pills .fx {
+  font-style: normal;
+  color: #d9a75c;
+  margin-right: 6px;
+  opacity: 0.85;
+}
+
+.primary-cta .fx {
+  font-style: normal;
+  margin-right: 8px;
+  opacity: 0.8;
+}
+
+.title-lang .fx {
+  font-style: normal;
+  opacity: 0.85;
+  margin-right: 4px;
+}
+
 .start-buttons {
   display: flex;
   flex-wrap: wrap;
