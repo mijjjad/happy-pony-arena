@@ -123,22 +123,22 @@ const PALETTES = {
   dawn: {
     top: new THREE.Color(0x35507a), horizon: new THREE.Color(0xd8a078), ground: new THREE.Color(0x242220),
     fog: new THREE.Color(0x9aa4ac), hemiSky: new THREE.Color(0x9ab0cc), hemiGround: new THREE.Color(0x4a4238),
-    sun: new THREE.Color(0xffb878), sunI: 1.45, hemiI: 0.72, exposure: 1.20, amb: 0.50,
+    sun: new THREE.Color(0xffb878), sunI: 1.50, hemiI: 0.94, exposure: 1.20, amb: 0.66,
   },
   morning: {
     top: new THREE.Color(0x5a82ac), horizon: new THREE.Color(0xc4c0ae), ground: new THREE.Color(0x3a3630),
     fog: new THREE.Color(0xaab2b4), hemiSky: new THREE.Color(0xaac2da), hemiGround: new THREE.Color(0x5a5042),
-    sun: new THREE.Color(0xfff0d4), sunI: 1.95, hemiI: 0.50, exposure: 1.06, amb: 0.25,
+    sun: new THREE.Color(0xfff0d4), sunI: 2.00, hemiI: 0.90, exposure: 1.11, amb: 0.60,
   },
   noon: {
     top: new THREE.Color(0x5a88bc), horizon: new THREE.Color(0xbcc4c0), ground: new THREE.Color(0x3e3a34),
     fog: new THREE.Color(0xb4bab8), hemiSky: new THREE.Color(0xb4cce2), hemiGround: new THREE.Color(0x60564a),
-    sun: new THREE.Color(0xfffaf0), sunI: 2.15, hemiI: 0.52, exposure: 1.05, amb: 0.26,
+    sun: new THREE.Color(0xfffaf0), sunI: 2.20, hemiI: 0.95, exposure: 1.10, amb: 0.62,
   },
   dusk: {
     top: new THREE.Color(0x3a4a74), horizon: new THREE.Color(0xd88e62), ground: new THREE.Color(0x282420),
     fog: new THREE.Color(0x9a8e84), hemiSky: new THREE.Color(0x8a98b0), hemiGround: new THREE.Color(0x4a3e30),
-    sun: new THREE.Color(0xffa464), sunI: 1.70, hemiI: 0.86, exposure: 1.28, amb: 0.62,
+    sun: new THREE.Color(0xffa464), sunI: 1.72, hemiI: 1.02, exposure: 1.26, amb: 0.74,
   },
   deepDusk: {
     top: new THREE.Color(0x1c2a48), horizon: new THREE.Color(0x8a5a44), ground: new THREE.Color(0x141210),
@@ -402,11 +402,16 @@ void main() {
 
   // grade: lift shadows toward cold blue-green, keep highlights warm/neutral
   float l = dot(col, vec3(0.299, 0.587, 0.114));
-  // Previously a constant teal value was ADDED to every dark pixel, which
-  // lifted the blacks into a milky haze and muted the whole image. Lift only
-  // very slightly, and keep it neutral.
-  vec3 shadows = vec3(0.012, 0.013, 0.014);
-  col = col + shadows * (1.0 - smoothstep(0.0, 0.28, l));
+  // Shadow lift. An earlier build ADDED a constant teal to every dark pixel,
+  // which washed the whole frame into a milky haze. A neutral lift applied
+  // only below 0.35 luminance is enough to keep structure in the shade and
+  // stops props from going to featureless black against a bright sky.
+  float shade = 1.0 - smoothstep(0.02, 0.35, l);
+  col += vec3(0.055, 0.050, 0.044) * shade;
+  // re-derive luma so the highlight roll-off below sees the lifted value
+  l = dot(col, vec3(0.299, 0.587, 0.114));
+  // roll the highlights off before the S-curve so a bright sky cannot clip
+  col = col / (1.0 + max(col - 0.72, vec3(0.0)) * 0.85);
   col *= tint;
   // saturation
   col = mix(vec3(l), col, saturation);

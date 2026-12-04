@@ -292,7 +292,7 @@ const COLOR_MATS = {
   tire: { color: 0x181715, roughness: 0.95, metalness: 0 },
   tentCanvas: { color: 0x5a5a46, roughness: 1, metalness: 0, side: THREE.DoubleSide },
   sandbag: { color: 0x453c2c, roughness: 1, metalness: 0 },
-  hay: { color: 0x7a6c3e, roughness: 1, metalness: 0 },
+  hay: { color: 0x5d5230, roughness: 1, metalness: 0 },
   bone: { color: 0xb9b2a0, roughness: 0.9, metalness: 0 },
   pine: { color: 0x2a3d26, roughness: 0.95, metalness: 0 },
   pineDark: { color: 0x22331e, roughness: 0.95, metalness: 0 },

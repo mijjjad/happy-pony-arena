@@ -1592,9 +1592,31 @@ export function buildFixture(f, rng) {
       break;
     }
     case 'haybales': {
+      // Was placing bales at f.x + (i%3)*1.35 in WORLD space, so the stack
+      // walked sideways relative to its own rotation at the first non-zero
+      // rot. Local offsets through W() keep the stack together.
       for (let i = 0; i < 5; i++) {
-        ctx.box('hay', 1.3, 0.8, 1.1, f.x + (i % 3) * 1.35, 0.4 + Math.floor(i / 3) * 0.8, f.z + Math.floor(i / 3) * 0.2, R + rng.range(-0.2, 0.2));
+        const col = i % 3, row = Math.floor(i / 3);
+        const p = W((col - 0.6) * 1.32, row * 0.16);
+        const y = 0.38 + row * 0.78;
+        // barrel-shaped bale: a squashed cylinder reads better than a cube
+        const g = new THREE.CylinderGeometry(0.62, 0.62, 1.16, 10);
+        bucketAdd(bucket, 'hay', g,
+          M(p.x, y, p.z, R + rng.range(-0.06, 0.06), 0, Math.PI / 2 + rng.range(-0.04, 0.04)));
+        // binding twine
+        for (const off of [-0.34, 0.34]) {
+          const q = W((col - 0.6) * 1.32 + off * Math.cos(R), row * 0.16 - off * Math.sin(R));
+          bucketAdd(bucket, 'woodDark', new THREE.TorusGeometry(0.625, 0.018, 4, 12),
+            M(q.x, y, q.z, R, 0, Math.PI / 2));
+        }
       }
+      // loose straw scattered around the stack
+      for (let i = 0; i < 7; i++) {
+        const p = W(rng.range(-1.6, 1.6), rng.range(-1.2, 1.6));
+        bucketAdd(bucket, 'hay', new THREE.BoxGeometry(rng.range(0.2, 0.5), 0.02, rng.range(0.02, 0.06)),
+          M(p.x, 0.02, p.z, rng.next() * 6.28));
+      }
+      colliders.push({ cx: f.x, cy: 0.75, cz: f.z, hw: 2.0, hh: 0.75, hd: 1.1, ry: R });
       break;
     }
     case 'fenceLine': {
