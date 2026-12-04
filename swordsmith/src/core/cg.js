@@ -15,6 +15,12 @@
  * ========================================================================== */
 import * as THREE from 'three';
 
+/** 平滑阶跃：edge0→edge1 之间从 0 平滑过渡到 1（着色用的软阈值，避免硬边跳变） */
+export function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

@@ -14,7 +14,7 @@
  * 支持直身、sori 弯、自定义弯（镰刀、弯刀）。
  * ========================================================================== */
 import * as THREE from 'three';
-import { smooth, lerp, clamp, shadeGeo } from './cg.js';
+import { smooth, lerp, clamp, shadeGeo, smoothstep } from './cg.js';
 
 const TAU = Math.PI * 2;
 
@@ -264,10 +264,17 @@ export function bladeGeometry({
       const wNorm = s.w;
       const isEdge = (!doubleEdge && wNorm > 0.88) || (doubleEdge && (wNorm > 0.88 || wNorm < 0.12));
       if (isEdge) shadeVal *= 1.14;
-      // 血槽暗带
-      if ((section === 'fuller' || section === 'broadFuller') && wNorm > 0.58 && wNorm < 0.72 && Math.abs(s.h) > 0.6) shadeVal *= 0.86;
-      // 镐线高光
-      if (section === 'shinogi' && Math.abs(wNorm - 0.53) < 0.05) shadeVal *= 1.08;
+      /* 血槽 / 镐线的明暗带。
+         别用硬阈值：环与环之间采样点不一定落在带内，会让相邻环的值跳变，
+         近看就是刃身中间一道锯齿状脏痕。用 smoothstep 做软过渡。 */
+      if (section === 'fuller' || section === 'broadFuller') {
+        const band = smoothstep(0.55, 0.62, wNorm) * (1 - smoothstep(0.70, 0.77, wNorm));
+        shadeVal *= 1 - 0.14 * band * smoothstep(0.45, 0.75, Math.abs(s.h));
+      }
+      if (section === 'shinogi') {
+        const ridge = Math.exp(-Math.pow((wNorm - 0.53) / 0.055, 2));
+        shadeVal *= 1 + 0.08 * ridge;
+      }
       // 根部暗
       shadeVal *= 0.92 + 0.08 * clamp(t * 10, 0, 1) + 0.03 * (1 - t);
       if (shadeFn) shadeVal *= shadeFn(v3.set(px, py, pz), t, wNorm);
