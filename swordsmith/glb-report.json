@@ -1,0 +1,2235 @@
+{
+  "generatedAt": "2026-12-04T09:47:13.541Z",
+  "count": 53,
+  "report": [
+    {
+      "id": "iron-longsword",
+      "bytes": 988684,
+      "ok": true,
+      "mass": 1.55,
+      "length": 1.2785199714126065,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.175,
+          "z": 0
+        },
+        "y": 0.175,
+        "length": 0.25
+      },
+      "name": "黑铁长剑",
+      "nameEn": "Blackiron Longsword",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "双手剑"
+    },
+    {
+      "id": "viking-bearded-axe",
+      "bytes": 1052164,
+      "ok": true,
+      "mass": 1.35,
+      "length": 1.275000000372529,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.33,
+          "z": 0
+        },
+        "y": 0.33,
+        "length": 0.38
+      },
+      "name": "维京胡须斧",
+      "nameEn": "Bearded Axe of the North",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "战斧"
+    },
+    {
+      "id": "tang-hengdao",
+      "bytes": 1078680,
+      "ok": true,
+      "mass": 1.1,
+      "length": 1.0702044181525707,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.125,
+          "z": 0
+        },
+        "y": 0.125,
+        "length": 0.19
+      },
+      "name": "唐横刀",
+      "nameEn": "Tang Hèngdāo",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单手刀"
+    },
+    {
+      "id": "war-scythe",
+      "bytes": 1208532,
+      "ok": true,
+      "mass": 2.4,
+      "length": 1.993259934708476,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.325,
+          "z": 0
+        },
+        "y": 0.325,
+        "length": 0.45000000000000007
+      },
+      "name": "农夫战镰",
+      "nameEn": "Peasant War Scythe",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "长柄镰"
+    },
+    {
+      "id": "guandao",
+      "bytes": 1112708,
+      "ok": true,
+      "mass": 3.2,
+      "length": 1.9720000587403774,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.42,
+          "z": 0
+        },
+        "y": 0.42,
+        "length": 0.6
+      },
+      "name": "偃月关刀",
+      "nameEn": "Guandao — Crescent Moon",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "长刀"
+    },
+    {
+      "id": "bill-guisarme",
+      "bytes": 1207068,
+      "ok": true,
+      "mass": 2.6,
+      "length": 2.09999992325902,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.38,
+          "z": 0
+        },
+        "y": 0.38,
+        "length": 0.48
+      },
+      "name": "英式钩镰枪",
+      "nameEn": "Bill — the English Hook",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "长柄枪"
+    },
+    {
+      "id": "odachi",
+      "bytes": 1669412,
+      "ok": true,
+      "mass": 5.4,
+      "length": 2.075000122189522,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.31,
+          "z": 0
+        },
+        "y": 0.31,
+        "length": 0.42000000000000004
+      },
+      "name": "大太刀",
+      "nameEn": "Ōdachi — Field Cutter",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "双手长刀"
+    },
+    {
+      "id": "shashka",
+      "bytes": 671744,
+      "ok": true,
+      "mass": 1.15,
+      "length": 1.034999961964786,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.105,
+          "z": 0
+        },
+        "y": 0.105,
+        "length": 0.17
+      },
+      "name": "哥萨克恰西克",
+      "nameEn": "Shashka — Cossack Sabre",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单手弯刀"
+    },
+    {
+      "id": "rondel-dagger",
+      "bytes": 843020,
+      "ok": true,
+      "mass": 0.42,
+      "length": 0.5139999906532466,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.08249999999999999,
+          "z": 0
+        },
+        "y": 0.08249999999999999,
+        "length": 0.12499999999999999
+      },
+      "name": "圆盘护手短剑",
+      "nameEn": "Rondel Dagger",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "短剑"
+    },
+    {
+      "id": "huan-shou-dao",
+      "bytes": 1023620,
+      "ok": true,
+      "mass": 1.05,
+      "length": 1.1661691833287477,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.18000000000000002
+      },
+      "name": "汉代环首刀",
+      "nameEn": "Han Huan Shou Dao",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单手长刀"
+    },
+    {
+      "id": "seax",
+      "bytes": 962268,
+      "ok": true,
+      "mass": 0.55,
+      "length": 0.5849999785423279,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09,
+          "z": 0
+        },
+        "y": 0.09,
+        "length": 0.14
+      },
+      "name": "盎格鲁-撒克逊萨克斯",
+      "nameEn": "Seax of the Settlements",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单刃短刀"
+    },
+    {
+      "id": "damascus-scimitar",
+      "bytes": 1171048,
+      "ok": true,
+      "mass": 1.05,
+      "length": 0.9911999953910708,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.105,
+          "z": 0
+        },
+        "y": 0.105,
+        "length": 0.17
+      },
+      "name": "大马士革弯刀",
+      "nameEn": "Damascus Shamshir",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "弯刀"
+    },
+    {
+      "id": "zweihander",
+      "bytes": 905940,
+      "ok": true,
+      "mass": 3.4,
+      "length": 1.5800000336021185,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.21,
+          "z": 0
+        },
+        "y": 0.21,
+        "length": 0.3
+      },
+      "name": "德意志双手大剑",
+      "nameEn": "Zweihänder — Flammenschwert",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双手大剑"
+    },
+    {
+      "id": "cinquedea",
+      "bytes": 667964,
+      "ok": true,
+      "mass": 0.9,
+      "length": 0.5880000332836062,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09999999999999999,
+          "z": 0
+        },
+        "y": 0.09999999999999999,
+        "length": 0.16
+      },
+      "name": "五指剑",
+      "nameEn": "Cinquedea",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "短剑"
+    },
+    {
+      "id": "yanlingdao",
+      "bytes": 941280,
+      "ok": true,
+      "mass": 1.2,
+      "length": 1.1892405152320862,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.18000000000000002
+      },
+      "name": "雁翎刀",
+      "nameEn": "Yànlíngdāo — Goose-Feather Saber",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "单手刀"
+    },
+    {
+      "id": "claymore",
+      "bytes": 1093184,
+      "ok": true,
+      "mass": 2.35,
+      "length": 1.4242170602083206,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.185,
+          "z": 0
+        },
+        "y": 0.185,
+        "length": 0.27
+      },
+      "name": "苏格兰阔剑",
+      "nameEn": "Highland Claymore",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双手剑"
+    },
+    {
+      "id": "katar",
+      "bytes": 576640,
+      "ok": true,
+      "mass": 0.6,
+      "length": 0.43168136721942574,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09,
+          "z": 0
+        },
+        "y": 0.09,
+        "length": 0.14
+      },
+      "name": "印度虎爪",
+      "nameEn": "Katar — Tiger Claw",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "拳刃"
+    },
+    {
+      "id": "gladius",
+      "bytes": 832320,
+      "ok": true,
+      "mass": 1,
+      "length": 0.6814800025895238,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.095,
+          "z": 0
+        },
+        "y": 0.095,
+        "length": 0.15000000000000002
+      },
+      "name": "罗马军团短剑",
+      "nameEn": "Gladius Hispaniensis",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "单手剑"
+    },
+    {
+      "id": "gunbai-tessen",
+      "bytes": 1137248,
+      "ok": true,
+      "mass": 0.85,
+      "length": 0.517999978736043,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.125,
+          "z": 0
+        },
+        "y": 0.125,
+        "length": 0.15000000000000002
+      },
+      "name": "军配团扇刀",
+      "nameEn": "Gunbai Tessen",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "奇门兵器"
+    },
+    {
+      "id": "twin-hooks",
+      "bytes": 1242804,
+      "ok": true,
+      "mass": 1.25,
+      "length": 0.8980000242590904,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09999999999999999,
+          "z": 0
+        },
+        "y": 0.09999999999999999,
+        "length": 0.16
+      },
+      "name": "虎头双钩",
+      "nameEn": "Tiger-Head Twin Hooks",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双钩"
+    },
+    {
+      "id": "kusarigama",
+      "bytes": 1161708,
+      "ok": true,
+      "mass": 1.35,
+      "length": 0.5503667742013931,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.44,
+          "z": 0
+        },
+        "y": 0.44,
+        "length": 0.16000000000000003
+      },
+      "name": "锁镰",
+      "nameEn": "Kusarigama",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "链镰"
+    },
+    {
+      "id": "yari",
+      "bytes": 1069352,
+      "ok": true,
+      "mass": 2.9,
+      "length": 2.339999932795763,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.43999999999999995,
+          "z": 0
+        },
+        "y": 0.43999999999999995,
+        "length": 0.52
+      },
+      "name": "大身枪",
+      "nameEn": "Ōmi Yari",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "长枪"
+    },
+    {
+      "id": "nunchaku",
+      "bytes": 363124,
+      "ok": true,
+      "mass": 0.72,
+      "length": 0.35767607018351555,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.27999999999999997
+      },
+      "name": "双节棍",
+      "nameEn": "Nunchaku",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双节棍"
+    },
+    {
+      "id": "halberd",
+      "bytes": 1270616,
+      "ok": true,
+      "mass": 3.6,
+      "length": 1.9249999765306711,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.38,
+          "z": 0
+        },
+        "y": 0.38,
+        "length": 0.48
+      },
+      "name": "瑞士长戟",
+      "nameEn": "Swiss Halberd",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "长戟"
+    },
+    {
+      "id": "san-jie-gun",
+      "bytes": 420064,
+      "ok": true,
+      "mass": 1.5,
+      "length": 1.0727011263370514,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.195,
+          "z": 0
+        },
+        "y": 0.195,
+        "length": 0.29000000000000004
+      },
+      "name": "三节棍",
+      "nameEn": "Three-Section Staff",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "三节棍"
+    },
+    {
+      "id": "katana-sakura",
+      "bytes": 1659672,
+      "ok": true,
+      "mass": 1.15,
+      "length": 0.9739999994635582,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.15000000000000002,
+          "z": 0
+        },
+        "y": 0.15000000000000002,
+        "length": 0.26
+      },
+      "name": "樱花打刀 · 时雨",
+      "nameEn": "Sakura Katana — Shigure",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "打刀"
+    },
+    {
+      "id": "tachi-raikiri",
+      "bytes": 1095492,
+      "ok": true,
+      "mass": 1.28,
+      "length": 1.0220000706613064,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.27999999999999997
+      },
+      "name": "雷切太刀",
+      "nameEn": "Raikiri — Lightning Cutter",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "太刀"
+    },
+    {
+      "id": "jian-moyu",
+      "bytes": 1011644,
+      "ok": true,
+      "mass": 0.95,
+      "length": 1.2342023104429245,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11499999999999999,
+          "z": 0
+        },
+        "y": 0.11499999999999999,
+        "length": 0.19
+      },
+      "name": "墨玉剑",
+      "nameEn": "Ink Jade Jian",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双刃剑"
+    },
+    {
+      "id": "wakizashi-frost",
+      "bytes": 937100,
+      "ok": true,
+      "mass": 0.72,
+      "length": 0.6669999975711107,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.18000000000000002
+      },
+      "name": "霜月胁差",
+      "nameEn": "Frostmoon Wakizashi",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "短刀"
+    },
+    {
+      "id": "naginata-foxfire",
+      "bytes": 1075324,
+      "ok": true,
+      "mass": 2.6,
+      "length": 1.9000000040978193,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.36,
+          "z": 0
+        },
+        "y": 0.36,
+        "length": 0.52
+      },
+      "name": "薙刀 · 狐火",
+      "nameEn": "Naginata of Foxfire",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "长柄刀"
+    },
+    {
+      "id": "ember-greatsword",
+      "bytes": 1004148,
+      "ok": true,
+      "mass": 3.9,
+      "length": 1.570560023188591,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        },
+        "y": 0.2,
+        "length": 0.28
+      },
+      "name": "烬火大剑",
+      "nameEn": "Embergreat — Cinder Oath",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双手大剑"
+    },
+    {
+      "id": "frost-rapier",
+      "bytes": 1080876,
+      "ok": true,
+      "mass": 0.95,
+      "length": 1.206400029361248,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.095,
+          "z": 0
+        },
+        "y": 0.095,
+        "length": 0.13
+      },
+      "name": "霜噬细剑",
+      "nameEn": "Frostbite Rapier",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "刺剑"
+    },
+    {
+      "id": "thunder-fang",
+      "bytes": 1153668,
+      "ok": true,
+      "mass": 4.6,
+      "length": 1.4299999754875898,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.31,
+          "z": 0
+        },
+        "y": 0.31,
+        "length": 0.42000000000000004
+      },
+      "name": "雷牙巨斧",
+      "nameEn": "Thunderfang",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双手战斧"
+    },
+    {
+      "id": "moon-shadow",
+      "bytes": 1083348,
+      "ok": true,
+      "mass": 1.4,
+      "length": 1.5199999809265137,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.1,
+          "z": 0
+        },
+        "y": 0.1,
+        "length": 0.14
+      },
+      "name": "月影双刃",
+      "nameEn": "Moon Shadow Twins",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双持短剑"
+    },
+    {
+      "id": "blood-moon",
+      "bytes": 919244,
+      "ok": true,
+      "mass": 1.6,
+      "length": 0.8686224054545164,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.16
+      },
+      "name": "血月弯刀",
+      "nameEn": "Bloodmoon Falchion",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "单刃弯刀"
+    },
+    {
+      "id": "excalibur-oath",
+      "bytes": 1076156,
+      "ok": true,
+      "mass": 2.1,
+      "length": 1.4622603207826614,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.24000000000000002
+      },
+      "name": "誓约圣剑 · 石中之剑",
+      "nameEn": "Oathkeeper — Sword in the Stone",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "圣剑"
+    },
+    {
+      "id": "reaper-scythe",
+      "bytes": 1350072,
+      "ok": true,
+      "mass": 3.1,
+      "length": 1.7681613452732563,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.36,
+          "z": 0
+        },
+        "y": 0.36,
+        "length": 0.48
+      },
+      "name": "噬魂镰",
+      "nameEn": "Reaper — Soul Harvester",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "战镰"
+    },
+    {
+      "id": "starfall-greatsword",
+      "bytes": 1129396,
+      "ok": true,
+      "mass": 4.2,
+      "length": 1.7026400370523334,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.215,
+          "z": 0
+        },
+        "y": 0.215,
+        "length": 0.33
+      },
+      "name": "星陨巨剑",
+      "nameEn": "Starfall Greatsword",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "巨剑"
+    },
+    {
+      "id": "dragon-guandao",
+      "bytes": 1098540,
+      "ok": true,
+      "mass": 3.8,
+      "length": 1.959999956190586,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.39,
+          "z": 0
+        },
+        "y": 0.39,
+        "length": 0.54
+      },
+      "name": "赤龙偃月刀",
+      "nameEn": "Crimson Dragon Guandao",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "长刀"
+    },
+    {
+      "id": "frost-axe",
+      "bytes": 1208896,
+      "ok": true,
+      "mass": 5.6,
+      "length": 1.3700000531971455,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.325,
+          "z": 0
+        },
+        "y": 0.325,
+        "length": 0.45000000000000007
+      },
+      "name": "霜巨人之斧",
+      "nameEn": "Frost Giant's Axe",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "双刃战斧"
+    },
+    {
+      "id": "twin-gold-blades",
+      "bytes": 1260052,
+      "ok": true,
+      "mass": 1.3,
+      "length": 0.5917977765202522,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09,
+          "z": 0
+        },
+        "y": 0.09,
+        "length": 0.14
+      },
+      "name": "黄金双刃",
+      "nameEn": "Twin Blades of Aurum",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "双短剑"
+    },
+    {
+      "id": "chainsaw-sword",
+      "bytes": 943568,
+      "ok": true,
+      "mass": 4.6,
+      "length": 1.0456567956134677,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.2
+      },
+      "name": "链锯剑",
+      "nameEn": "Chainblade — Ripper",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "链锯剑"
+    },
+    {
+      "id": "double-glaive",
+      "bytes": 1707564,
+      "ok": true,
+      "mass": 4,
+      "length": 1.1810026168823242,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.75,
+          "z": 0
+        },
+        "y": 0.75,
+        "length": 0.3999999999999999
+      },
+      "name": "双头战刃",
+      "nameEn": "Twin-Fang Double Glaive",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "双头长刀"
+    },
+    {
+      "id": "trident-poseidon",
+      "bytes": 1711180,
+      "ok": true,
+      "mass": 3,
+      "length": 1.8199999891221523,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.37,
+          "z": 0
+        },
+        "y": 0.37,
+        "length": 0.5
+      },
+      "name": "海皇三叉戟",
+      "nameEn": "Trident of the Deep",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "长柄"
+    },
+    {
+      "id": "chakram-wheel",
+      "bytes": 1363388,
+      "ok": true,
+      "mass": 2.2,
+      "length": 0.6000000238418579,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.42000000000000004,
+          "z": 0
+        },
+        "y": 0.42000000000000004,
+        "length": 0.18
+      },
+      "name": "战轮 · 日蚀",
+      "nameEn": "Chakram of the Eclipse",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "环刃"
+    },
+    {
+      "id": "gear-hammer",
+      "bytes": 1264848,
+      "ok": true,
+      "mass": 5.2,
+      "length": 1.434999980032444,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.325,
+          "z": 0
+        },
+        "y": 0.325,
+        "length": 0.45000000000000007
+      },
+      "name": "齿轮战锤",
+      "nameEn": "Gearbreaker Maul",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "战锤"
+    },
+    {
+      "id": "paper-umbrella-sword",
+      "bytes": 1205700,
+      "ok": true,
+      "mass": 1.8,
+      "length": 0.844000019133091,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        },
+        "y": 0.2,
+        "length": 0.19999999999999998
+      },
+      "name": "纸伞剑",
+      "nameEn": "Karakasa Blade",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "奇门兵器"
+    },
+    {
+      "id": "scrap-sawblade",
+      "bytes": 1099676,
+      "ok": true,
+      "mass": 3.9,
+      "length": 1.1400000043213367,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.26,
+          "z": 0
+        },
+        "y": 0.26,
+        "length": 0.31999999999999995
+      },
+      "name": "废铁链锯刀",
+      "nameEn": "Scrap Sawblade Cleaver",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "大砍刀"
+    },
+    {
+      "id": "fire-axe",
+      "bytes": 997608,
+      "ok": true,
+      "mass": 1.9,
+      "length": 1.4749999567866325,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.31,
+          "z": 0
+        },
+        "y": 0.31,
+        "length": 0.42000000000000004
+      },
+      "name": "消防斧",
+      "nameEn": "Fireman's Axe — Last Call",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "单刃斧"
+    },
+    {
+      "id": "fuel-chopper",
+      "bytes": 1040436,
+      "ok": true,
+      "mass": 4.4,
+      "length": 0.8200000151991844,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.24000000000000002,
+          "z": 0
+        },
+        "y": 0.24000000000000002,
+        "length": 0.32
+      },
+      "name": "汽油锯大砍刀",
+      "nameEn": "Fuel-Chopper",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "大砍刀"
+    },
+    {
+      "id": "rad-mace",
+      "bytes": 901756,
+      "ok": true,
+      "mass": 6.2,
+      "length": 1.3295488730072975,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.3,
+          "z": 0
+        },
+        "y": 0.3,
+        "length": 0.4
+      },
+      "name": "辐射钉锤",
+      "nameEn": "Rad-Hammer",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "钉锤"
+    },
+    {
+      "id": "bone-scythe",
+      "bytes": 1083044,
+      "ok": true,
+      "mass": 3.4,
+      "length": 1.792773338034749,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.37,
+          "z": 0
+        },
+        "y": 0.37,
+        "length": 0.45999999999999996
+      },
+      "name": "兽骨大镰",
+      "nameEn": "Boneclaw Scythe",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "长柄镰"
+    },
+    {
+      "id": "rail-lance",
+      "bytes": 1151792,
+      "ok": true,
+      "mass": 7.5,
+      "length": 1.6899999659508467,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.41000000000000003,
+          "z": 0
+        },
+        "y": 0.41000000000000003,
+        "length": 0.5
+      },
+      "name": "电磁长枪",
+      "nameEn": "Rail Lance — MK-IX",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "长枪"
+    }
+  ],
+  "byId": {
+    "iron-longsword": {
+      "id": "iron-longsword",
+      "bytes": 988684,
+      "ok": true,
+      "mass": 1.55,
+      "length": 1.2785199714126065,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.175,
+          "z": 0
+        },
+        "y": 0.175,
+        "length": 0.25
+      },
+      "name": "黑铁长剑",
+      "nameEn": "Blackiron Longsword",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "双手剑"
+    },
+    "viking-bearded-axe": {
+      "id": "viking-bearded-axe",
+      "bytes": 1052164,
+      "ok": true,
+      "mass": 1.35,
+      "length": 1.275000000372529,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.33,
+          "z": 0
+        },
+        "y": 0.33,
+        "length": 0.38
+      },
+      "name": "维京胡须斧",
+      "nameEn": "Bearded Axe of the North",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "战斧"
+    },
+    "tang-hengdao": {
+      "id": "tang-hengdao",
+      "bytes": 1078680,
+      "ok": true,
+      "mass": 1.1,
+      "length": 1.0702044181525707,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.125,
+          "z": 0
+        },
+        "y": 0.125,
+        "length": 0.19
+      },
+      "name": "唐横刀",
+      "nameEn": "Tang Hèngdāo",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单手刀"
+    },
+    "war-scythe": {
+      "id": "war-scythe",
+      "bytes": 1208532,
+      "ok": true,
+      "mass": 2.4,
+      "length": 1.993259934708476,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.325,
+          "z": 0
+        },
+        "y": 0.325,
+        "length": 0.45000000000000007
+      },
+      "name": "农夫战镰",
+      "nameEn": "Peasant War Scythe",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "长柄镰"
+    },
+    "guandao": {
+      "id": "guandao",
+      "bytes": 1112708,
+      "ok": true,
+      "mass": 3.2,
+      "length": 1.9720000587403774,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.42,
+          "z": 0
+        },
+        "y": 0.42,
+        "length": 0.6
+      },
+      "name": "偃月关刀",
+      "nameEn": "Guandao — Crescent Moon",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "长刀"
+    },
+    "bill-guisarme": {
+      "id": "bill-guisarme",
+      "bytes": 1207068,
+      "ok": true,
+      "mass": 2.6,
+      "length": 2.09999992325902,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.38,
+          "z": 0
+        },
+        "y": 0.38,
+        "length": 0.48
+      },
+      "name": "英式钩镰枪",
+      "nameEn": "Bill — the English Hook",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "长柄枪"
+    },
+    "odachi": {
+      "id": "odachi",
+      "bytes": 1669412,
+      "ok": true,
+      "mass": 5.4,
+      "length": 2.075000122189522,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.31,
+          "z": 0
+        },
+        "y": 0.31,
+        "length": 0.42000000000000004
+      },
+      "name": "大太刀",
+      "nameEn": "Ōdachi — Field Cutter",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "双手长刀"
+    },
+    "shashka": {
+      "id": "shashka",
+      "bytes": 671744,
+      "ok": true,
+      "mass": 1.15,
+      "length": 1.034999961964786,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.105,
+          "z": 0
+        },
+        "y": 0.105,
+        "length": 0.17
+      },
+      "name": "哥萨克恰西克",
+      "nameEn": "Shashka — Cossack Sabre",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单手弯刀"
+    },
+    "rondel-dagger": {
+      "id": "rondel-dagger",
+      "bytes": 843020,
+      "ok": true,
+      "mass": 0.42,
+      "length": 0.5139999906532466,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.08249999999999999,
+          "z": 0
+        },
+        "y": 0.08249999999999999,
+        "length": 0.12499999999999999
+      },
+      "name": "圆盘护手短剑",
+      "nameEn": "Rondel Dagger",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "短剑"
+    },
+    "huan-shou-dao": {
+      "id": "huan-shou-dao",
+      "bytes": 1023620,
+      "ok": true,
+      "mass": 1.05,
+      "length": 1.1661691833287477,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.18000000000000002
+      },
+      "name": "汉代环首刀",
+      "nameEn": "Han Huan Shou Dao",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单手长刀"
+    },
+    "seax": {
+      "id": "seax",
+      "bytes": 962268,
+      "ok": true,
+      "mass": 0.55,
+      "length": 0.5849999785423279,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09,
+          "z": 0
+        },
+        "y": 0.09,
+        "length": 0.14
+      },
+      "name": "盎格鲁-撒克逊萨克斯",
+      "nameEn": "Seax of the Settlements",
+      "tier": "iron",
+      "tierName": "黑铁",
+      "type": "单刃短刀"
+    },
+    "damascus-scimitar": {
+      "id": "damascus-scimitar",
+      "bytes": 1171048,
+      "ok": true,
+      "mass": 1.05,
+      "length": 0.9911999953910708,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.105,
+          "z": 0
+        },
+        "y": 0.105,
+        "length": 0.17
+      },
+      "name": "大马士革弯刀",
+      "nameEn": "Damascus Shamshir",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "弯刀"
+    },
+    "zweihander": {
+      "id": "zweihander",
+      "bytes": 905940,
+      "ok": true,
+      "mass": 3.4,
+      "length": 1.5800000336021185,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.21,
+          "z": 0
+        },
+        "y": 0.21,
+        "length": 0.3
+      },
+      "name": "德意志双手大剑",
+      "nameEn": "Zweihänder — Flammenschwert",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双手大剑"
+    },
+    "cinquedea": {
+      "id": "cinquedea",
+      "bytes": 667964,
+      "ok": true,
+      "mass": 0.9,
+      "length": 0.5880000332836062,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09999999999999999,
+          "z": 0
+        },
+        "y": 0.09999999999999999,
+        "length": 0.16
+      },
+      "name": "五指剑",
+      "nameEn": "Cinquedea",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "短剑"
+    },
+    "yanlingdao": {
+      "id": "yanlingdao",
+      "bytes": 941280,
+      "ok": true,
+      "mass": 1.2,
+      "length": 1.1892405152320862,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.18000000000000002
+      },
+      "name": "雁翎刀",
+      "nameEn": "Yànlíngdāo — Goose-Feather Saber",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "单手刀"
+    },
+    "claymore": {
+      "id": "claymore",
+      "bytes": 1093184,
+      "ok": true,
+      "mass": 2.35,
+      "length": 1.4242170602083206,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.185,
+          "z": 0
+        },
+        "y": 0.185,
+        "length": 0.27
+      },
+      "name": "苏格兰阔剑",
+      "nameEn": "Highland Claymore",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双手剑"
+    },
+    "katar": {
+      "id": "katar",
+      "bytes": 576640,
+      "ok": true,
+      "mass": 0.6,
+      "length": 0.43168136721942574,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09,
+          "z": 0
+        },
+        "y": 0.09,
+        "length": 0.14
+      },
+      "name": "印度虎爪",
+      "nameEn": "Katar — Tiger Claw",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "拳刃"
+    },
+    "gladius": {
+      "id": "gladius",
+      "bytes": 832320,
+      "ok": true,
+      "mass": 1,
+      "length": 0.6814800025895238,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.095,
+          "z": 0
+        },
+        "y": 0.095,
+        "length": 0.15000000000000002
+      },
+      "name": "罗马军团短剑",
+      "nameEn": "Gladius Hispaniensis",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "单手剑"
+    },
+    "gunbai-tessen": {
+      "id": "gunbai-tessen",
+      "bytes": 1137248,
+      "ok": true,
+      "mass": 0.85,
+      "length": 0.517999978736043,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.125,
+          "z": 0
+        },
+        "y": 0.125,
+        "length": 0.15000000000000002
+      },
+      "name": "军配团扇刀",
+      "nameEn": "Gunbai Tessen",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "奇门兵器"
+    },
+    "twin-hooks": {
+      "id": "twin-hooks",
+      "bytes": 1242804,
+      "ok": true,
+      "mass": 1.25,
+      "length": 0.8980000242590904,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09999999999999999,
+          "z": 0
+        },
+        "y": 0.09999999999999999,
+        "length": 0.16
+      },
+      "name": "虎头双钩",
+      "nameEn": "Tiger-Head Twin Hooks",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双钩"
+    },
+    "kusarigama": {
+      "id": "kusarigama",
+      "bytes": 1161708,
+      "ok": true,
+      "mass": 1.35,
+      "length": 0.5503667742013931,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.44,
+          "z": 0
+        },
+        "y": 0.44,
+        "length": 0.16000000000000003
+      },
+      "name": "锁镰",
+      "nameEn": "Kusarigama",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "链镰"
+    },
+    "yari": {
+      "id": "yari",
+      "bytes": 1069352,
+      "ok": true,
+      "mass": 2.9,
+      "length": 2.339999932795763,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.43999999999999995,
+          "z": 0
+        },
+        "y": 0.43999999999999995,
+        "length": 0.52
+      },
+      "name": "大身枪",
+      "nameEn": "Ōmi Yari",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "长枪"
+    },
+    "nunchaku": {
+      "id": "nunchaku",
+      "bytes": 363124,
+      "ok": true,
+      "mass": 0.72,
+      "length": 0.35767607018351555,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.27999999999999997
+      },
+      "name": "双节棍",
+      "nameEn": "Nunchaku",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "双节棍"
+    },
+    "halberd": {
+      "id": "halberd",
+      "bytes": 1270616,
+      "ok": true,
+      "mass": 3.6,
+      "length": 1.9249999765306711,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.38,
+          "z": 0
+        },
+        "y": 0.38,
+        "length": 0.48
+      },
+      "name": "瑞士长戟",
+      "nameEn": "Swiss Halberd",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "长戟"
+    },
+    "san-jie-gun": {
+      "id": "san-jie-gun",
+      "bytes": 420064,
+      "ok": true,
+      "mass": 1.5,
+      "length": 1.0727011263370514,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.195,
+          "z": 0
+        },
+        "y": 0.195,
+        "length": 0.29000000000000004
+      },
+      "name": "三节棍",
+      "nameEn": "Three-Section Staff",
+      "tier": "forged",
+      "tierName": "名匠",
+      "type": "三节棍"
+    },
+    "katana-sakura": {
+      "id": "katana-sakura",
+      "bytes": 1659672,
+      "ok": true,
+      "mass": 1.15,
+      "length": 0.9739999994635582,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.15000000000000002,
+          "z": 0
+        },
+        "y": 0.15000000000000002,
+        "length": 0.26
+      },
+      "name": "樱花打刀 · 时雨",
+      "nameEn": "Sakura Katana — Shigure",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "打刀"
+    },
+    "tachi-raikiri": {
+      "id": "tachi-raikiri",
+      "bytes": 1095492,
+      "ok": true,
+      "mass": 1.28,
+      "length": 1.0220000706613064,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.27999999999999997
+      },
+      "name": "雷切太刀",
+      "nameEn": "Raikiri — Lightning Cutter",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "太刀"
+    },
+    "jian-moyu": {
+      "id": "jian-moyu",
+      "bytes": 1011644,
+      "ok": true,
+      "mass": 0.95,
+      "length": 1.2342023104429245,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11499999999999999,
+          "z": 0
+        },
+        "y": 0.11499999999999999,
+        "length": 0.19
+      },
+      "name": "墨玉剑",
+      "nameEn": "Ink Jade Jian",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双刃剑"
+    },
+    "wakizashi-frost": {
+      "id": "wakizashi-frost",
+      "bytes": 937100,
+      "ok": true,
+      "mass": 0.72,
+      "length": 0.6669999975711107,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.18000000000000002
+      },
+      "name": "霜月胁差",
+      "nameEn": "Frostmoon Wakizashi",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "短刀"
+    },
+    "naginata-foxfire": {
+      "id": "naginata-foxfire",
+      "bytes": 1075324,
+      "ok": true,
+      "mass": 2.6,
+      "length": 1.9000000040978193,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.36,
+          "z": 0
+        },
+        "y": 0.36,
+        "length": 0.52
+      },
+      "name": "薙刀 · 狐火",
+      "nameEn": "Naginata of Foxfire",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "长柄刀"
+    },
+    "ember-greatsword": {
+      "id": "ember-greatsword",
+      "bytes": 1004148,
+      "ok": true,
+      "mass": 3.9,
+      "length": 1.570560023188591,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        },
+        "y": 0.2,
+        "length": 0.28
+      },
+      "name": "烬火大剑",
+      "nameEn": "Embergreat — Cinder Oath",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双手大剑"
+    },
+    "frost-rapier": {
+      "id": "frost-rapier",
+      "bytes": 1080876,
+      "ok": true,
+      "mass": 0.95,
+      "length": 1.206400029361248,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.095,
+          "z": 0
+        },
+        "y": 0.095,
+        "length": 0.13
+      },
+      "name": "霜噬细剑",
+      "nameEn": "Frostbite Rapier",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "刺剑"
+    },
+    "thunder-fang": {
+      "id": "thunder-fang",
+      "bytes": 1153668,
+      "ok": true,
+      "mass": 4.6,
+      "length": 1.4299999754875898,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.31,
+          "z": 0
+        },
+        "y": 0.31,
+        "length": 0.42000000000000004
+      },
+      "name": "雷牙巨斧",
+      "nameEn": "Thunderfang",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双手战斧"
+    },
+    "moon-shadow": {
+      "id": "moon-shadow",
+      "bytes": 1083348,
+      "ok": true,
+      "mass": 1.4,
+      "length": 1.5199999809265137,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.1,
+          "z": 0
+        },
+        "y": 0.1,
+        "length": 0.14
+      },
+      "name": "月影双刃",
+      "nameEn": "Moon Shadow Twins",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "双持短剑"
+    },
+    "blood-moon": {
+      "id": "blood-moon",
+      "bytes": 919244,
+      "ok": true,
+      "mass": 1.6,
+      "length": 0.8686224054545164,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.11,
+          "z": 0
+        },
+        "y": 0.11,
+        "length": 0.16
+      },
+      "name": "血月弯刀",
+      "nameEn": "Bloodmoon Falchion",
+      "tier": "arcane",
+      "tierName": "灵力",
+      "type": "单刃弯刀"
+    },
+    "excalibur-oath": {
+      "id": "excalibur-oath",
+      "bytes": 1076156,
+      "ok": true,
+      "mass": 2.1,
+      "length": 1.4622603207826614,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.24000000000000002
+      },
+      "name": "誓约圣剑 · 石中之剑",
+      "nameEn": "Oathkeeper — Sword in the Stone",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "圣剑"
+    },
+    "reaper-scythe": {
+      "id": "reaper-scythe",
+      "bytes": 1350072,
+      "ok": true,
+      "mass": 3.1,
+      "length": 1.7681613452732563,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.36,
+          "z": 0
+        },
+        "y": 0.36,
+        "length": 0.48
+      },
+      "name": "噬魂镰",
+      "nameEn": "Reaper — Soul Harvester",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "战镰"
+    },
+    "starfall-greatsword": {
+      "id": "starfall-greatsword",
+      "bytes": 1129396,
+      "ok": true,
+      "mass": 4.2,
+      "length": 1.7026400370523334,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.215,
+          "z": 0
+        },
+        "y": 0.215,
+        "length": 0.33
+      },
+      "name": "星陨巨剑",
+      "nameEn": "Starfall Greatsword",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "巨剑"
+    },
+    "dragon-guandao": {
+      "id": "dragon-guandao",
+      "bytes": 1098540,
+      "ok": true,
+      "mass": 3.8,
+      "length": 1.959999956190586,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.39,
+          "z": 0
+        },
+        "y": 0.39,
+        "length": 0.54
+      },
+      "name": "赤龙偃月刀",
+      "nameEn": "Crimson Dragon Guandao",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "长刀"
+    },
+    "frost-axe": {
+      "id": "frost-axe",
+      "bytes": 1208896,
+      "ok": true,
+      "mass": 5.6,
+      "length": 1.3700000531971455,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.325,
+          "z": 0
+        },
+        "y": 0.325,
+        "length": 0.45000000000000007
+      },
+      "name": "霜巨人之斧",
+      "nameEn": "Frost Giant's Axe",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "双刃战斧"
+    },
+    "twin-gold-blades": {
+      "id": "twin-gold-blades",
+      "bytes": 1260052,
+      "ok": true,
+      "mass": 1.3,
+      "length": 0.5917977765202522,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.09,
+          "z": 0
+        },
+        "y": 0.09,
+        "length": 0.14
+      },
+      "name": "黄金双刃",
+      "nameEn": "Twin Blades of Aurum",
+      "tier": "legend",
+      "tierName": "史诗",
+      "type": "双短剑"
+    },
+    "chainsaw-sword": {
+      "id": "chainsaw-sword",
+      "bytes": 943568,
+      "ok": true,
+      "mass": 4.6,
+      "length": 1.0456567956134677,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "y": 0.16,
+        "length": 0.2
+      },
+      "name": "链锯剑",
+      "nameEn": "Chainblade — Ripper",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "链锯剑"
+    },
+    "double-glaive": {
+      "id": "double-glaive",
+      "bytes": 1707564,
+      "ok": true,
+      "mass": 4,
+      "length": 1.1810026168823242,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.75,
+          "z": 0
+        },
+        "y": 0.75,
+        "length": 0.3999999999999999
+      },
+      "name": "双头战刃",
+      "nameEn": "Twin-Fang Double Glaive",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "双头长刀"
+    },
+    "trident-poseidon": {
+      "id": "trident-poseidon",
+      "bytes": 1711180,
+      "ok": true,
+      "mass": 3,
+      "length": 1.8199999891221523,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.37,
+          "z": 0
+        },
+        "y": 0.37,
+        "length": 0.5
+      },
+      "name": "海皇三叉戟",
+      "nameEn": "Trident of the Deep",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "长柄"
+    },
+    "chakram-wheel": {
+      "id": "chakram-wheel",
+      "bytes": 1363388,
+      "ok": true,
+      "mass": 2.2,
+      "length": 0.6000000238418579,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.42000000000000004,
+          "z": 0
+        },
+        "y": 0.42000000000000004,
+        "length": 0.18
+      },
+      "name": "战轮 · 日蚀",
+      "nameEn": "Chakram of the Eclipse",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "环刃"
+    },
+    "gear-hammer": {
+      "id": "gear-hammer",
+      "bytes": 1264848,
+      "ok": true,
+      "mass": 5.2,
+      "length": 1.434999980032444,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.325,
+          "z": 0
+        },
+        "y": 0.325,
+        "length": 0.45000000000000007
+      },
+      "name": "齿轮战锤",
+      "nameEn": "Gearbreaker Maul",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "战锤"
+    },
+    "paper-umbrella-sword": {
+      "id": "paper-umbrella-sword",
+      "bytes": 1205700,
+      "ok": true,
+      "mass": 1.8,
+      "length": 0.844000019133091,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.2,
+          "z": 0
+        },
+        "y": 0.2,
+        "length": 0.19999999999999998
+      },
+      "name": "纸伞剑",
+      "nameEn": "Karakasa Blade",
+      "tier": "chaos",
+      "tierName": "狂想",
+      "type": "奇门兵器"
+    },
+    "scrap-sawblade": {
+      "id": "scrap-sawblade",
+      "bytes": 1099676,
+      "ok": true,
+      "mass": 3.9,
+      "length": 1.1400000043213367,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.26,
+          "z": 0
+        },
+        "y": 0.26,
+        "length": 0.31999999999999995
+      },
+      "name": "废铁链锯刀",
+      "nameEn": "Scrap Sawblade Cleaver",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "大砍刀"
+    },
+    "fire-axe": {
+      "id": "fire-axe",
+      "bytes": 997608,
+      "ok": true,
+      "mass": 1.9,
+      "length": 1.4749999567866325,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.31,
+          "z": 0
+        },
+        "y": 0.31,
+        "length": 0.42000000000000004
+      },
+      "name": "消防斧",
+      "nameEn": "Fireman's Axe — Last Call",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "单刃斧"
+    },
+    "fuel-chopper": {
+      "id": "fuel-chopper",
+      "bytes": 1040436,
+      "ok": true,
+      "mass": 4.4,
+      "length": 0.8200000151991844,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.24000000000000002,
+          "z": 0
+        },
+        "y": 0.24000000000000002,
+        "length": 0.32
+      },
+      "name": "汽油锯大砍刀",
+      "nameEn": "Fuel-Chopper",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "大砍刀"
+    },
+    "rad-mace": {
+      "id": "rad-mace",
+      "bytes": 901756,
+      "ok": true,
+      "mass": 6.2,
+      "length": 1.3295488730072975,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.3,
+          "z": 0
+        },
+        "y": 0.3,
+        "length": 0.4
+      },
+      "name": "辐射钉锤",
+      "nameEn": "Rad-Hammer",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "钉锤"
+    },
+    "bone-scythe": {
+      "id": "bone-scythe",
+      "bytes": 1083044,
+      "ok": true,
+      "mass": 3.4,
+      "length": 1.792773338034749,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.37,
+          "z": 0
+        },
+        "y": 0.37,
+        "length": 0.45999999999999996
+      },
+      "name": "兽骨大镰",
+      "nameEn": "Boneclaw Scythe",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "长柄镰"
+    },
+    "rail-lance": {
+      "id": "rail-lance",
+      "bytes": 1151792,
+      "ok": true,
+      "mass": 7.5,
+      "length": 1.6899999659508467,
+      "grip": {
+        "point": {
+          "x": 0,
+          "y": 0.41000000000000003,
+          "z": 0
+        },
+        "y": 0.41000000000000003,
+        "length": 0.5
+      },
+      "name": "电磁长枪",
+      "nameEn": "Rail Lance — MK-IX",
+      "tier": "apocalypse",
+      "tierName": "末日",
+      "type": "长枪"
+    }
+  },
+  "errs": []
+}
