@@ -232,24 +232,24 @@ export class CombatEffectsManager {
   }
 
   public spawnClashRing(origin: THREE.Vector3, isParryOrShatter: boolean): void {
-    const geo = new THREE.RingGeometry(0.06, isParryOrShatter ? 0.13 : 0.09, 28);
+    const geo = new THREE.RingGeometry(0.055, isParryOrShatter ? 0.092 : 0.074, 32);
     const mat = new THREE.MeshBasicMaterial({
-      color: isParryOrShatter ? 0xffbe5c : 0x9ec8ff,
+      color: isParryOrShatter ? 0xffc864 : 0x9ec8ff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.86,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(origin);
-    mesh.lookAt(origin.x, origin.y + 0.2, origin.z + 1);
+    mesh.lookAt(origin.x, origin.y + 0.15, origin.z + 1);
     this.scene.add(mesh);
     this.rings.push({
       mesh,
       age: 0,
-      maxAge: isParryOrShatter ? 0.24 : 0.15,
-      maxScale: isParryOrShatter ? 6.8 : 3.6,
+      maxAge: isParryOrShatter ? 0.20 : 0.14,
+      maxScale: isParryOrShatter ? 3.8 : 2.5,
     });
   }
 

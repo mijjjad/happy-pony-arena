@@ -66,6 +66,7 @@ const GradeShader = {
       col.r = texture2D(tDiffuse, vUv + off).r;
       col.g = texture2D(tDiffuse, vUv).g;
       col.b = texture2D(tDiffuse, vUv - off).b;
+      col = clamp(col, vec3(0.0), vec3(4.0));
 
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       // split tone: cold shadow, warm highlight — the dusk palette, pushed
@@ -143,20 +144,26 @@ export class PostFX {
 
     this.gtao = new GTAOPass(scene, camera, size.x * pr, size.y * pr);
     this.gtao.output = GTAOPass.OUTPUT.Default;
-    this.gtao.blendIntensity = 0.92;
+    this.gtao.blendIntensity = 0.52;
     this.gtao.updateGtaoMaterial({
-      radius: 0.55,
+      radius: 0.48,
       distanceExponent: 1.6,
-      thickness: 1.2,
+      thickness: 1.1,
       scale: 1.0,
-      samples: 12,
+      samples: 10,
       distanceFallOff: 1.0,
       screenSpaceRadius: false,
     });
-    this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 8 });
+    // Software WebGL (SwiftShader/llvmpipe) is 20x slower with full-res GTAO and can produce depth-pass seams
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    const isSoft = /SwiftShader|llvmpipe|Software|Basic Render/i.test(rStr);
+    this.gtao.enabled = !isSoft;
     this.composer.addPass(this.gtao);
 
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.32, 0.72, 0.86);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.26, 0.55, 0.94);
     this.composer.addPass(this.bloom);
 
     // Tone mapping + sRGB conversion must happen before the grade: a film
@@ -222,8 +229,8 @@ export class PostFX {
     (this.grade.uniforms.uTime as { value: number }).value = this.clock;
     // a real hit pushes grain and vignette; it decays out
     this.intensity *= Math.exp(-dt * 3.5);
-    (this.grade.uniforms.uGrain as { value: number }).value = 0.035 + this.intensity * 0.06;
-    (this.grade.uniforms.uVignette as { value: number }).value = 0.42 + this.intensity * 0.3;
+    (this.grade.uniforms.uGrain as { value: number }).value = this.baseGrain + this.intensity * 0.05;
+    (this.grade.uniforms.uVignette as { value: number }).value = this.baseVignette + this.intensity * 0.26;
     this.focus += (this.focusTarget - this.focus) * Math.min(1, dt * 1.6);
     (this.grade.uniforms.uFocus as { value: number }).value = this.focus;
     this.autoTune(dt);
@@ -235,6 +242,28 @@ export class PostFX {
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.camera);
     }
+  }
+
+  private baseVignette = 0.28;
+  private baseGrain = 0.018;
+
+  /** Apply per-battlefield Three Kingdoms filmic color grade. */
+  setMood(opts: {
+    shadowTint: number;
+    highlightTint: number;
+    contrast?: number;
+    saturation?: number;
+    vignette?: number;
+    grain?: number;
+    bloomStrength?: number;
+  }): void {
+    (this.grade.uniforms.uShadowTint as { value: THREE.Color }).value.setHex(opts.shadowTint);
+    (this.grade.uniforms.uHighlightTint as { value: THREE.Color }).value.setHex(opts.highlightTint);
+    if (opts.contrast !== undefined) (this.grade.uniforms.uContrast as { value: number }).value = opts.contrast;
+    if (opts.saturation !== undefined) (this.grade.uniforms.uSaturation as { value: number }).value = opts.saturation;
+    if (opts.vignette !== undefined) this.baseVignette = opts.vignette;
+    if (opts.grain !== undefined) this.baseGrain = opts.grain;
+    if (opts.bloomStrength !== undefined && this.bloom) this.bloom.strength = opts.bloomStrength;
   }
 
   /** Keep the pass camera in sync after a cinematic hands control back. */

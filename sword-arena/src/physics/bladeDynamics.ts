@@ -73,6 +73,17 @@ export interface BladeActuatorState {
   halfSwording: boolean;
   /** Blood coating level on blade [0..1], builds on flesh cuts & flings off on fast air whips */
   bloodCoat: number;
+  /** True-edge alignment ratio [0..1] on current swing (1.0 = clean edge cut, <0.58 = flat-blade slap) */
+  edgeAlignment: number;
+  /** Viscous flesh/armor bite drag timer & multiplier (eliminates ghosting through bodies!) */
+  hitDragTimer: number;
+  hitDragFactor: number;
+  /** Spear/thrust impale pin timer (holds blade embedded briefly before bloody yank-out) */
+  impaleTimer: number;
+  /** High-frequency wrist/steel shock vibration amplitude on impact */
+  handVibAmp: number;
+  /** Last stable settled grip roll angle (prevents 180° flipping when stopping mouse!) */
+  settledRoll: number;
 }
 
 export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
@@ -80,7 +91,7 @@ export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
     target: { x: 0.28, y: 0.18 },
     pos: { x: 0.28, y: 0.18 },
     vel: { x: 0, y: 0 },
-    edgeRoll: -2.35,
+    edgeRoll: -0.45,
     swingDir: { x: -0.707, y: -0.707 },
     thrustPos: 0,
     thrustVel: 0,
@@ -94,6 +105,12 @@ export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
     isBroken: false,
     halfSwording: false,
     bloodCoat: 0,
+    edgeAlignment: 1.0,
+    hitDragTimer: 0,
+    hitDragFactor: 1.0,
+    impaleTimer: 0,
+    handVibAmp: 0,
+    settledRoll: -0.45,
   };
 }
 
@@ -286,22 +303,71 @@ export function stepBladeActuator(
     workDoneImpulse += state.thrustVel * dt * spec.massKg * 1.4;
   }
 
-  // Edge alignment
+  // Decay tactile hand vibration, flesh-bite viscous drag, and spear impale pin
+  if (state.handVibAmp > 0) {
+    state.handVibAmp = Math.max(0, state.handVibAmp * Math.exp(-dt * 26) - dt * 0.04);
+  }
+  if (state.hitDragTimer > 0) {
+    state.hitDragTimer = Math.max(0, state.hitDragTimer - dt);
+    const drag = clamp(state.hitDragFactor, 0.14, 0.85);
+    const damp = Math.pow(drag, dt * 16);
+    state.vel.x *= damp;
+    state.vel.y *= damp;
+  }
+  if (state.impaleTimer > 0) {
+    state.impaleTimer = Math.max(0, state.impaleTimer - dt);
+    state.thrustVel *= Math.exp(-dt * 42);
+    state.vel.x *= Math.exp(-dt * 28);
+    state.vel.y *= Math.exp(-dt * 28);
+  }
+
+  // Rock-steady biomechanical edge alignment (v7.0 FIX: ZERO jittery 180° blade flipping in hand!)
   const newSpeed = Math.hypot(state.vel.x, state.vel.y);
-  if (newSpeed > 0.45) {
+  const isSymmetricBlade =
+    spec.id === 'fangtian' ||
+    spec.id === 'han_jian' ||
+    spec.id === 'silver_spear' ||
+    spec.id === 'serpent_spear';
+
+  if (newSpeed > 1.85 && state.recoilTimer <= 0.02) {
     state.swingDir.x = state.vel.x / newSpeed;
     state.swingDir.y = state.vel.y / newSpeed;
-    const desiredRoll = Math.atan2(state.swingDir.y, state.swingDir.x);
-    let diff = desiredRoll - state.edgeRoll;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    state.edgeRoll += diff * Math.min(1, dt * 22);
+    const rawDesired = Math.atan2(state.swingDir.y, state.swingDir.x);
+
+    // Measure current blade true-edge alignment BEFORE wrist corrects (powers flat-blade slap vs clean cut!)
+    const curCos = Math.cos(rawDesired - state.edgeRoll);
+    const rawAlign = isSymmetricBlade ? Math.abs(curCos) : Math.max(0, curCos * 0.65 + Math.abs(curCos) * 0.35);
+    state.edgeAlignment = clamp(state.edgeAlignment * 0.45 + Math.pow(rawAlign, 0.55) * 0.55, 0.25, 1.0);
+
+    // Only turn grip intentionally on real swings (hysteresis stops micro-tremor flipping!)
+    const turnThreshold = isSymmetricBlade ? 2.1 : 2.55;
+    if (newSpeed > turnThreshold) {
+      let diff = rawDesired - state.edgeRoll;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      // Double-edged / twin-crescent weapons (方天画戟, 汉剑, 枪矛) pick the nearest edge (<= 90°, NEVER spin 180°!)
+      if (isSymmetricBlade) {
+        if (diff > Math.PI * 0.5) diff -= Math.PI;
+        else if (diff < -Math.PI * 0.5) diff += Math.PI;
+      }
+
+      // Smooth inertial wrist turn capped proportionally to weapon mass (heavy halberd turns solidly, zero snap!)
+      const wristRate = clamp(12.5 / Math.pow(Math.max(0.4, effInertia), 0.35), 5.8, 13.0);
+      const maxTurn = wristRate * dt;
+      const step = clamp(diff * Math.min(1, dt * wristRate), -maxTurn, maxTurn);
+      state.edgeRoll += step;
+      while (state.edgeRoll > Math.PI) state.edgeRoll -= Math.PI * 2;
+      while (state.edgeRoll < -Math.PI) state.edgeRoll += Math.PI * 2;
+      state.settledRoll = state.edgeRoll;
+    }
   } else {
-    const guardRoll = Math.atan2(-state.pos.y - 0.25, -state.pos.x);
-    let diff = guardRoll - state.edgeRoll;
+    // At rest / low drift: HOLD steady palm grip (NEVER flip 180° back toward center!)
+    let diff = state.settledRoll - state.edgeRoll;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    state.edgeRoll += diff * Math.min(1, dt * 7);
+    state.edgeRoll += diff * Math.min(1, dt * 4.5);
+    state.edgeAlignment = Math.min(1.0, state.edgeAlignment + dt * 3.5);
   }
 
   const activeLen =
@@ -342,6 +408,55 @@ export function applyBladeClashImpulse(
   );
   state.thrustVel = Math.min(0, state.thrustVel - 2.5);
   state.recoilTimer = Math.max(state.recoilTimer, recoilDuration);
+  state.handVibAmp = Math.max(state.handVibAmp, clamp(impulseStrength * 0.22, 0.35, 1.15));
+}
+
+/** True Stop-on-Hit (止刃咬停): blade arrests inside heavy armor / un-killed general / stone wall & kicks back subtly */
+export function applyBladeStopOnHit(
+  state: BladeActuatorState,
+  bounceStrength: number,
+  recoilDuration: number,
+  vibAmp = 0.85
+): void {
+  const sp = Math.hypot(state.vel.x, state.vel.y);
+  const bx = sp > 0.05 ? -state.vel.x / sp : -Math.sign(state.pos.x || 1);
+  const by = sp > 0.05 ? -state.vel.y / sp : 0.25;
+  state.vel.x = bx * bounceStrength;
+  state.vel.y = by * bounceStrength;
+  // Pull target back to contact point so blade doesn't teleport through the body after recoil ends!
+  state.target.x = clamp(state.pos.x + bx * clamp(bounceStrength * 0.045, 0.03, 0.16), -1.05, 1.05);
+  state.target.y = clamp(state.pos.y + by * clamp(bounceStrength * 0.045, 0.03, 0.16), -0.82, 0.98);
+  state.thrustVel = Math.min(0, state.thrustVel * -0.25);
+  state.recoilTimer = Math.max(state.recoilTimer, recoilDuration);
+  state.handVibAmp = Math.max(state.handVibAmp, vibAmp);
+}
+
+/** Flesh Bite & Release (咬肉透体顺劈): viscous slowdown mid-cut before breaking cleanly through killed/heavy targets */
+export function applyBladeFleshBite(
+  state: BladeActuatorState,
+  dragFactor: number,
+  dragDuration: number,
+  vibAmp = 0.65
+): void {
+  const f = clamp(dragFactor, 0.16, 0.68);
+  state.vel.x *= f;
+  state.vel.y *= f;
+  state.hitDragFactor = Math.min(state.hitDragFactor, f);
+  state.hitDragTimer = Math.max(state.hitDragTimer, dragDuration);
+  state.handVibAmp = Math.max(state.handVibAmp, vibAmp);
+}
+
+/** Spear/Halberd Impale Pin (钉穿停滞): holds thrust briefly embedded in chest before bloody yank extraction */
+export function applyBladeImpalePin(
+  state: BladeActuatorState,
+  pinDuration: number,
+  vibAmp = 0.92
+): void {
+  state.thrustVel = 0;
+  state.vel.x *= 0.22;
+  state.vel.y *= 0.22;
+  state.impaleTimer = Math.max(state.impaleTimer, pinDuration);
+  state.handVibAmp = Math.max(state.handVibAmp, vibAmp);
 }
 
 export interface SegmentClashResult {

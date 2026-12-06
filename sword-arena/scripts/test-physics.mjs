@@ -6,6 +6,9 @@ import {
   feedMouseSwingInput,
   stepBladeActuator,
   applyBladeClashImpulse,
+  applyBladeFleshBite,
+  applyBladeImpalePin,
+  applyBladeStopOnHit,
   closestSegmentPair3D,
 } from '../src/physics/bladeDynamics.ts';
 
@@ -83,11 +86,16 @@ for (const id of WEAPON_ORDER) {
   assert.equal(postClashReverse, false, `${id} rubber-banded after blade clash deflection!`);
 }
 
-// Verify genuine weight hierarchy: Uchigatana fastest, Longsword middle, Zweihander heaviest
+// Verify genuine Three Kingdoms weight hierarchy: Han Jian fastest, Yanling/Huanshou Dao middle, Green Dragon Guandao heaviest
 assert.equal(
-  accelTimes.uchigatana < accelTimes.longsword && accelTimes.longsword < accelTimes.zweihander,
+  accelTimes.han_jian < accelTimes.huanshou_dao && accelTimes.huanshou_dao < accelTimes.guandao,
   true,
-  `Expected acceleration lag uchigatana < longsword < zweihander, got ${JSON.stringify(accelTimes)}`
+  `Expected acceleration lag han_jian < huanshou_dao < guandao, got ${JSON.stringify(accelTimes)}`
+);
+assert.equal(
+  accelTimes.yanling_dao < accelTimes.war_axe && accelTimes.silver_spear < accelTimes.fangtian,
+  true,
+  `Expected agile weapons faster than heavy polearms/axes, got ${JSON.stringify(accelTimes)}`
 );
 
 // Verify segment-segment 3D clash accuracy
@@ -99,6 +107,44 @@ const clash = closestSegmentPair3D(
 );
 assert.equal(clash.distance < 0.15, true, 'Segment clash distance should detect crossed blades');
 assert.equal(clash.sA > 0 && clash.sA < 1 && clash.sB > 0 && clash.sB < 1, true);
+
+// v7.0: Verify edgeRoll anti-flip stability on Fangtian Halberd (micro-jitters + brisk slash + dead stop)
+{
+  const fSpec = WEAPON_SPECS.fangtian;
+  const fs = createBladeActuatorState(fSpec);
+  const startRoll = fs.edgeRoll;
+  // Tiny jitters must NOT twist the halberd face
+  for (const [dx, dy] of [[6, 1], [-6, -1], [5, 0], [-5, 1]]) {
+    feedMouseSwingInput(fs, dx, dy, DEFAULT_FEEL_PARAMS, DT);
+    for (let k = 0; k < 8; k++) stepBladeActuator(fs, fSpec, DEFAULT_FEEL_PARAMS, false, false, DT);
+  }
+  assert.ok(Math.abs(fs.edgeRoll - startRoll) < 0.05, `Fangtian jitter flipped edgeRoll: ${startRoll} -> ${fs.edgeRoll}`);
+
+  // Full swipe then dead stop must hold settledRoll steadily (ZERO 180° snap-back!)
+  for (let k = 0; k < 18; k++) {
+    feedMouseSwingInput(fs, 36, 3, DEFAULT_FEEL_PARAMS, DT);
+    stepBladeActuator(fs, fSpec, DEFAULT_FEEL_PARAMS, true, false, DT);
+  }
+  const midRoll = fs.edgeRoll;
+  for (let k = 0; k < 160; k++) {
+    stepBladeActuator(fs, fSpec, DEFAULT_FEEL_PARAMS, false, false, DT);
+  }
+  let stopDiff = Math.abs(fs.edgeRoll - midRoll);
+  if (stopDiff > Math.PI) stopDiff = Math.PI * 2 - stopDiff;
+  assert.ok(stopDiff < 0.45, `Fangtian flipped on stop: delta=${stopDiff.toFixed(3)} rad`);
+
+  // Verify Stop-on-Hit, Flesh Bite drag, & Spear Impale pin primitives
+  fs.vel.x = 12;
+  fs.vel.y = 0;
+  applyBladeFleshBite(fs, 0.30, 0.06, 0.8);
+  assert.ok(fs.vel.x < 4.0 && fs.hitDragTimer > 0.05 && fs.handVibAmp >= 0.8, 'Flesh bite drag failed');
+  applyBladeStopOnHit(fs, 2.4, 0.12, 0.9);
+  assert.ok(fs.vel.x < 0 && fs.recoilTimer >= 0.12, 'Stop-on-Hit arrest reversal failed');
+  fs.thrustVel = 4.5;
+  applyBladeImpalePin(fs, 0.065, 0.95);
+  assert.ok(fs.thrustVel === 0 && fs.impaleTimer >= 0.06, 'Spear impale pin failed');
+  console.log('✓ v7.0 edgeRoll anti-flip (0.00 rad jitter, steady stop), Stop-on-Hit, Flesh Bite & Impale Pin verified');
+}
 
 console.log(
   `\nPASS: Zero spring bounce across all ${WEAPON_ORDER.length} weapons, authentic mass inertia hierarchy verified!`

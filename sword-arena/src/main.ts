@@ -1,3620 +1,5192 @@
 import './style.css';
-import './style-v4.css';
 import * as THREE from 'three';
-import { WEAPON_SPECS } from './weapons/specs.ts';
-import type { WeaponId, WeaponSpec } from './weapons/specs.ts';
+
 import {
-  createBladeActuatorState,
+  ARMY_SCALE_SPECS,
+  BATTLE_DEFS,
+  BATTLE_ORDER,
+  DIFFICULTY_SPECS,
+  FORMATION_DEFS,
+  HERO_PROFILES,
+  ORDER_DEFS,
+  ROLE_DEFS,
+  TACTIC_PRESETS,
+} from './data/threeKingdoms.ts';
+import type { ArmyScaleId, BattleId, DeployModeId, DifficultyId, OrderId, RoleId } from './data/threeKingdoms.ts';
+
+import { WEAPON_SPECS } from './weapons/specs.ts';
+import type { WeaponId } from './weapons/specs.ts';
+import {
+  buildShieldByStyle,
+  createTKWeaponRig,
+  getArmorySwordsmithCatalog,
+} from './weapons/threeKingdomsWeapons.ts';
+import type { ShieldStyleId, TKWeaponRig } from './weapons/threeKingdomsWeapons.ts';
+
+import {
   DEFAULT_FEEL_PARAMS,
+  applyBladeClashImpulse,
+  applyBladeFleshBite,
+  applyBladeImpalePin,
+  applyBladeStopOnHit,
+  closestSegmentPair3D,
+  createBladeActuatorState,
   feedMouseSwingInput,
   stepBladeActuator,
-  applyBladeClashImpulse,
-  closestSegmentPair3D,
 } from './physics/bladeDynamics.ts';
 import type { BladeActuatorState, FeelParams } from './physics/bladeDynamics.ts';
-import { createArenaMaterials } from './scene/materials.ts';
-import { buildCathedralArena } from './scene/cathedralArena.ts';
-import { buildHistoricalWeapon } from './weapons/weaponMeshes.ts';
-import type { BuiltWeaponRig } from './weapons/weaponMeshes.ts';
+
+import { createTKMaterialBank, GRASS_INTERACT_UNIFORM } from './scene/tkMaterials.ts';
+import type { TKMaterialBank } from './scene/tkMaterials.ts';
+import {
+  ExecutionCinematicDirector,
+  OUGI_CATALOG,
+  resolveOugiStyle,
+} from './fx/executionCinematic.ts';
+import type { OugiStyleId, OugiStylePref } from './fx/executionCinematic.ts';
+import { buildFirstPersonWarhorse, WARHORSE_SPECS } from './models/tkWarhorse.ts';
+import type { FirstPersonWarhorseRig, HorseId } from './models/tkWarhorse.ts';
+
+const SAVE_STORAGE_KEY = 'tk_iron_vow_save_v5';
+import { buildTKBattlefield } from './scene/tkBattlefield.ts';
+import type { TKBattlefield } from './scene/tkBattlefield.ts';
+import { buildFirstPersonArmRig, buildHeroGeneral } from './models/tkCharacters.ts';
+import type { HeroCharacterRig } from './models/tkCharacters.ts';
+
+import { ArmySystem } from './battle/armySystem.ts';
+import { HeroController } from './combat/heroDuelAI.ts';
+import type { HeroSkillEvent, HeroSkillId } from './combat/heroDuelAI.ts';
+import { SiegePhysicsAndMusouFX } from './fx/destructionAndSkills.ts';
 import { ForgeAudioEngine } from './audio/forgeAudio.ts';
-import { BladeRibbonTrail, CombatEffectsManager } from './fx/combatEffects.ts';
-import { BloodSystem, BladeBloodCoat } from './fx/bloodSystem.ts';
-import { EnemyDuelist, DUELIST_ROSTER, buildWaveArchetype } from './combat/enemyDuelist.ts';
-import { SoldierCrowd, ORDER_INFO } from './battle/soldierCrowd.ts';
-import { WorldMap } from './campaign/worldMap.ts';
-import { CampaignUI } from './campaign/campaignUI.ts';
-import { buildCourtyard, addCloseUpLights } from './story/courtyard.ts';
-import { buildChapterScene, type ChapterScene } from './story/chapters/scenes.ts';
-import { Cinematic } from './story/cinematic.ts';
-import { StoryOverlay } from './story/storyOverlay.ts';
-import { PROLOGUE_SHOTS, PROLOGUE_CUES, PROLOGUE_VOICE_SECONDS, closeUpShot } from './story/prologue.ts';
-import { FacePerformance } from './story/performance.ts';
-import { StoryVoice } from './story/voice.ts';
-import narrator1 from './assets/voice/narrator-1.mp3?inline';
-import narrator2 from './assets/voice/narrator-2.mp3?inline';
-import narrator3 from './assets/voice/narrator-3.mp3?inline';
-import brother1 from './assets/voice/brother-1.mp3?inline';
-import brother2 from './assets/voice/brother-2.mp3?inline';
-import brother3 from './assets/voice/brother-3.mp3?inline';
-import brother4 from './assets/voice/brother-4.mp3?inline';
-import pavingImage from './assets/textures/paving.jpg?inline';
-import plasterImage from './assets/textures/plaster.jpg?inline';
-import woodImage from './assets/textures/wood.jpg?inline';
-import roofImage from './assets/textures/roof.jpg?inline';
-import pavingNormal from './assets/textures/paving-normal.jpg?inline';
-import plasterNormal from './assets/textures/plaster-normal.jpg?inline';
-import woodNormal from './assets/textures/wood-normal.jpg?inline';
-import roofNormal from './assets/textures/roof-normal.jpg?inline';
-import pavingRoughness from './assets/textures/paving-roughness.jpg?inline';
-import plasterRoughness from './assets/textures/plaster-roughness.jpg?inline';
-import woodRoughness from './assets/textures/wood-roughness.jpg?inline';
-import roofRoughness from './assets/textures/roof-roughness.jpg?inline';
+import { VoiceDirector } from './audio/voiceDirector.ts';
+import type { VoiceContext } from './audio/voiceDirector.ts';
 import { PostFX } from './render/postfx.ts';
-import { buildGrassField } from './battlefield/grassField.ts';
-import type { ArmorZoneId, DuelContext } from './combat/enemyDuelist.ts';
-import type { Lang } from './i18n.ts';
-
-// --- DOM Elements ---
-const canvas = document.getElementById('duel-canvas') as HTMLCanvasElement;
-const lockDiamond = document.getElementById('lock-diamond') as HTMLDivElement;
-const screenFx = document.getElementById('screen-fx') as HTMLDivElement;
-const clashBanner = document.getElementById('clash-banner') as HTMLDivElement;
-const streakBadge = document.getElementById('streak-badge') as HTMLDivElement;
-const titleOverlay = document.getElementById('title-overlay') as HTMLDivElement;
-const vowModal = document.getElementById('vow-modal') as HTMLDivElement;
-const vowChoicesEl = document.getElementById('vow-choices') as HTMLDivElement;
-const activeVowsBar = document.getElementById('active-vows-bar') as HTMLDivElement;
-const summaryModal = document.getElementById('summary-modal') as HTMLDivElement;
-
-const enemyTierTag = document.getElementById('enemy-tier-tag') as HTMLSpanElement;
-const enemyNameEl = document.getElementById('enemy-name') as HTMLSpanElement;
-const enemySwordStatusEl = document.getElementById('enemy-sword-status') as HTMLSpanElement;
-const enemyIntentEl = document.getElementById('enemy-intent') as HTMLSpanElement;
-const enemyHpFill = document.getElementById('enemy-hp-fill') as HTMLDivElement;
-const enemyArmorFill = document.getElementById('enemy-armor-fill') as HTMLDivElement;
-const enemyBladeFill = document.getElementById('enemy-blade-fill') as HTMLDivElement;
-
-const azHelmEl = document.getElementById('az-helm') as HTMLSpanElement;
-const azCuirassEl = document.getElementById('az-cuirass') as HTMLSpanElement;
-const azRPaulEl = document.getElementById('az-rpaul') as HTMLSpanElement;
-const azLPaulEl = document.getElementById('az-lpaul') as HTMLSpanElement;
-
-const playerHpNum = document.getElementById('player-hp-num') as HTMLSpanElement;
-const playerHpFill = document.getElementById('player-hp-fill') as HTMLDivElement;
-const staminaStateTag = document.getElementById('stamina-state-tag') as HTMLSpanElement;
-const playerStaminaFill = document.getElementById('player-stamina-fill') as HTMLDivElement;
-const playerBladeFill = document.getElementById('player-blade-fill') as HTMLDivElement;
-const playerBladePct = document.getElementById('player-blade-pct') as HTMLSpanElement;
-const doc_recklessness_fill = document.getElementById('recklessness-fill') as HTMLDivElement;
-const doc_recklessness_tag = document.getElementById('recklessness-tag') as HTMLSpanElement;
-const doc_parryCue = document.getElementById('parry-cue') as HTMLDivElement;
-const doc_parryCueText = document.getElementById('parry-cue-text') as HTMLDivElement;
-const battlePanelEl = document.getElementById('battle-panel') as HTMLDivElement;
-const bpAllyCount = document.getElementById('bp-ally-count') as HTMLSpanElement;
-const bpFoeCount = document.getElementById('bp-foe-count') as HTMLSpanElement;
-const bpAllyFill = document.getElementById('bp-ally-fill') as HTMLDivElement;
-const bpFoeFill = document.getElementById('bp-foe-fill') as HTMLDivElement;
-const bpOrderEl = document.getElementById('bp-order') as HTMLDivElement;
-const measureStateEl = document.getElementById('measure-state') as HTMLElement;
-const measureHintEl = document.getElementById('measure-hint') as HTMLElement;
-const lblMindEl = document.getElementById('lbl-mind') as HTMLSpanElement;
-const lensBlood = document.getElementById('lens-blood') as HTMLDivElement;
-
-const stanceBladeVec = document.getElementById('stance-blade-vec') as unknown as SVGLineElement;
-const stanceTargetDot = document.getElementById('stance-target-dot') as unknown as SVGCircleElement;
-const stanceActualDot = document.getElementById('stance-actual-dot') as unknown as SVGCircleElement;
-
-const lockModeText = document.getElementById('lock-mode-text') as HTMLSpanElement;
-const timeModeText = document.getElementById('time-mode-text') as HTMLSpanElement;
-const timeScaleReadout = document.getElementById('time-scale-readout') as HTMLSpanElement;
-const gripModeText = document.getElementById('grip-mode-text') as HTMLSpanElement;
-const postureReadout = document.getElementById('posture-readout') as HTMLSpanElement;
-
-const telSpeed = document.getElementById('tel-speed') as HTMLSpanElement;
-const telKe = document.getElementById('tel-ke') as HTMLSpanElement;
-const telFps = document.getElementById('tel-fps') as HTMLSpanElement;
-
-// --- Language Helper (Global Ready: 中文 & English) ---
-let lang: Lang = 'en';
-/**
- * Emoji in UI copy is an icon, not text: on machines with no colour-emoji font
- * (a lot of Linux and Windows installs) it renders as a tofu box. This swaps the
- * decorative glyphs for geometric ones drawn by the body font, and leaves the
- * text — including CJK — untouched. Applied centrally at every HUD write below.
- */
-const UTF8_JOINERS = /[\uFE0E\uFE0F\u200D]/g;
-const GLYPH_FALLBACK: ReadonlyArray<readonly [RegExp, string]> = [
-  [/[\u2694\u{1F5E1}\u{1F5E1}\uFE0F]/gu, '✕'], // swords, dagger
-  [/[\u{1F451}]/gu, '◆'], // crown
-  [/[\u{1F50D}\u{1F50E}]/gu, '◎'], // magnifier
-  [/[\u{1F9E0}]/gu, '✦'], // brain
-  [/[\u{1F464}\u{1F465}]/gu, '◑'], // busts
-  [/[\u{1FA78}\u{1F9B8}]/gu, '✦'], // blood, coat
-  [/[\u{1FAB5}\u{1F333}]/gu, '❖'], // wood, tree
-  [/[\u{1F310}\u{1F5FA}]/gu, '◑'], // globe, map
-  [/[\u2699\u{1F527}]/gu, '◆'], // gear, wrench
-  [/[\u{1F3AF}]/gu, '◎'], // target
-  [/[\u26A0]\uFE0F?/gu, '△'], // warning
-  [/[\u{1F525}]/gu, '▲'], // fire
-];
-const stripPua = (text: string): string => {
-  let out = text;
-  for (const [re, glyph] of GLYPH_FALLBACK) out = out.replace(re, glyph);
-  return out.replace(UTF8_JOINERS, '');
-};
-const t = (zh: string, en: string): string => stripPua(lang === 'zh' ? zh : en);
-
-// --- Renderer & Scene ---
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
-
-const scene = new THREE.Scene();
-
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.06, 85);
-const STAND_EYE_HEIGHT = 1.62;
-const CROUCH_EYE_HEIGHT = 0.98;
-
-const post = new PostFX(renderer, scene, camera);
-const matLib = createArenaMaterials(renderer);
-const arena = buildCathedralArena(scene, matLib);
-const crowd = new SoldierCrowd(scene, matLib, 40);
-crowd.group.visible = true;
-
-// ---------------------------------------------------------------------------
-// 2.5D campaign board (v0.6 foundation)
-// ---------------------------------------------------------------------------
-// the cathedral's moon/rim lights live on the scene, not in its group, so they
-// have to be switched off by hand when the fight moves out to the field
-const arenaLights: THREE.Light[] = [];
-scene.traverse((o) => {
-  if ((o as THREE.Light).isLight) arenaLights.push(o as THREE.Light);
-});
-for (const l of arenaLights) l.visible = true;
-
-const field = buildGrassField(scene);
+import { BladeRibbonTrail, CombatEffectsManager } from './fx/combatEffects.ts';
+import { BloodSystem } from './fx/bloodSystem.ts';
+import { STRAT_COST, ThreeKingdomsHUD } from './ui/hud.ts';
+import type { ScreenMode } from './ui/hud.ts';
 
 /**
- * Chapter locations beyond the courtyard. Built on demand (a camp is ~40 ms of
- * geometry) and kept so a rematch does not rebuild it.
+ * 三国 · 铁血誓  (THREE KINGDOMS: IRON VOW)
+ *
+ * Pure-physics 240Hz sword-swinging melee combat seamlessly fused with
+ * 3D sand-table army command, high-IQ enemy commander & named general AI,
+ * selectable Three Kingdoms roles, 53-weapon procedural forge integration,
+ * and weathered Han/Three Kingdoms PBR rendering.
  */
-const chapterScenes = new Map<string, ChapterScene>();
 
-function showChapterScene(id: string | null): void {
-  // the courtyard, the grass field and the cathedral are mutually exclusive
-  courtyard.setVisible(false);
-  field.setVisible(false);
-  arena.group.visible = false;
-  for (const l of arenaLights) l.visible = false;
-  for (const [key, s] of chapterScenes) if (key !== id) s.setVisible(false);
+class ThreeKingdomsGame {
+  private canvas: HTMLCanvasElement;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private postfx: PostFX;
+  private audio = new ForgeAudioEngine();
+  private voice = new VoiceDirector((ev) => {
+    this.hud?.setVoiceSubtitle(ev.speaker, ev.zh, ev.visible);
+  });
+  private voiceNearTimer = 0;
+  private cachedNearbyFoes = 0;
+  private hud: ThreeKingdomsHUD;
+  private mats: TKMaterialBank;
 
-  if (id === null) {
-    arena.group.visible = true;
-    for (const l of arenaLights) l.visible = true;
-    arena.setBloodSurface(null, arena.arenaRadius - 0.3);
-    return;
-  }
+  private battlefield: TKBattlefield | null = null;
+  private army: ArmySystem | null = null;
+  private allyHeroes: HeroController[] = [];
+  private foeHeroes: HeroController[] = [];
+  private fx: CombatEffectsManager;
+  private blood: BloodSystem;
+  private bladeTrail: BladeRibbonTrail;
+  private siegeFx: SiegePhysicsAndMusouFX | null = null;
+  private musouCd = 0;
+  private gateHitCooldown = 0;
+  private gateBreachAnnounced = false;
+  private bossReleased = false;
 
-  let s = chapterScenes.get(id);
-  if (!s) {
-    s = buildChapterScene(id as Parameters<typeof buildChapterScene>[0]);
-    scene.add(s.group);
-    chapterScenes.set(id, s);
-  }
-  s.setVisible(true);
-  arena.setBloodSurface(s.bloodGroup, s.playRadius);
-}
+  private fpRoot = new THREE.Group();
+  private fpPivot = new THREE.Group();
+  private fpWeapon: TKWeaponRig | null = null;
+  private fpArmRig: THREE.Group | null = null;
+  private fpShield: THREE.Group | null = null;
 
-/** the location a scripted encounter takes place in, or null for the cathedral */
-let encounterSceneId: string | null = null;
-field.setVisible(false);
+  private mode: ScreenMode = 'title';
+  private battleStarted = false;
+  private battleId: BattleId = 'hulao';
+  private roleId: RoleId = 'vanguard';
+  private weaponId: WeaponId = 'guandao';
+  private customSwordsmithId: string | undefined;
+  private avatarHeroId = 'guanyu';
+  private shieldStyle: ShieldStyleId = 'buckler';
+  private thirdPerson = false;
+  private playerAvatarRig: HeroCharacterRig | null = null;
+  private playerAvatarShield: THREE.Group | null = null;
+  private playerWalkPhase = 0;
+  private showcaseGroup = new THREE.Group();
+  private showcaseWeapon: TKWeaponRig | null = null;
+  private showcaseLight: THREE.PointLight | null = null;
+  private siegeAct: 1 | 2 | 3 | 4 = 1;
+  private gateBreachedCheckpoint = false;
+  private lastStandReady = true;
+  private bossDaisDropped = false;
+  private muted = false;
 
-// --- story mode: the prologue courtyard and the cutscene camera ---
-const courtyard = buildCourtyard(scene, { paving: pavingImage, plaster: plasterImage, wood: woodImage, roof: roofImage, pavingNormal, plasterNormal, woodNormal, roofNormal, pavingRoughness, plasterRoughness, woodRoughness, roofRoughness });
-courtyard.setVisible(false);
-const cinematic = new Cinematic(camera);
-const storyOverlay = new StoryOverlay(() => lang);
-/** the brother's face while he talks: jaw on the syllables, brow on the hard lines */
-let face: FacePerformance | null = null;
-const storyVoice = new StoryVoice();
-if (import.meta.env.DEV) {
-  // QA handle: lets the browser smoke test measure the real audio analyser and
-  // pin the post stack instead of guessing from screenshots.
-  (window as unknown as { __ironVow?: unknown }).__ironVow = {
-    post, storyVoice, cinematic,
-    // read-only QA probes (hud-qa.ts asserts distances from the real player
-    // position rather than hard-coding where the pell should be)
-    probePell: () => ({ pTip: pTip.clone(), pBase: pBase.clone(), player: playerPos.clone(), pell: arena.pell.position.clone(), tipSpeed: bladeState.tipSpeed }),
-    // QA only: drop the current duelist straight into the death state so the
-    // chapter card can be exercised without ten minutes of swordplay.
-    slayEnemy: () => { if (enemy.phase !== 'dead') { enemy.hp = 0; enemy.phase = 'dead'; enemy.root.rotation.x = -0.42; pendingWaveModalTimer = 0.05; } },
-  };
-}
-const voiceTracks = [narrator1, brother1, brother2, brother3, narrator2, brother4, narrator3];
-cinematic.onFocus = (amount) => post.setFocus(amount > 0.5);
-cinematic.onCue = (cue) => {
-  storyOverlay.showCue(cue);
-  if (!cue) { storyVoice.stop(); return; }
-  const track = voiceTracks[PROLOGUE_CUES.indexOf(cue)];
-  if (track) storyVoice.play(track, cue.who === '兄长');
-  if (cue.who === '兄长') {
-    const hard = /杀我|记住/.test(cue.zh) ? 1 : 0.3;
-    face?.speak(PROLOGUE_VOICE_SECONDS[PROLOGUE_CUES.indexOf(cue)] ?? 2.5, hard);
-  }
-};
+  private playerPos = new THREE.Vector3(0, 0, 22);
+  private playerYaw = 0; // 0 looks toward -Z (the Pass / Enemy!)
+  private playerPitch = -0.04;
+  private playerVel = new THREE.Vector3();
+  private hp = 145;
+  private maxHp = 145;
+  private stamina = 100;
+  private bravery = 52;
+  private stratCds: [number, number] = [0, 0];
+  private dodgeTimer = 0;
+  private dodgeCooldown = 0;
+  private dodgeDir = new THREE.Vector3();
+  private crossbowCd = 0;
+  private blade!: BladeActuatorState;
+  private feel: FeelParams = { ...DEFAULT_FEEL_PARAMS, chronosMinScale: 0.34 };
+  private isLmbDown = false;
+  private isRmbDown = false;
+  private duelLockEnabled = true; // Restored IRON VOW default: when enemy hero is close/dueling, 100% mouse drives blade!
+  private chronosEnabled = DIFFICULTY_SPECS.iron.chronosDefault; // v6.5: real-time 1.0x on 铁血/修罗 (still toggleable with [T]!)
+  private currentTimeScale = 1.0;
+  private slowMoTargetScale = 0.12;
+  private mouseActivityAccum = 0;
+  private lastMouseX = 0;
+  private lastMouseY = 0;
+  private hasLastMouse = false;
+  private lockGraceFrames = 0;
 
-const worldMap = new WorldMap(renderer.domElement);
-const qa = (window as unknown as { __ironVow?: Record<string, unknown> }).__ironVow;
-if (import.meta.env.DEV && qa) { qa.worldMap = worldMap; }
-const campUI = new CampaignUI(worldMap, {
-  onBattle: (id) => {
-    const enemy = worldMap.armies.find((a) => a.id === id);
-    if (enemy) beginEncounterBattle(enemy);
-  },
-  onRetreat: () => {},
-  onOpenBattlefield: () => {},
-});
-worldMap.setActive(false);
-if (import.meta.env.DEV && qa) { qa.campUI = campUI; }
-let mapMode = false;
-let mapBattleActive = false;
-let mapBattleEnemyTroops = 0;
+  private isCrouched = false;
+  private playerEyeHeight = 1.66;
+  private dashMomentumTimer = 0;
+  private bucklerCooldown = 0;
+  private bucklerParryWindow = 0;
+  private bucklerAnim = 0;
+  private riposteBonusTimer = 0;
+  private parryStreakDecayTimer = 0;
+  private playerHitInvuln = 0;
+  private chiburiCd = 0;
+  private heartbeatTimer = 0;
+  private swingTracking = false;
+  private swingPeakSpeed = 0;
+  private swingDidHit = false;
+  private playerCommitTimer = 0;
+  private telegraphCueRatio = -1;
 
-function toggleMapMode(): void {
-  mapMode = !mapMode;
-  worldMap.setActive(mapMode);
-  campUI.setActive(mapMode);
-  document.body.classList.toggle('campaign-mode', mapMode);
-  if (mapMode) {
-    document.exitPointerLock();
-  } else if (gameStarted && !mapBattleActive) {
-    requestSafePointerLock();
-  }
-}
+  private clashCooldown = 0;
+  private isDueling = false;
+  private duelTarget: HeroController | null = null;
 
-/** Leave the battlefield and hand the result back to the campaign board. */
-function enterField(): void {
-  arena.group.visible = false;
-  for (const l of arenaLights) l.visible = false;
-  field.setVisible(true);
-  arena.setBloodSurface(field.bloodGroup, field.playRadius);
-}
+  // ═══ v5.0: AAA 3D Time-Freeze Execution CG + 1P Warhorse Cavalry + Blade-Clash Struggle ═══
+  private execDirector!: ExecutionCinematicDirector;
+  private ougiStylePref: OugiStylePref = 'auto';
+  private ougiCooldown = 0;
+  private execPendingTarget: HeroController | null = null;
+  private execPendingIsKill = false;
+  private execIsPreview = false;
+  private execPrevArmyVis = true;
+  private execPrevDestructVis = true;
 
-function enterCourtyard(): void {
-  arena.group.visible = false;
-  for (const l of arenaLights) l.visible = false;
-  field.setVisible(false);
-  courtyard.setVisible(true);
-  arena.setBloodSurface(courtyard.bloodGroup, courtyard.playRadius);
-}
+  private horseId: HorseId = 'chitu';
+  private isMounted = false;
+  private horseSpeed = 0;
+  private horseHp = 118;
+  private horseMaxHp = 118;
+  private horseCooldown = 0;
+  private horseRig: FirstPersonWarhorseRig | null = null;
+  private horseYaw = 0;
+  private horseTrampleCd = 0;
+  private horseHeaveOffset = 0;
+  private execPendingDamage = 0;
 
-function leaveCourtyard(): void {
-  courtyard.setVisible(false);
-  arena.group.visible = true;
-  for (const l of arenaLights) l.visible = true;
-  arena.setBloodSurface(null, arena.arenaRadius - 0.3);
-}
+  private clashStruggleTimer = 0;
+  private clashStrugglePower = 0.5;
+  private clashStruggleHero: HeroController | null = null;
+  private clashStruggleCd = 0;
+  private qaFreezeRaf = false;
 
-let prologueDone = false;
-let prologueShots = PROLOGUE_SHOTS.map((shot) => ({ ...shot }));
-let storyLights: (() => void) | null = null;
+  private kills = 0;
+  private parries = 0;
+  private armorBreaks = 0;
+  private parryStreak = 0;
+  private battleElapsed = 0;
+  private hitstopTimer = 0;
+  private slowMoTimer = 0;
+  private shakeAmp = 0;
+  private cameraRoll = 0;
+  private swingCamRoll = 0;
+  private fovPunch = 0;
+  private cineDolly = 0;
 
-/** 序章：运镜过场 → 与兄长在园中对练。 */
-function storyOverlayActive(): boolean {
-  return cinematic.playing;
-}
+  // Original IRON VOW 3D ground cut-line telegraph arc + dynamic clash spark flash light
+  private telegraphArc: THREE.Mesh;
+  private telegraphArcMat: THREE.MeshBasicMaterial;
+  private clashFlashLight: THREE.PointLight;
 
-function startPrologue(): void {
-  prologueDone = false;
-  practiceMode = false;
-  duelLockEnabled = true;
-  gameStarted = true;
-  titleOverlay.classList.add('hidden');
-  applyLanguageUI();
-  enterCourtyard();
-  document.body.classList.add('cine-mode');
-  swordPivot.visible = false;
-  storyOverlay.setActive(true);
-  storyOverlay.showTitle('PROLOGUE', '', 'THE COURTYARD', 'THE NORTH · YEAR SEVEN', 5200);
-  // stage first: the actor's assembled eye line is what the final lens frames
-  prologueShots = PROLOGUE_SHOTS.map((shot) => ({ ...shot }));
-  stageBrother();
-  cinematic.play(prologueShots, PROLOGUE_CUES, finishPrologue);
-}
+  private planCamTarget = new THREE.Vector3(0, 0, -6);
+  private planCamDist = 112;
+  private armyScaleId: ArmyScaleId = 'grand';
+  private deployMode: DeployModeId = 'normal';
+  private rearGuardFellAnnounced = false;
+  private difficultyId: DifficultyId = 'iron';
+  private couchedHitCd = 0;
+  private wallScrapeCd = 0;
+  private cavalryBoomCd = 0;
+  private pendingSpearYankPos: THREE.Vector3 | null = null;
+  private dismemberCount = 0;
+  private grassWake: Array<{ x: number; z: number; r: number; s: number }> = [
+    { x: 9999, z: 9999, r: 1.8, s: 0 },
+    { x: 9999, z: 9999, r: 1.8, s: 0 },
+    { x: 9999, z: 9999, r: 1.8, s: 0 },
+  ];
+  private grassWakeIdx = 0;
+  private grassWakeLastX = 9999;
+  private grassWakeLastZ = 9999;
+  private grassWakeTimer = 0;
+  private planCamYaw = 0.0;
+  private planCamPitch = 0.86;
+  private raycaster = new THREE.Raycaster();
+  private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-/** 兄长此刻就站在桩边——镜头绕着的是人，不是空院子。 */
-function stageBrother(): void {
-  spawnWave(0, true);
-  enemy.root.visible = true;
-  enemy.trail.mesh.visible = false;
-  enemy.setTrainingWeapon(true);
-  enemy.setHelmVisible(false);
-  const p = courtyard.pell;
-  // stand a little off the pell, three-quarter to the camera
-  // stands west of the pell and turns to the final lens, whose sight line runs
-  // through him into the plum crown
-  enemy.position.set(p.x - 2.9, 0, p.z + 1.0);
-  enemy.facingYaw = 0.97;
-  enemy.root.position.copy(enemy.position);
-  enemy.root.rotation.y = enemy.facingYaw;
-  enemy.root.updateMatrixWorld(true);
-  face = new FacePerformance(enemy.headRig, enemy.headRig ? enemy.headRig.group : null);
-  updateEnemyHud();
-  // the final lens is built from where the rig actually put his eyes
-  if (enemy.headRig) {
-    const head = enemy.headRig.group.getWorldPosition(new THREE.Vector3());
-    head.y += 0.02;
-    prologueShots[prologueShots.length - 1] = closeUpShot(head, enemy.facingYaw);
-    storyLights?.();
-    storyLights = addCloseUpLights(courtyard.group, head, enemy.facingYaw + 0.16, 1);
-  }
-}
+  private qaCamOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
 
-function finishPrologue(): void {
-  if (!cinematic.playing && prologueDone) return;
-  encounter = FIRST_CHAPTER;
-  prologueDone = true;
-  face = null;
-  enemy.setHelmVisible(true);
-  storyLights?.();
-  storyLights = null;
-  storyVoice.stop();
-  storyOverlay.setActive(false);
-  document.body.classList.remove('cine-mode');
-  swordPivot.visible = true;
-  startNewRun(0);
-  showClashBanner(
-    t(`第一章 · ${encounter.title === FIRST_CHAPTER.title ? '与兄对练' : encounter.title}`, `${encounter.chapter} · ${encounter.title}`),
-    '#ffd88a'
-  );
-  requestSafePointerLock();
-}
+  private keys = new Set<string>();
+  private pointerLocked = false;
+  private simTime = 0;
+  private lastNow = performance.now();
+  private tmpBase = new THREE.Vector3();
+  private tmpTip = new THREE.Vector3();
+  private prevPlayerBase = new THREE.Vector3();
+  private prevPlayerTip = new THREE.Vector3();
+  private hasPrevPlayerSeg = false;
+  private tmpTipDir = new THREE.Vector3();
+  private tmpEdgeDir = new THREE.Vector3();
+  private tmpFlatDir = new THREE.Vector3();
+  private tmpSwordBasis = new THREE.Matrix4();
+  private tmpLockProj = new THREE.Vector3();
 
-/** 过场可跳过：Esc 或点击画面。 */
-function skipPrologue(): void {
-  if (!cinematic.playing) return;
-  cinematic.stop();
-  finishPrologue();
-}
-
-function leaveField(): void {
-  field.setVisible(false);
-  arena.group.visible = true;
-  for (const l of arenaLights) l.visible = true;
-  arena.setBloodSurface(null, arena.arenaRadius - 0.3);
-}
-
-let pendingSpoils: { loot: number; prisoners: number; factionZh: string; lordZh: string } | null = null;
-
-function endMapBattle(won: boolean): void {
-  mapBattleActive = false;
-  leaveField();
-  pendingSpoils = null;
-  if (mapBattleKind === 'assault') worldMap.resolveAssault(won);
-  else if (mapBattleKind === 'defence') worldMap.resolveDefence(won);
-  else {
-    const spoils = worldMap.resolvePlayerBattle(won);
-    if (spoils) {
-      pendingSpoils = spoils;
-    }
-  }
-  mapBattleKind = 'encounter';
-  crowd.clear();
-  pendingDeathModalTimer = 0;
-  if (!won) {
-    playerHp = Math.max(42, playerHp);
-    playerHpFill.style.width = `${playerHp}%`;
-    playerHpNum.textContent = `${Math.round(playerHp)}`;
-  }
-  mapMode = true;
-  worldMap.setActive(true);
-  campUI.setActive(true);
-  document.body.classList.add('campaign-mode');
-  document.exitPointerLock();
-  // the spoils of war, the way a campaign should end a fight
-  if (pendingSpoils) {
-    const sp = pendingSpoils;
-    pendingSpoils = null;
-    campUI.showSpoils(sp.loot, sp.prisoners, sp.factionZh, sp.lordZh, (choice) => {
-      worldMap.handlePrisoners(sp.prisoners, choice);
+  constructor() {
+    this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
     });
-  }
-}
-const audio = new ForgeAudioEngine();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.28;
 
-const fx = new CombatEffectsManager(
-  scene,
-  () => {
-    audio.playSteelClash(880, 0.35, false);
-  },
-  (bx, bz, scale) => {
-    arena.spawnBloodStain(bx, bz, scale);
-  }
-);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.06, 760);
+    this.scene.add(this.camera);
 
-// --- v0.4 Blood Physics: sticky blade coats, drips, slings, pools, gore ---
-const blood = new BloodSystem(scene, (bx, bz, scale) => {
-  arena.spawnBloodStain(bx, bz, scale);
-  if (scale > 0.95) blood.spawnPool(bx, bz, 0.28 + scale * 0.26);
-});
+    // fpRoot mirrors camera in camera-space (child of camera at origin) so fpPivot positions directly in IRON VOW basis!
+    this.fpRoot.position.set(0, 0, 0);
+    this.fpRoot.add(this.fpPivot);
+    this.camera.add(this.fpRoot);
 
-// --- Player State, Roguelite Vows & Run Chronicle Stats ---
-const feel: FeelParams = { ...DEFAULT_FEEL_PARAMS };
-
-let currentWeaponId: WeaponId = 'longsword';
-let currentWeapon: WeaponSpec = WEAPON_SPECS[currentWeaponId];
-let bladeState: BladeActuatorState = createBladeActuatorState(currentWeapon);
-
-const playerPos = new THREE.Vector3(0, 0, 3.8);
-const playerVel = new THREE.Vector3();
-let playerYaw = 0; // facing -Z toward opponent
-let playerEyeHeight = STAND_EYE_HEIGHT;
-let isCrouched = false;
-
-let duelLockEnabled = true; // Restored! Default ON so mouse purely drives sword arcs!
-
-let playerHp = 100;
-let playerStamina = 100;
-let dashCooldown = 0;
-let dashMomentumTimer = 0;
-let pommelCooldown = 0;
-let pommelBashAnim = 0;
-
-// Off-hand Forged Iron Buckler [E]
-let bucklerCooldown = 0;
-let bucklerParryWindow = 0;
-let bucklerAnim = 0;
-let riposteBonusTimer = 0;
-
-let parryStreak = 0;
-let parryStreakDecayTimer = 0;
-
-let gameStarted = false;
-let practiceMode = false;
-let chronosEnabled = true;
-let difficultyMult = 1.15;
-let currentWaveIndex = 0;
-let awaitingVowChoice = false;
-/**
- * The Forge Vow upgrade cards are cut with the tower (docs/STORY-DIRECTION.md):
- * growth now comes from the story, not from a three-card picker. The query stays
- * so the combat code keeps compiling; every upgrade tier reads as zero.
- */
-const activeVows = new Map<string, number>();
-const FORGE_VOW_POOL: { id: string; nameZh: string; nameEn: string; icon: string }[] = [];
-
-const runStats = {
-  maxWave: 1,
-  kills: 0,
-  severedCount: 0,
-  armorShattered: 0,
-  maxStreak: 0,
-  swordsBroken: 0,
-};
-
-function hasVow(id: string): number {
-  return activeVows.get(id) || 0;
-}
-
-// Time dilation & impact hitstop
-let currentTimeScale = 1.0;
-let hitstopTimer = 0;
-let slowMoTimer = 0;
-let slowMoTargetScale = 0.1;
-let cameraShake = 0;
-let cameraRoll = 0;
-let clashCooldown = 0;
-let pellHitCooldown = 0;
-let enemyBodyHitCooldown = 0;
-let playerHitInvuln = 0;
-let crowdKillFeedTimer = 0;
-let chiburiCooldown = 0;
-let elapsedSimTime = 0;
-
-// --- v0.4 博弈 (DUEL MIND) player-side state ---
-let playerRecklessness = 0; // 0..1: how mindlessly you are spamming
-let playerCommitTimer = 0; // over-extension after a whiffed full swing
-let swingPeakSpeed = 0;
-let swingDidHit = false;
-let swingTracking = false;
-let guardUp = false;
-let lastAttackSide = 0;
-let whiffPulse = 0;
-let telegraphCueRatio = -1;
-let parryCueShown = 0;
-let bleedingOnLens = 0;
-let chiburiFlickCd = 0;
-let lastAttackCue = 0;
-let lastHurtCue = 0;
-let heartbeatTimer = 0;
-let fovPunch = 0;
-let swingCamRoll = 0;
-let cineDolly = 0;
-let pendingWaveModalTimer = 0;
-let pendingDeathModalTimer = 0;
-
-// --- First-Person Held Weapon Rig, Gauntlets & Off-Hand Iron Buckler ---
-const fpRoot = new THREE.Group();
-scene.add(fpRoot);
-
-const swordPivot = new THREE.Group();
-fpRoot.add(swordPivot);
-
-const gauntletGroup = new THREE.Group();
-const rightHandMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(0.068, 0.088, 0.072),
-  matLib.armorPlateBlack
-);
-rightHandMesh.position.set(0, -0.055, 0);
-
-const leftHandMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(0.064, 0.084, 0.068),
-  matLib.armorPlateBlack
-);
-leftHandMesh.position.set(0, -0.155, 0.008);
-
-const cuffTrim = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.044, 0.05, 0.04, 10),
-  matLib.pommelBronze
-);
-cuffTrim.position.set(0, -0.105, 0);
-gauntletGroup.add(rightHandMesh, leftHandMesh, cuffTrim);
-swordPivot.add(gauntletGroup);
-
-// First-Person Forged Fluted Iron Buckler [E] on Left Forearm!
-const bucklerGroup = new THREE.Group();
-const bucklerDisc = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.165, 0.175, 0.016, 20),
-  matLib.armorPlateBright
-);
-bucklerDisc.rotation.x = Math.PI / 2;
-bucklerGroup.add(bucklerDisc);
-
-const bucklerRim = new THREE.Mesh(
-  new THREE.TorusGeometry(0.17, 0.012, 8, 24),
-  matLib.pommelBronze
-);
-bucklerGroup.add(bucklerRim);
-
-const bucklerUmbo = new THREE.Mesh(
-  new THREE.SphereGeometry(0.055, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  matLib.pommelBronze
-);
-bucklerUmbo.rotation.x = -Math.PI / 2;
-bucklerUmbo.position.z = -0.006;
-bucklerGroup.add(bucklerUmbo);
-
-const bucklerSpike = new THREE.Mesh(
-  new THREE.ConeGeometry(0.016, 0.055, 6),
-  matLib.bladeSteel
-);
-bucklerSpike.rotation.x = -Math.PI / 2;
-bucklerSpike.position.z = -0.065;
-bucklerGroup.add(bucklerSpike);
-
-bucklerGroup.position.set(-0.36, -0.30, -0.44);
-fpRoot.add(bucklerGroup);
-
-let playerWeaponRig: BuiltWeaponRig = buildHistoricalWeapon(currentWeaponId, matLib);
-swordPivot.add(playerWeaponRig.root);
-let playerBloodCoat = new BladeBloodCoat(
-  playerWeaponRig.bloodOverlay,
-  playerWeaponRig.steelMaterial,
-  blood.bladeSheet
-);
-let enemyBloodCoat: BladeBloodCoat | null = null;
-
-const playerRibbon = new BladeRibbonTrail(scene, 20, currentWeapon.trailColor);
-
-// --- v0.4 预兆弧形 (CUT-LINE FORECAST): the incoming danger zone, drawn in 3D ---
-const telegraphArcMat = new THREE.MeshBasicMaterial({
-  color: 0xffb058,
-  transparent: true,
-  opacity: 0,
-  side: THREE.DoubleSide,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  depthTest: false,
-});
-const telegraphArc = new THREE.Mesh(
-  new THREE.RingGeometry(0.62, 1.85, 48, 1, -0.62, 1.24),
-  telegraphArcMat
-);
-telegraphArc.rotation.x = -Math.PI / 2;
-telegraphArc.renderOrder = 5;
-telegraphArc.visible = false;
-scene.add(telegraphArc);
-
-// --- Enemy Duelist ---
-let enemy: EnemyDuelist = new EnemyDuelist(scene, matLib, buildWaveArchetype(0), difficultyMult);
-
-const prevPlayerBase = new THREE.Vector3();
-const prevPlayerTip = new THREE.Vector3();
-let hasPrevPositions = false;
-
-function equipWeapon(id: WeaponId): void {
-  const keepHalfSword = bladeState.halfSwording;
-  currentWeaponId = id;
-  currentWeapon = WEAPON_SPECS[id];
-
-  swordPivot.remove(playerWeaponRig.root);
-  playerWeaponRig = buildHistoricalWeapon(currentWeaponId, matLib);
-  swordPivot.add(playerWeaponRig.root);
-
-  bladeState = createBladeActuatorState(currentWeapon);
-  bladeState.halfSwording = keepHalfSword;
-  playerRibbon.clear();
-  hasPrevPositions = false;
-  playerBloodCoat = new BladeBloodCoat(
-    playerWeaponRig.bloodOverlay,
-    playerWeaponRig.steelMaterial,
-    blood.bladeSheet
-  );
-
-  document.querySelectorAll('.weapon-slot').forEach((btn) => {
-    const el = btn as HTMLButtonElement;
-    el.classList.toggle('active', el.dataset.weapon === id);
-  });
-
-  updatePlayerBladeHud();
-  showClashBanner(
-    t(
-      `◈ 佩剑切换 · ${currentWeapon.nameZh} (${currentWeapon.massKg.toFixed(2)} kg)`,
-      `◈ EQUIPPED · ${currentWeapon.nameEn} (${currentWeapon.massKg.toFixed(2)} kg)`
-    )
-  );
-}
-
-function restorePlayerBrokenSword(): void {
-  bladeState.isBroken = false;
-  bladeState.durability = currentWeapon.maxDurability;
-  playerWeaponRig.upperBladeGroup.visible = true;
-  playerWeaponRig.fractureCap.visible = false;
-  (playerWeaponRig.stressCracks.material as THREE.MeshBasicMaterial).opacity = 0;
-  updatePlayerBladeHud();
-}
-
-/**
- * ENDLESS towers are gone (docs/STORY-DIRECTION.md). A run is now one scripted
- * encounter: the story picks which duelist stands in the courtyard, and clearing
- * it ends the chapter instead of rolling into wave N+1.
- */
-interface StoryEncounter {
-  /** index into DUELIST_ROSTER, or an endless archetype for post-story duels */
-  archetypeIndex: number;
-  chapter: string;
-  title: string;
-  /** line played over the slow-mo kill */
-  slainLine: string;
-  /** which chapter location this takes place in; null = the cathedral */
-  sceneId: string | null;
-  /** the encounter the story hands you next, or null at the end of a chapter */
-  next: StoryEncounter | null;
-}
-
-/**
- * 第一幕：与兄对练 → 营地（第一把真剑）→ 水寨。
- * 后两段是本轮新做的场景，剧情台词先给最短的一版，等章节系统接上再扩写。
- */
-const CAMP_ENCOUNTER: StoryEncounter = {
-  archetypeIndex: 1,
-  chapter: 'CHAPTER II',
-  title: 'THE BORDER CAMP',
-  slainLine: 'Your first real blade. It does not feel like the stick.',
-  sceneId: 'camp',
-  next: null,
-};
-
-const RIVER_ENCOUNTER: StoryEncounter = {
-  archetypeIndex: 2,
-  chapter: 'CHAPTER III',
-  title: 'THE RIVER FORT',
-  slainLine: 'The water carries the blood away before you can look at it.',
-  sceneId: 'river-fort',
-  next: null,
-};
-
-const FIRST_CHAPTER: StoryEncounter = {
-  archetypeIndex: 0,
-  chapter: 'CHAPTER I',
-  title: 'SPAR WITH YOUR BROTHER',
-  slainLine: 'You have learned to mean it.',
-  sceneId: null,
-  next: CAMP_ENCOUNTER,
-};
-CAMP_ENCOUNTER.next = RIVER_ENCOUNTER;
-
-let encounter: StoryEncounter = FIRST_CHAPTER;
-/** true once the end-of-chapter card is up; the loop then freezes */
-let chapterEnded = false;
-
-function spawnWave(waveIdx: number, clearFloorRelics: boolean): void {
-  currentWaveIndex = Math.max(0, waveIdx);
-  runStats.maxWave = Math.max(runStats.maxWave, currentWaveIndex + 1);
-
-  enemy.dispose(scene);
-  if (clearFloorRelics) {
-    fx.clearSeveredShards();
-    blood.clearFloor();
-    bleedingOnLens = 0;
-    playerRecklessness = 0;
-    playerCommitTimer = 0;
-    swingTracking = false;
-  }
-
-  const arch = buildWaveArchetype(encounter.archetypeIndex);
-  enemy = new EnemyDuelist(scene, matLib, arch, difficultyMult);
-  enemy.root.visible = !practiceMode;
-  enemy.trail.mesh.visible = !practiceMode;
-  enemyBloodCoat = new BladeBloodCoat(
-    enemy.weaponRig.bloodOverlay,
-    enemy.weaponRig.steelMaterial,
-    blood.bladeSheet
-  );
-
-  hasPrevPositions = false;
-  riposteBonusTimer = 0;
-  parryStreak = 0;
-  updateStreakHud();
-  updateEnemyHud();
-}
-
-// --- Language Switcher ---
-function applyLanguageUI(): void {
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  const compact: Array<[string, string, string]> = [
-    ['lock-mode-text-compact', '锁定', 'LOCK'],
-    ['time-mode-text-compact', '时流', 'FLOW'],
-    ['grip-mode-text-compact', '握法', 'GRIP'],
-  ];
-  for (const [id, zh, en] of compact) {
-    const el = document.getElementById(id);
-    if (el) el.textContent = t(zh, en);
-  }
-  // Icon prefixes inside the corner pills are bare text nodes, not elements:
-  // swap them here so they follow the same no-emoji rule as every other label.
-  for (const [id, glyph] of [
-    ['lock-pill', '◎'],
-    ['time-pill', '◇'],
-    ['grip-pill', '◈'],
-  ] as const) {
-    const pill = document.getElementById(id);
-    const first = pill?.firstChild;
-    if (first && first.nodeType === Node.TEXT_NODE) {
-      const text = first.nodeValue ?? '';
-      const cut = text.indexOf(' ');
-      if (cut > 0) first.nodeValue = `${glyph}${text.slice(cut)}`;
-    }
-  }
-  const langLabel = lang === 'zh' ? '◑ 中文 / EN' : '◑ EN / 中文';
-  document.getElementById('btn-lang')!.textContent = langLabel;
-  const titleLang = document.getElementById('btn-title-lang');
-  if (titleLang) titleLang.textContent = langLabel;
-  document.getElementById('title-eyebrow')!.textContent = t('序章 · 园中', 'PROLOGUE · THE COURTYARD');
-  const pills = document.querySelectorAll('#title-pills span');
-  const pillCopy = [
-    t('◆ 线性剧情 · 一场决斗一段故事', '◆ A linear story — every duel is a scene'),
-    t('◆ 可见对手的面容与表情', '◆ Face-to-face duels with expressive opponents'),
-    t('◆ 物理驱动的钢刃与战斗反馈', '◆ Physics-driven steel and visceral combat'),
-    t('◆ 关于兄弟、野心与代价的故事', '◆ A story of brothers, ambition and its price'),
-  ];
-  pills.forEach((pill, i) => { pill.textContent = pillCopy[i] ?? ''; });
-  document.getElementById('lbl-diff')!.textContent = t('💀 难度:', '💀 TIER:');
-  const diffBtns = document.querySelectorAll('.diff-btn');
-  const diffLabels = lang === 'zh' ? ['骑士', '硬核', '炼狱'] : ['Knight', 'Hardcore', 'Inferno'];
-  diffBtns.forEach((b, i) => {
-    b.textContent = diffLabels[i];
-  });
-
-  lockModeText.textContent = duelLockEnabled
-    ? t('决斗锁定对手', 'LOCKED ON')
-    : t('自由环顾视角', 'FREE LOOK');
-  timeModeText.textContent = chronosEnabled
-    ? t('CHRONOS 战术慢镜', 'CHRONOS TACTICAL')
-    : t('REALTIME 1:1 实战', 'REALTIME 1:1');
-  gripModeText.textContent = bladeState.halfSwording
-    ? t('半剑握刃破甲', 'HALBSCHWERT')
-    : t('标准握剑', 'STANDARD GRIP');
-
-  document.getElementById('lbl-hp')!.textContent = t('生命 VITALITY', 'VITALITY HP');
-  document.getElementById('lbl-stamina')!.textContent = t('挥剑体力 STAMINA', 'SWING STAMINA');
-  document.getElementById('lbl-blade')!.textContent = t('我方剑刃 BLADE', 'MY BLADE');
-  lblMindEl.textContent = t('心境 COMPOSURE', 'COMPOSURE');
-  if (document.getElementById('vow-heading')) {
-    // (vow modal copy is refreshed on open)
-  }
-
-  document.querySelectorAll('.weapon-slot').forEach((slot) => {
-    const n = slot.querySelector('.slot-name') as HTMLElement;
-    const m = slot.querySelector('.slot-mass') as HTMLElement;
-    if (n) n.textContent = lang === 'zh' ? n.dataset.zh! : n.dataset.en!;
-    if (m) m.textContent = lang === 'zh' ? m.dataset.zh! : m.dataset.en!;
-  });
-
-  document.getElementById('controls-hint-box')!.innerHTML =
-    lang === 'zh'
-      ? `<span><b>F</b> 锁定对手 · <b>左键+甩鼠</b> 重劈 / 迎刃真弹反</span>
-         <span><b>E</b> 铁拳盾脆响弹反 · <b>G</b> 振血甩刀</span>
-         <span><b>Ctrl</b> 下蹲躲高斩 + <b>右键</b> 潜身刺下盘</span>
-         <span><b>X</b> 半剑破甲 · <b>1-6</b> 换兵器 · 盯住<b>预兆弧光</b>与<b>弹反环</b></span>`
-      : `<span><b>F</b> Target Lock · <b>LMB+Flick</b> Heavy Cut / True Parry</span>
-         <span><b>E</b> Buckler Flash Parry · <b>G</b> Chiburi Blood-Fling</span>
-         <span><b>Ctrl</b> Duck High Cuts + <b>RMB</b> Low Groin Pierce</span>
-         <span><b>X</b> Half-Sword · <b>1-6</b> Weapons · Watch the <b>cut arc</b> &amp; <b>parry ring</b></span>`;
-
-  document.getElementById('title-sub')!.textContent = t('烬 铁 誓 约', 'ASHES & STEEL');
-  document.getElementById('title-desc')!.textContent = t(
-    '一段关于兄弟、责任与刀剑的故事。从故事开始的庭院踏出第一步。',
-    'A story of brothers, duty and the blade. Begin in the courtyard where it all started.'
-  );
-  document.getElementById('btn-start-duel')!.textContent = t(
-    '⚔ 开启无尽血誓连战 (WAVE 1 → ∞)',
-    'BEGIN THE STORY'
-  );
-  document.getElementById('btn-start-duel')!.insertAdjacentHTML('afterbegin', '<i class="fx" aria-hidden="true">✕</i>');
-  document.getElementById('btn-start-boss')!.textContent = t(
-    '档案决斗 · 灰烬巨像',
-    'ARCHIVE DUEL · THE ASHEN COLOSSUS'
-  );
-  document.getElementById('btn-start-pell')!.textContent = t(
-    '练习场',
-    'PRACTICE YARD'
-  );
-  document.getElementById('title-tip')!.innerHTML =
-    lang === 'zh'
-      ? `<b>全新大招提示</b>：默认已开启<b>决斗锁定对手 [F]</b>，放心大幅甩鼠挥剑！敌刀劈来瞬间按 <b>[E] 祭出左手小圆拳盾</b>可打出清脆金钟弹反、直接震碎 BOSS 霸体并开启<b>红光处决暴击窗</b>！对无盔敌人重斩颈部将直接触发 <b>0.07x 慢镜枭首飞头</b>！`
-      : `<b>COMBAT MASTERY</b>: <b>Target-Lock [F]</b> keeps your eyes on the knight so 100% of mouse motion drives your blade! Tap <b>[E] Iron Buckler</b> right as steel swings in to shatter Boss Poise &amp; open a <b>Crimson Riposte</b>! Cleave unhelmed necks for <b>3D Slow-Mo Decapitations</b>!`;
-
-  renderActiveVowPills();
-  updateEnemyHud();
-  updatePlayerBladeHud();
-  // The campaign board owns its own copy; keep it on the same language.
-  campUI.setLanguage(lang);
-}
-
-function toggleLanguage(): void {
-  lang = lang === 'zh' ? 'en' : 'zh';
-  applyLanguageUI();
-  storyOverlay.setSkipHint(storyOverlayActive());
-}
-document.getElementById('btn-lang')?.addEventListener('click', toggleLanguage);
-document.getElementById('btn-title-lang')?.addEventListener('click', toggleLanguage);
-
-// --- Banner & Screen Flash Helpers ---
-let bannerTimeout = 0;
-function showClashBanner(text: string, highlightColor = '#ffe1a8'): void {
-  clashBanner.textContent = text;
-  clashBanner.style.color = highlightColor;
-  clashBanner.classList.add('visible');
-  window.clearTimeout(bannerTimeout);
-  bannerTimeout = window.setTimeout(() => {
-    clashBanner.classList.remove('visible');
-  }, 1450);
-}
-
-let fxTimeout = 0;
-function triggerScreenFlash(kind: 'parry-flash' | 'hurt-flash' | 'armor-break-flash'): void {
-  screenFx.classList.remove('parry-flash', 'hurt-flash', 'armor-break-flash');
-  void screenFx.offsetWidth;
-  screenFx.classList.add(kind);
-  window.clearTimeout(fxTimeout);
-  fxTimeout = window.setTimeout(() => {
-    screenFx.classList.remove('parry-flash', 'hurt-flash', 'armor-break-flash');
-  }, 210);
-}
-
-function triggerImpactSlowMo(durationRealSec: number, scale: number, hitstopSec = 0.032): void {
-  hitstopTimer = Math.max(hitstopTimer, hitstopSec);
-  slowMoTimer = Math.max(slowMoTimer, durationRealSec);
-  slowMoTargetScale = scale;
-  document.body.classList.add('slowmo-cine');
-}
-
-function updateStreakHud(): void {
-  runStats.maxStreak = Math.max(runStats.maxStreak, parryStreak);
-  if (parryStreak >= 2) {
-    streakBadge.textContent = t(
-      `✦ 连环真弹反 STREAK x${parryStreak}`,
-      `✦ PARRY STREAK x${parryStreak}`
+    // 3D Cut-Line Telegraph Forecast Arc (shows incoming enemy general swing reach & timing on the ground!)
+    this.telegraphArcMat = new THREE.MeshBasicMaterial({
+      color: 0xffb058,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+    });
+    this.telegraphArc = new THREE.Mesh(
+      new THREE.RingGeometry(0.65, 2.05, 48, 1, -0.68, 1.36),
+      this.telegraphArcMat
     );
-    streakBadge.classList.remove('hidden');
-  } else {
-    streakBadge.classList.add('hidden');
+    this.telegraphArc.renderOrder = 5;
+    this.telegraphArc.visible = false;
+    this.scene.add(this.telegraphArc);
+
+    // Intense transient spark flash light right at blade clash point!
+    this.clashFlashLight = new THREE.PointLight(0xffdd94, 0, 14, 1.8);
+    this.scene.add(this.clashFlashLight);
+
+    this.postfx = new PostFX(this.renderer, this.scene, this.camera);
+    this.mats = createTKMaterialBank(this.renderer, 'dusk_pass');
+
+    this.fx = new CombatEffectsManager(this.scene);
+    this.blood = new BloodSystem(this.scene, (x, z, sc) => this.battlefield?.addBloodSplat(x, z, sc));
+    this.bladeTrail = new BladeRibbonTrail(this.scene, 14, 0xf2d394);
+
+    this.hud = new ThreeKingdomsHUD({
+      onSelectBattle: (id) => {
+        if (this.battleId !== id) {
+          this.battleId = id;
+          this.rebuildBattle(id);
+        }
+        this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+        this.saveProfile();
+      },
+      onSelectRole: (id) => {
+        this.applyRole(id);
+        this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+        this.saveProfile();
+      },
+      onSelectWeapon: (id, customSw) => {
+        this.weaponId = id;
+        this.customSwordsmithId = customSw;
+        this.equipPlayerWeapon(id, customSw, true);
+        this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+        this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, false, this.horseId, this.ougiStylePref);
+        this.saveProfile();
+      },
+      onSelectAvatar: (heroId) => {
+        const hp = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[heroId];
+        if (!hp) return;
+        this.avatarHeroId = heroId;
+        this.rebuildPlayerArmAndAvatar();
+        this.audio.playWarDrum(1, 0.24);
+        this.hud.pushCallout(`【换装】已穿戴：${hp.nameZh} 战甲`, '#ffe59c', 1.25);
+        this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, false, this.horseId, this.ougiStylePref);
+        this.saveProfile();
+      },
+      onSelectShield: (style) => {
+        this.shieldStyle = style;
+        this.rebuildShieldMesh();
+        this.rebuildPlayerAvatarShield();
+        this.audio.playSteelClash(520, 0.55, false, 0);
+        const label = style === 'none' ? '双手无盾' : style === 'han_lacquer' ? '汉军彩漆盾' : style === 'bronze_tower' ? '鎏金青铜大盾' : '玄铁腕盾';
+        this.hud.pushCallout(`【换装】副手已切换：${label}`, '#ffe59c', 1.2);
+        this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, false, this.horseId, this.ougiStylePref);
+        this.saveProfile();
+      },
+      onSelectHorse: (horseId) => {
+        this.horseId = horseId;
+        const spec = WARHORSE_SPECS[horseId];
+        this.horseMaxHp = spec.maxHp;
+        this.horseHp = spec.maxHp;
+        this.rebuildHorseRig();
+        this.audio.playHorseWhistleAndNeigh();
+        this.hud.pushCallout(`【名驹】已更换坐骑：${spec.nameZh}（战中按 [H] 唤马）`, '#ffe59c', 1.35);
+        this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, false, this.horseId, this.ougiStylePref);
+        this.saveProfile();
+      },
+      onSelectArmyScale: (scaleId) => {
+        if (!(scaleId in ARMY_SCALE_SPECS) || scaleId === this.armyScaleId) return;
+        this.armyScaleId = scaleId;
+        this.saveProfile();
+        this.rebuildBattle(this.battleId);
+        const sp = ARMY_SCALE_SPECS[scaleId];
+        this.audio.playWarDrum(2, 0.4);
+        this.hud.pushCallout(`【兵力规模】已切换：${sp.labelZh}（总阵势 ${sp.approxTotalZh}）`, '#ffe59c', 1.6);
+      },
+      onSelectDeployMode: (mode) => {
+        this.setDeployMode(mode, true);
+      },
+      onSelectDifficulty: (diffId) => {
+        this.setDifficulty(diffId, true);
+      },
+      onSelectOugiStyle: (pref) => {
+        this.ougiStylePref = pref;
+        const label = pref === 'auto' ? '自动匹配专属奥义' : OUGI_CATALOG[pref].titleZh;
+        this.audio.playWarDrum(1, 0.25);
+        this.hud.pushCallout(`【奥义】已设定水墨终结演出：${label}`, '#ffd57e', 1.25);
+        this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, false, this.horseId, this.ougiStylePref);
+        this.saveProfile();
+      },
+      onPreviewOugi: (style) => {
+        this.audio.unlock();
+        this.startExecutionCinematic(style, null, true, true);
+      },
+      onToggleHorse: () => {
+        const was = this.isMounted;
+        this.toggleMountHorse();
+        if (!was && this.isMounted) this.voice.onManualMount(this.buildVoiceContext());
+      },
+      onTriggerExecution: () => this.triggerOugiExecution(),
+      onRespawnCheckpoint: () => this.respawnAtGateCheckpoint(),
+      onEnterCouncil: () => {
+        this.audio.unlock();
+        this.exitPointerLock();
+        this.execDirector.forceCancel();
+        this.battleStarted = false;
+        this.rebuildBattle(this.battleId);
+        this.mode = 'council';
+        if (this.army) this.army.sandTableGroup.visible = false;
+        this.fpRoot.visible = false;
+        if (this.fpShield) this.fpShield.visible = false;
+        if (this.horseRig) this.horseRig.root.visible = false;
+        if (this.playerAvatarRig) this.playerAvatarRig.root.visible = false;
+        this.voice.stopAll();
+        this.hud.setScreen('council');
+        this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+      },
+      onQuickBattle: () => {
+        this.audio.unlock();
+        this.audio.playWarDrum(2, 0.45);
+        this.audio.playBattleHorn(136, 1.3);
+        this.battleStarted = false;
+        this.rebuildBattle(this.battleId);
+        this.enterPlaying(true);
+      },
+      onBackToTitle: () => {
+        this.mode = 'title';
+        this.fpRoot.visible = false;
+        if (this.fpShield) this.fpShield.visible = false;
+        if (this.playerAvatarRig) this.playerAvatarRig.root.visible = false;
+        if (this.army) this.army.sandTableGroup.visible = false;
+        this.voice.stopAll();
+        this.hud.setScreen('title');
+      },
+      onStartPlanning: () => {
+        this.audio.unlock();
+        this.audio.playRallyGong();
+        this.enterPlanning(false);
+      },
+      onStartBattle: () => {
+        this.audio.unlock();
+        if (!this.battleStarted) {
+          this.audio.playWarDrum(3, 0.48);
+          this.audio.playBattleHorn(132, 1.45);
+        } else {
+          this.audio.playWarDrum(1, 0.32);
+        }
+        this.enterPlaying(!this.battleStarted);
+      },
+      onTogglePlanning: () => {
+        if (this.mode === 'playing') this.enterPlanning(true);
+        else if (this.mode === 'planning') this.enterPlaying(false);
+      },
+      onSelectSquad: (idxOrAll) => {
+        if (!this.army) return;
+        this.army.selectSquad(idxOrAll);
+        if (this.mode === 'planning') {
+          this.army.refreshSandTableOverlay(this.hasForesight());
+          this.hud.renderPlanningControls(this.army, this.hasForesight());
+        }
+      },
+      onIssueOrder: (o) => {
+        if (!this.army) return;
+        this.army.issueOrderToSelected(o);
+        this.audio.playWarDrum(1, 0.28);
+        if (this.mode === 'planning') {
+          this.army.refreshSandTableOverlay(this.hasForesight());
+          this.hud.renderPlanningControls(this.army, this.hasForesight());
+        } else {
+          this.hud.pushAlert(`传令全阵：${ORDER_DEFS[o].nameZh}！`, `ORDER: ${ORDER_DEFS[o].nameEn}!`, 'info', 2.2);
+        }
+      },
+      onIssueFormation: (f) => {
+        if (!this.army) return;
+        this.army.issueFormationToSelected(f);
+        this.audio.playRallyGong();
+        if (this.mode === 'planning') {
+          this.army.refreshSandTableOverlay(this.hasForesight());
+          this.hud.renderPlanningControls(this.army, this.hasForesight());
+        } else {
+          this.hud.pushAlert(`变阵：${FORMATION_DEFS[f].nameZh}！`, `FORMATION: ${FORMATION_DEFS[f].nameEn}!`, 'info', 2.2);
+        }
+      },
+      onApplyPreset: (presetId) => {
+        if (!this.army) return;
+        const pr = TACTIC_PRESETS.find((x) => x.id === presetId);
+        if (!pr) return;
+        this.army.applyPreset(pr.apply(this.army.getAllySquads().length), !this.battleStarted);
+        this.audio.playRallyGong();
+        this.army.refreshSandTableOverlay(this.hasForesight());
+        this.hud.renderPlanningControls(this.army, this.hasForesight());
+      },
+      onCastStratagem: (slot) => this.castStratagem(slot),
+      onCastMusou: () => this.castPlayerMusou(),
+      onChallengeDuel: () => this.toggleOfficerDuel(),
+      onToggleMute: () => {
+        this.muted = !this.muted;
+        this.audio.setMuted(this.muted);
+        this.voice.setMuted(this.muted);
+        this.hud.setMuteLabel(this.muted);
+      },
+      onReplay: () => {
+        this.battleStarted = false;
+        this.rebuildBattle(this.battleId);
+        this.enterPlanning(false);
+      },
+      onNextBattle: () => {
+        const order: BattleId[] = BATTLE_ORDER;
+        const next = order[(order.indexOf(this.battleId) + 1) % order.length];
+        this.battleId = next;
+        this.battleStarted = false;
+        this.rebuildBattle(next);
+        this.enterPlanning(false);
+      },
+      onArmoryToggled: (open) => {
+        if (open) {
+          this.exitPointerLock();
+          this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson);
+          this.refreshArmoryShowcase();
+        }
+        this.showcaseGroup.visible = open;
+      },
+    });
+
+    this.execDirector = new ExecutionCinematicDirector(this.scene, this.mats, {
+      onTimeStop: () => this.audio.playOugiTimeStop(),
+      onWhoosh: () => this.audio.playCloseDodgeWhoosh(),
+      onInkSlash: () => this.audio.playOugiInkSlash(),
+      onSteelRing: (hz) => this.audio.playSteelClash(hz, 0.82, true, 0),
+      onDrum: (hits, vol) => this.audio.playWarDrum(hits, vol),
+      onSealStamp: () => this.audio.playOugiSealStamp(),
+    });
+
+    this.applyRole('vanguard');
+    this.loadSavedProfile();
+    this.rebuildBattle(this.battleId);
+    this.rebuildHorseRig();
+    this.bindInput();
+    this.exposeQAHook();
+
+    this.fpRoot.visible = false;
+    this.hud.setScreen('title');
+    this.loop();
   }
-}
 
-function updateZoneBadge(
-  el: HTMLSpanElement,
-  labelZh: string,
-  labelEn: string,
-  hp: number,
-  maxHp: number,
-  broken: boolean
-): void {
-  const label = lang === 'zh' ? labelZh : labelEn;
-  el.classList.remove('intact', 'dented', 'broken');
-  if (broken || hp <= 0) {
-    el.classList.add('broken');
-    el.textContent = t(`💥 ${label}已碎`, `💥 ${label} GONE`);
-  } else if (hp < maxHp * 0.62) {
-    el.classList.add('dented');
-    el.textContent = `⚡ ${label} ${Math.ceil((hp / maxHp) * 100)}%`;
-  } else {
-    el.classList.add('intact');
-    el.textContent = `◆ ${label}`;
-  }
-}
-
-function updateEnemyHud(): void {
-  if (practiceMode) {
-    enemyTierTag.textContent = 'PRACTICE PELL';
-    enemyNameEl.textContent = t('圣堂试剑栎木桩 · OAKEN PELL', 'SANCTUM OAKEN PELL');
-    enemySwordStatusEl.textContent = t('自由试招 (已解锁自由视角)', 'FREE PRACTICE');
-    enemyHpFill.style.width = '100%';
-    enemyArmorFill.style.width = '0%';
-    enemyBladeFill.style.width = '100%';
-    azHelmEl.textContent = t('🪵 左侧木桩', '🪵 Oak Pell');
-    azCuirassEl.textContent = t('[E] 拳盾弹反', '[E] Buckler');
-    azRPaulEl.textContent = t('[X] 半剑点刺', '[X] Half-Sword');
-    azLPaulEl.textContent = t('[Ctrl] 潜身刺', '[Ctrl] Low Lunge');
-    if (enemyIntentEl) enemyIntentEl.textContent = '';
-    return;
-  }
-
-  // One encounter per chapter, so there is no wave counter to show any more.
-  const isBoss = encounter.archetypeIndex >= DUELIST_ROSTER.length - 1;
-  enemyTierTag.textContent = `${encounter.chapter}${isBoss ? ' · DUEL' : ''}`;
-  enemyNameEl.textContent =
-    lang === 'zh'
-      ? `${enemy.archetype.titleZh} · ${enemy.archetype.titleEn}`
-      : enemy.archetype.titleEn;
-
-  const hpPct = Math.max(0, (enemy.hp / enemy.maxHp) * 100);
-  enemyHpFill.style.width = `${hpPct.toFixed(1)}%`;
-
-  const armorPct = Math.max(0, enemy.getTotalArmorRatio() * 100);
-  enemyArmorFill.style.width = `${armorPct.toFixed(1)}%`;
-
-  const maxEnemySwordDur =
-    enemy.weaponSpec.maxDurability * (1 + (enemy.archetype.tier - 1) * 0.22);
-
-  if (enemy.armSevered) {
-    enemySwordStatusEl.textContent = t('🩸 持剑右臂已斩断！', '🩸 SWORD-ARM SEVERED!');
-    enemySwordStatusEl.style.color = '#ff7b7b';
-    enemyBladeFill.style.width = '0%';
-  } else if (enemy.bladeState.isBroken) {
-    enemySwordStatusEl.textContent = t('⚡ 敌剑已断！乘胜枭首', '⚡ ENEMY SWORD SHATTERED!');
-    enemySwordStatusEl.style.color = '#ffcf70';
-    enemyBladeFill.style.width = '0%';
-  } else {
-    const bPct = Math.max(0, Math.round((enemy.bladeState.durability / maxEnemySwordDur) * 100));
-    enemySwordStatusEl.textContent = t(`敌刃 ${bPct}%`, `STEEL ${bPct}%`);
-    enemySwordStatusEl.style.color = '#9db2ce';
-    enemyBladeFill.style.width = `${bPct}%`;
-  }
-
-  updateZoneBadge(azHelmEl, '头盔', 'Helm', enemy.armor.helm.hp, enemy.armor.helm.maxHp, enemy.armor.helm.broken);
-  updateZoneBadge(azCuirassEl, '胸甲', 'Cuirass', enemy.armor.cuirass.hp, enemy.armor.cuirass.maxHp, enemy.armor.cuirass.broken);
-  updateZoneBadge(azRPaulEl, '右肩', 'R.Pauldron', enemy.armor.rightPauldron.hp, enemy.armor.rightPauldron.maxHp, enemy.armor.rightPauldron.broken);
-  updateZoneBadge(azLPaulEl, '左肩', 'L.Pauldron', enemy.armor.leftPauldron.hp, enemy.armor.leftPauldron.maxHp, enemy.armor.leftPauldron.broken);
-
-  // --- v0.4 DUEL INTENT READOUT: you can see him thinking ---
-  let intentText = '';
-  let intentColor = '#9db2ce';
-  switch (enemy.intent) {
-    case 'bait':
-      intentText = t('🎣 故意卖破绽 · 别抢刀！', '🎣 BAITING — DO NOT BITE');
-      intentColor = '#ffb26a';
-      break;
-    case 'read':
-      intentText = t('👁 他读懂了你的连招', '👁 HE READ YOUR PATTERN');
-      intentColor = '#ff8a5c';
-      break;
-    case 'punish':
-      intentText = t('⚡ 抓你破绽·反斩', '⚡ PUNISHING YOUR WHIFF');
-      intentColor = '#ff6a4a';
-      break;
-    case 'recover':
-      intentText = t('🫁 换气破绽 · 现在压上去！', '🫁 HE IS OUT OF BREATH — PRESS!');
-      intentColor = '#9ef0ff';
-      break;
-    case 'pressure':
-      intentText = t('⚔ 压步逼近', '⚔ PRESSING IN');
-      intentColor = '#ffd27d';
-      break;
-    default:
-      intentText = t('🔍 试探你的架势', '🔍 PROBING YOUR GUARD');
-      intentColor = '#9db2ce';
-  }
-  enemyIntentEl.textContent = intentText;
-  enemyIntentEl.style.color = intentColor;
-  enemyIntentEl.style.opacity = enemy.breath < 0.3 ? '1' : '0.85';
-}
-
-function updatePlayerBladeHud(): void {
-  const pct = bladeState.isBroken
-    ? 0
-    : Math.max(0, Math.round((bladeState.durability / currentWeapon.maxDurability) * 100));
-  playerBladeFill.style.width = `${pct}%`;
-  playerBladePct.textContent = bladeState.isBroken
-    ? t('已折断 [按R重铸]', 'BROKEN [Press R]')
-    : `${pct}%`;
-
-  const durRatio = bladeState.durability / currentWeapon.maxDurability;
-  (playerWeaponRig.stressCracks.material as THREE.MeshBasicMaterial).opacity = bladeState.isBroken
-    ? 0
-    : Math.max(0, (0.72 - durRatio) * 1.25);
-}
-
-// --- Roguelite FORGE VOW Selection System ---
-function renderActiveVowPills(): void {
-  activeVowsBar.innerHTML = '';
-  for (const [id, count] of activeVows.entries()) {
-    const def = FORGE_VOW_POOL.find((v) => v.id === id);
-    if (!def) continue;
-    const pill = document.createElement('span');
-    pill.className = 'vow-mini-pill';
-    const title = lang === 'zh' ? def.nameZh : def.nameEn;
-    pill.textContent = `${def.icon} ${title}${count > 1 ? ` x${count}` : ''}`;
-    activeVowsBar.appendChild(pill);
-  }
-}
-
-function openForgeVowModal(): void {
-  awaitingVowChoice = true;
-  chapterEnded = true;
-  if (document.pointerLockElement) {
+  private saveProfile(): void {
     try {
-      document.exitPointerLock();
+      const payload = {
+        battleId: this.battleId,
+        roleId: this.roleId,
+        weaponId: this.weaponId,
+        customSwordsmithId: this.customSwordsmithId ?? null,
+        avatarHeroId: this.avatarHeroId,
+        shieldStyle: this.shieldStyle,
+        horseId: this.horseId,
+        ougiStylePref: this.ougiStylePref,
+        armyScaleId: this.armyScaleId,
+        deployMode: this.deployMode,
+        difficultyId: this.difficultyId,
+      };
+      localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      // ignore
+      /* ignore private-mode quota errors */
     }
   }
 
-  // Heal +35 HP after surviving a duel!
-  playerHp = Math.min(100, playerHp + 35);
-  playerStamina = 100;
-  playerHpFill.style.width = `${playerHp}%`;
-  playerHpNum.textContent = `${Math.round(playerHp)}`;
-  if (bladeState.isBroken) {
-    restorePlayerBrokenSword();
-  } else {
-    bladeState.durability = Math.min(
-      currentWeapon.maxDurability,
-      bladeState.durability + currentWeapon.maxDurability * 0.4
-    );
-    updatePlayerBladeHud();
-  }
-
-  document.getElementById('vow-eyebrow')!.textContent = `${encounter.chapter} · COMPLETE`;
-  document.getElementById('vow-heading')!.textContent = encounter.slainLine;
-  document.getElementById('vow-tip')!.innerHTML = encounter.next
-    ? t(
-        `下一站：<b>${encounter.next.title}</b> · <b>[R] 继续</b>`,
-        `Next: <b>${encounter.next.title}</b> · <b>[R] to continue</b>`
-      )
-    : t('本章结束 · <b>[R] 再战一场</b>', 'End of chapter · <b>[R] duel again</b>');
-
-  vowChoicesEl.innerHTML = '';
-  vowModal.classList.remove('hidden');
-}
-
-/**
- * Close the chapter card: step into the next scripted encounter if the story has
- * one, otherwise replay this one (that is the end of the currently written arc).
- */
-function closeChapterCard(): void {
-  if (!awaitingVowChoice) return;
-  awaitingVowChoice = false;
-  chapterEnded = false;
-  vowModal.classList.add('hidden');
-  encounter = encounter.next ?? encounter;
-  startNewRun(0);
-  showClashBanner(`${encounter.chapter} · ${encounter.title}`, '#ffe1a8');
-  requestSafePointerLock();
-}
-
-function openRunSummaryModal(): void {
-  if (document.pointerLockElement) {
+  private loadSavedProfile(): void {
     try {
-      document.exitPointerLock();
+      const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof d.battleId === 'string' && d.battleId in BATTLE_DEFS) {
+        this.battleId = d.battleId as BattleId;
+      }
+      if (typeof d.roleId === 'string' && d.roleId in ROLE_DEFS) {
+        this.roleId = d.roleId as RoleId;
+        const r = ROLE_DEFS[this.roleId];
+        this.maxHp = r.maxHp;
+        this.hp = r.maxHp;
+      }
+      if (typeof d.avatarHeroId === 'string' && d.avatarHeroId in HERO_PROFILES) {
+        this.avatarHeroId = d.avatarHeroId;
+      }
+      if (typeof d.shieldStyle === 'string') {
+        this.shieldStyle = d.shieldStyle as ShieldStyleId;
+      }
+      if (typeof d.horseId === 'string' && d.horseId in WARHORSE_SPECS) {
+        this.horseId = d.horseId as HorseId;
+        this.horseMaxHp = WARHORSE_SPECS[this.horseId].maxHp;
+        this.horseHp = this.horseMaxHp;
+      }
+      if (typeof d.ougiStylePref === 'string') {
+        this.ougiStylePref = d.ougiStylePref as OugiStylePref;
+      }
+      if (typeof d.armyScaleId === 'string' && d.armyScaleId in ARMY_SCALE_SPECS) {
+        this.armyScaleId = d.armyScaleId as ArmyScaleId;
+      }
+      if (d.deployMode === 'normal' || d.deployMode === 'solo') {
+        this.deployMode = d.deployMode;
+      }
+      if (typeof d.difficultyId === 'string' && d.difficultyId in DIFFICULTY_SPECS) {
+        this.difficultyId = d.difficultyId as DifficultyId;
+        this.chronosEnabled = DIFFICULTY_SPECS[this.difficultyId].chronosDefault;
+      }
+      if (typeof d.weaponId === 'string' && d.weaponId in WEAPON_SPECS) {
+        const sw = typeof d.customSwordsmithId === 'string' ? d.customSwordsmithId : undefined;
+        this.weaponId = d.weaponId as WeaponId;
+        this.customSwordsmithId = sw;
+        this.equipPlayerWeapon(this.weaponId, sw, false);
+      }
+      this.rebuildPlayerArmAndAvatar();
+      this.hud.syncLoadoutState(
+        this.weaponId,
+        this.customSwordsmithId,
+        this.avatarHeroId,
+        this.shieldStyle,
+        false,
+        this.horseId,
+        this.ougiStylePref
+      );
     } catch {
-      // ignore
+      /* ignore malformed storage */
     }
   }
-  document.getElementById('sum-title')!.textContent = t(
-    `誓约陨落 · 鏖战至第 ${currentWaveIndex + 1} 阶`,
-    `FALLEN IN GLORY · REACHED WAVE ${currentWaveIndex + 1}`
-  );
-  document.getElementById('sum-wave')!.textContent = `${currentWaveIndex + 1}`;
-  document.getElementById('sum-kills')!.textContent = `${runStats.kills}`;
-  document.getElementById('sum-decap')!.textContent = `${runStats.severedCount}`;
-  document.getElementById('sum-armor')!.textContent = `${runStats.armorShattered}`;
-  document.getElementById('sum-streak')!.textContent = `x${runStats.maxStreak}`;
-  document.getElementById('sum-swords')!.textContent = `${runStats.swordsBroken}`;
-  document.getElementById('btn-sum-retry')!.textContent = t(
-    '⚔ 重新踏入无尽血誓 [R]',
-    '⚔ NEW BLOOD OATH RUN [R]'
-  );
-  document.getElementById('btn-sum-copy')!.textContent = t(
-    '📋 复制战报分享 (Reddit / X)',
-    '📋 COPY BATTLE CHRONICLE'
-  );
-  summaryModal.classList.remove('hidden');
-}
 
-// --- Input Handling (Pointer Lock + Safe Fallback) ---
-const keys: Record<string, boolean> = {};
-let lmbHeld = false;
-let rmbHeld = false;
-let pointerLocked = false;
-let lastMouseX = window.innerWidth * 0.5;
-let lastMouseY = window.innerHeight * 0.5;
-let mouseActivityAccum = 0;
+  private rebuildHorseRig(): void {
+    if (this.horseRig) {
+      this.scene.remove(this.horseRig.root);
+      this.horseRig = null;
+    }
+    this.horseRig = buildFirstPersonWarhorse(this.horseId, this.mats);
+    this.horseRig.root.visible = this.isMounted && this.mode === 'playing' && !this.execDirector?.active;
+    this.scene.add(this.horseRig.root);
+  }
 
-function requestSafePointerLock(): void {
-  try {
-    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-      const promise = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-      if (promise && typeof promise.catch === 'function') {
-        promise.catch(() => {});
+  private toggleMountHorse(force?: boolean): void {
+    if (this.mode !== 'playing' || this.execDirector?.active) return;
+    const wantMount = force !== undefined ? force : !this.isMounted;
+    if (wantMount === this.isMounted) return;
+    if (wantMount) {
+      if (this.horseCooldown > 0) {
+        this.hud.pushCallout(`战马整备中 (${Math.ceil(this.horseCooldown)}s)`, '#ffbe82', 0.9);
+        return;
+      }
+      const spec = WARHORSE_SPECS[this.horseId];
+      this.horseMaxHp = spec.maxHp;
+      if (this.horseHp < spec.maxHp * 0.35) this.horseHp = spec.maxHp;
+      this.isMounted = true;
+      this.isCrouched = false;
+      this.horseYaw = this.playerYaw;
+      this.horseSpeed = Math.max(this.horseSpeed, 4.5);
+      if (!this.horseRig) this.rebuildHorseRig();
+      if (this.horseRig) this.horseRig.root.visible = true;
+      this.audio.playHorseWhistleAndNeigh();
+      this.siegeFx?.spawnSlamRing(new THREE.Vector3(this.playerPos.x, this.playerPos.y + 0.14, this.playerPos.z), 3.1, 0xe2c288, 0.42);
+      this.fovPunch = Math.max(this.fovPunch, 6);
+      this.hud.pushCallout(`【铁骑破阵】上马：${spec.nameZh}！（WASD 独立控马 · 锁定仅转视角 · SHIFT 冲锋）`, '#ffe599', 1.6);
+    } else {
+      this.isMounted = false;
+      this.horseSpeed = 0;
+      this.horseHeaveOffset = 0;
+      if (this.horseRig) this.horseRig.root.visible = false;
+      this.audio.playHoofBeat(0.5);
+      this.hud.pushCallout('【翻身下马】步战迎敌！', '#d8e8ff', 0.95);
+    }
+  }
+
+  /** Strict low-HP execution threshold: only genuine 残血 qualifies for free instant-kill execution! */
+  private getExecuteThreshold(h: HeroController): number {
+    return h.isBoss ? 0.28 : 0.32;
+  }
+
+  private findExecutionTarget(): { hero: HeroController | null; isFreeExecute: boolean } {
+    let bestExec: HeroController | null = null;
+    let bestExecD = 9.5;
+    let bestAny: HeroController | null = null;
+    let bestAnyD = 18.5;
+    for (const h of this.foeHeroes) {
+      if (!h.alive || h.daisHoldY !== null) continue;
+      if (this.battlefield && !this.battlefield.gateOpen && h.pos.z < this.battlefield.gateZ - 1.0 && this.playerPos.z > this.battlefield.gateZ) {
+        continue;
+      }
+      const d = h.pos.distanceTo(this.playerPos);
+      // STRICT 残血 check — ordinary light hits/staggers at high HP NEVER unlock free execution!
+      const isTrueLowHp = h.hp / Math.max(1, h.maxHp) <= this.getExecuteThreshold(h);
+      if (isTrueLowHp && d < bestExecD) {
+        bestExecD = d;
+        bestExec = h;
+      }
+      if (d < bestAnyD) {
+        bestAnyD = d;
+        bestAny = h;
       }
     }
-  } catch {
-    // Fallback works cleanly
-  }
-}
-
-document.addEventListener('pointerlockchange', () => {
-  pointerLocked = document.pointerLockElement === canvas;
-  if (pointerLocked) {
-    // When the lock engages the cursor is warped to the centre of the canvas.
-    // Browsers report that warp as one large movementX/Y on the next event,
-    // which used to whip the sword to the floor the instant a duel began.
-    // Swallow movement for the first few frames after the handover.
-    lockGraceFrames = 6;
-  }
-});
-
-let lockGraceFrames = 0;
-
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-canvas.addEventListener('mousedown', (e) => {
-  if (mapMode) return;
-  if (!gameStarted || awaitingVowChoice || !summaryModal.classList.contains('hidden')) return;
-  audio.unlock();
-  const labOpen = !document.getElementById('feel-lab')?.classList.contains('hidden');
-  if (!labOpen && !pointerLocked) {
-    requestSafePointerLock();
-  }
-  if (e.button === 0) {
-    lmbHeld = true;
-  } else if (e.button === 2) {
-    rmbHeld = true;
-  }
-  lastMouseX = e.clientX;
-  lastMouseY = e.clientY;
-});
-
-window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) lmbHeld = false;
-  if (e.button === 2) rmbHeld = false;
-});
-
-window.addEventListener('mousemove', (e) => {
-  if (!gameStarted || awaitingVowChoice) return;
-  const labOpen = !document.getElementById('feel-lab')?.classList.contains('hidden');
-  if (labOpen && !pointerLocked) return;
-
-  let dx = 0;
-  let dy = 0;
-  if (pointerLocked) {
-    if (lockGraceFrames > 0) { lockGraceFrames--; return; }
-    dx = e.movementX || 0;
-    dy = e.movementY || 0;
-    // A trusted, real hand never moves the mouse 400 px between two frames;
-    // a lock handover, a tab refocus or a remote-desktop jump can. Dropping
-    // those spikes keeps the blade where the player left it.
-    if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
-  } else {
-    dx = e.clientX - lastMouseX;
-    dy = e.clientY - lastMouseY;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
+    if (bestExec) return { hero: bestExec, isFreeExecute: true };
+    return { hero: bestAny, isFreeExecute: false };
   }
 
-  feedMouseSwingInput(
-    bladeState,
-    dx * (lmbHeld ? 1.25 : 0.96),
-    dy * (lmbHeld ? 1.25 : 0.96),
-    feel,
-    1 / 60
-  );
-
-  // Only turn camera manually when Target-Lock is OFF (or in Practice Pell / after enemy dies)
-  const activelyLocked = duelLockEnabled && !practiceMode && enemy.phase !== 'dead';
-  if (!activelyLocked) {
-    if (Math.abs(bladeState.target.x) > 0.62 || !lmbHeld) {
-      playerYaw -= dx * 0.0011 * feel.mouseSensitivity;
+  private triggerOugiExecution(): void {
+    if (this.mode !== 'playing' || this.execDirector.active) return;
+    const { hero, isFreeExecute } = this.findExecutionTarget();
+    if (!hero) {
+      this.hud.pushCallout('附近无可处决敌将（靠近敌将再按 [R]）', '#ffcf94', 1.0);
+      return;
     }
-  }
-
-  mouseActivityAccum = Math.min(1.5, mouseActivityAccum + Math.hypot(dx, dy) * 0.018);
-});
-
-function toggleDuelLock(): void {
-  duelLockEnabled = !duelLockEnabled;
-  lockModeText.textContent = duelLockEnabled
-    ? t('决斗锁定对手', 'LOCKED ON')
-    : t('自由环顾视角', 'FREE LOOK');
-  lockModeText.style.color = duelLockEnabled ? '#ffe1a8' : '#9db2ce';
-  showClashBanner(
-    duelLockEnabled
-      ? t('🎯 已锁定对手 · 鼠标 100% 专注控剑挥砍！', '🎯 TARGET LOCKED · 100% MOUSE BLADE CONTROL!')
-      : t('👁 已切换自由视角 · 再次按 [F] 重新锁定对手', '👁 FREE LOOK ENABLED · PRESS [F] TO LOCK ON')
-  );
-}
-
-function toggleHalfSwording(): void {
-  bladeState.halfSwording = !bladeState.halfSwording;
-  audio.unlock();
-  audio.playPommelBash();
-  gripModeText.textContent = bladeState.halfSwording
-    ? t('半剑握刃破甲', 'HALBSCHWERT')
-    : t('标准握剑', 'STANDARD GRIP');
-  gripModeText.style.color = bladeState.halfSwording ? '#ffe1a8' : '#d9a75c';
-  showClashBanner(
-    bladeState.halfSwording
-      ? t(
-          '🗡 半剑架势 [Halbschwert] · 左手握刃 突刺破甲+85%',
-          '🗡 HALBSCHWERT GRIP · +85% THRUST ARMOR PENETRATION'
-        )
-      : t('⚔ 标准双手握剑 · 大开大合挥斩距离全开', '⚔ STANDARD TWO-HANDED GRIP · FULL CLEAVE REACH'),
-    '#ffe1a8'
-  );
-}
-
-/**
- * [E] Off-Hand Forged Iron Buckler Flash Parry & Shield Rim Bash!
- */
-function triggerBucklerAction(): void {
-  if (bucklerCooldown > 0 || playerStamina < 14) {
-    if (playerStamina < 14) {
-      showClashBanner(t('⚠ 体力不足，无法祭出铁拳盾！', '⚠ LOW STAMINA FOR BUCKLER!'), '#ff8e7a');
-    }
-    return;
-  }
-
-  const saintStacks = hasVow('buckler_saint');
-  bucklerCooldown = 0.78;
-  bucklerAnim = 1.0;
-  bucklerParryWindow = 0.28 + saintStacks * 0.11;
-  playerStamina = Math.max(0, playerStamina - 14);
-  audio.unlock();
-
-  if (!practiceMode && enemy.phase !== 'dead') {
-    const toEnemy = new THREE.Vector3().subVectors(enemy.position, playerPos);
-    toEnemy.y = 0;
-    const dist = toEnemy.length();
-
-    // If enemy is already mid-swing in range -> IMMEDIATE BUCKLER FLASH PARRY!
-    if (enemy.phase === 'swing' && dist < 2.45) {
-      executeBucklerFlashParry();
+    const hpPct = Math.ceil((hero.hp / Math.max(1, hero.maxHp)) * 100);
+    const thrPct = Math.round(this.getExecuteThreshold(hero) * 100);
+    if (!isFreeExecute && (this.bravery < 85 || this.ougiCooldown > 0)) {
+      this.hud.pushCallout(
+        this.ougiCooldown > 0
+          ? `${hero.profile.nameZh} 尚余 ${hpPct}% 气血 · 奥义冷却 ${Math.ceil(this.ougiCooldown)}s（削至 ≤${thrPct}% 可免费必杀！）`
+          : `${hero.profile.nameZh} 尚余 ${hpPct}% 气血 — 削至 ≤${thrPct}% 免费必杀，或满 85 斗气重创！`,
+        '#ffca80',
+        1.5
+      );
       return;
     }
 
-    // Otherwise if right in their face (< 1.92m) and they aren't swinging -> Shield Rim Bash!
-    if (dist < 1.92 && enemy.phase !== 'swing') {
-      const pushDir = toEnemy.normalize();
-      enemy.applyPommelBashStagger(pushDir);
-      audio.playPommelBash();
+    // Heavy non-lethal Ougi scales with difficulty; true low-HP execute is ALWAYS guaranteed lethal!
+    const diff = DIFFICULTY_SPECS[this.difficultyId];
+    const heavyDmg = Math.min(
+      diff.ougiNonLethalCap,
+      Math.round(Math.max(150, hero.maxHp * diff.ougiNonLethalRatio))
+    );
+    const willKill = isFreeExecute || hero.hp <= heavyDmg;
+    this.execPendingDamage = willKill ? Math.ceil(hero.hp) + 999 : heavyDmg;
 
-      const targetZone: ArmorZoneId = !enemy.armor.helm.broken ? 'helm' : 'cuirass';
-      const z = enemy.armor[targetZone];
-      const bashDmg = 28 * (1 + hasVow('anvil_breaker') * 0.45);
-      if (!z.broken) {
-        z.hp -= bashDmg;
-        if (z.hp <= 0) {
-          const piece = enemy.detachArmorPiece(targetZone);
-          if (piece) {
-            runStats.armorShattered++;
-            fx.spawnSeveredBlade(piece.shardGroup, piece.worldPos, piece.worldQuat, pushDir);
-            audio.playArmorShatter();
-            triggerScreenFlash('armor-break-flash');
-            triggerImpactSlowMo(0.32, feel.clashSlowMoScale, 0.045);
-            showClashBanner(
-              t(`💥 拳盾重锤砸飞敌方${piece.pieceNameZh}！`, `💥 BUCKLER BASH SHATTERED ARMOR!`),
-              '#ffd27d'
-            );
+    if (!isFreeExecute) {
+      this.bravery = Math.max(0, this.bravery - 85);
+      this.ougiCooldown = 16.0;
+    } else {
+      this.ougiCooldown = 0;
+    }
+    const style = resolveOugiStyle(this.ougiStylePref, this.weaponId, this.avatarHeroId, this.customSwordsmithId);
+    this.startExecutionCinematic(style, hero, willKill, false);
+  }
+
+  private startExecutionCinematic(
+    style: OugiStyleId,
+    targetHero: HeroController | null,
+    isKill: boolean,
+    isPreview: boolean
+  ): void {
+    this.exitPointerLock();
+    this.execPendingTarget = targetHero;
+    this.execPendingIsKill = isKill;
+    this.execIsPreview = isPreview;
+    this.clashStruggleTimer = 0;
+    this.clashStruggleHero = null;
+    this.playerHitInvuln = 12.0;
+
+    // 100% TIME-FREEZE ISOLATION: hide all real troops/props/FP arms so ZERO soldiers can photobomb or clip!
+    if (this.army) {
+      this.execPrevArmyVis = this.army.group.visible;
+      this.army.group.visible = false;
+    }
+    if (this.siegeFx) {
+      this.execPrevDestructVis = this.siegeFx.group.visible;
+      this.siegeFx.group.visible = false;
+      this.siegeFx.hideAllTelegraphs();
+    }
+    this.fpRoot.visible = false;
+    if (this.fpShield) this.fpShield.visible = false;
+    if (this.horseRig) this.horseRig.root.visible = false;
+    if (this.playerAvatarRig) this.playerAvatarRig.root.visible = false;
+    this.telegraphArc.visible = false;
+    for (const h of [...this.allyHeroes, ...this.foeHeroes]) h.setWorldVisible(false);
+
+    const hudEl = document.getElementById('screen-hud');
+    if (hudEl) hudEl.style.opacity = '0';
+
+    // Select dramatic hero profile matching the Ougi storyboard so Guan Yu always has his iconic red iron face & long beard!
+    const execHeroId =
+      style === 'dragon'
+        ? 'guanyu'
+        : style === 'spear'
+          ? 'zhaoyun'
+          : style === 'crimson'
+            ? 'lubu'
+            : this.avatarHeroId;
+    const execWeaponId: WeaponId =
+      style === 'dragon'
+        ? 'guandao'
+        : style === 'spear'
+          ? 'silver_spear'
+          : style === 'crimson'
+            ? 'fangtian'
+            : this.weaponId;
+    const execSw = style === 'overlord' ? this.customSwordsmithId : undefined;
+    const victimProfile =
+      targetHero && !(isPreview && targetHero.profile.id === execHeroId)
+        ? targetHero.profile
+        : execHeroId === 'lubu'
+          ? HERO_PROFILES.xiahoudun
+          : HERO_PROFILES.huaxiong;
+
+    // Anchor on wide-open flat stone avenue in front of the fortress (away from walls & camp tents — CoD / Doom paired anti-clipping rule!)
+    const gx = 0;
+    const gz = this.battlefield ? this.battlefield.gateZ + 22 : -18;
+    const gy = this.battlefield ? this.battlefield.heightAt(gx, gz) : 0;
+
+    this.execDirector.start(this.camera, {
+      style,
+      attackerHeroId: execHeroId,
+      attackerWeaponId: execWeaponId,
+      attackerCustomSw: execSw,
+      victimProfile,
+      stagePos: new THREE.Vector3(gx, gy, gz),
+      stageYaw: this.playerYaw,
+      isKill,
+      onComplete: () => this.finishExecutionCinematic(),
+    });
+    this.voice.onPlayerExecute(this.buildVoiceContext());
+  }
+
+  private finishExecutionCinematic(): void {
+    // Restore world visibility cleanly — NEVER resurrect already-cleared dead hero models!
+    if (this.army) this.army.group.visible = this.execPrevArmyVis;
+    if (this.siegeFx) this.siegeFx.group.visible = this.execPrevDestructVis;
+    for (const h of [...this.allyHeroes, ...this.foeHeroes]) {
+      h.setWorldVisible(!h.corpseCleared);
+    }
+    const hudEl = document.getElementById('screen-hud');
+    if (hudEl) hudEl.style.opacity = '1';
+
+    if (this.mode === 'playing') {
+      this.fpRoot.visible = true;
+      if (this.fpShield) this.fpShield.visible = this.shieldStyle !== 'none';
+      if (this.horseRig) this.horseRig.root.visible = this.isMounted;
+    }
+    this.camera.fov = 64;
+    this.camera.updateProjectionMatrix();
+    this.playerHitInvuln = 1.25;
+
+    if (!this.execIsPreview && this.execPendingTarget && this.execPendingTarget.alive) {
+      const target = this.execPendingTarget;
+      const diff = DIFFICULTY_SPECS[this.difficultyId];
+      const dmg = this.execPendingDamage > 0
+        ? this.execPendingDamage
+        : this.execPendingIsKill
+          ? Math.ceil(target.hp) + 999
+          : Math.min(diff.ougiNonLethalCap, Math.round(Math.max(150, target.maxHp * diff.ougiNonLethalRatio)));
+      const res = target.executeFromOugi(dmg, this.execPendingIsKill);
+      if (!res.killed && target.isMounted) target.damageMount(diff.ougiMountDmg);
+      const burstOrigin = target.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
+      this.siegeFx?.spawnMusouDome(burstOrigin, res.killed ? 9.5 : 7.8, res.killed ? 0xd91822 : 0xff6b2a);
+      this.siegeFx?.spawnSlamRing(target.pos.clone().add(new THREE.Vector3(0, 0.25, 0)), 11.5, 0xffd26a, 0.72);
+      if (res.killed) {
+        // Dramatic dark-ink & cinder burst where the executed general vanishes (zero lingering headless body!)
+        this.siegeFx?.spawnCrater(target.pos.x, target.pos.z, 3.2, 0xb80e18);
+        this.siegeFx?.spawnDebrisBurst(target.pos.x, target.pos.y + 0.9, target.pos.z, 0, 0, 14, 'brazier', 7.8);
+      }
+      this.army?.launchSoldiersInRadius('ally', target.pos, 9.0, 110, 14.0, 8.5, true);
+      const healAmt = res.killed ? diff.ougiHealKill : diff.ougiHealHeavy;
+      this.hp = Math.min(this.maxHp, this.hp + healAmt);
+      this.stamina = 100;
+      if (res.killed) {
+        this.bravery = Math.min(100, this.bravery + 20);
+      }
+      this.shakeAmp = 0.48;
+      this.hud.pushCallout(
+        res.killed
+          ? `【水墨绝杀】${target.profile.nameZh} 伏诛！(+${healAmt}气血 · 敌军士气大崩！)`
+          : `【奥义重创】${target.profile.nameZh} -${res.appliedDamage} 气血！(剩余 ${Math.ceil(target.hp)})`,
+        res.killed ? '#ffe69a' : '#ffcf88',
+        2.3
+      );
+      if (this.army && !res.killed) {
+        this.army.foeMorale = Math.max(0, this.army.foeMorale - 8);
+      }
+    }
+    this.execPendingTarget = null;
+    this.execPendingDamage = 0;
+    this.execPendingIsKill = false;
+    this.execIsPreview = false;
+  }
+
+  private hasForesight(): boolean {
+    return this.roleId === 'strategist';
+  }
+
+  private roleHasShield(): boolean {
+    return this.roleId === 'sentinel' || Boolean(WEAPON_SPECS[this.weaponId].withShield);
+  }
+
+  private isHoldingCrossbow(): boolean {
+    return this.weaponId === 'crossbow' && !this.customSwordsmithId;
+  }
+
+  private applyRole(id: RoleId): void {
+    this.roleId = id;
+    const role = ROLE_DEFS[id];
+    this.maxHp = role.maxHp;
+    this.hp = role.maxHp;
+    this.weaponId = role.primaryWeapon;
+    this.customSwordsmithId = undefined;
+    this.avatarHeroId = role.avatarHero;
+    this.shieldStyle = role.id === 'sentinel' ? 'han_lacquer' : 'buckler';
+    this.equipPlayerWeapon(this.weaponId, undefined, false);
+    this.rebuildPlayerArmAndAvatar();
+    this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson);
+  }
+
+  private rebuildPlayerArmAndAvatar(): void {
+    const profile = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[this.avatarHeroId] ?? HERO_PROFILES.guanyu;
+    if (this.fpArmRig) {
+      this.fpArmRig.parent?.remove(this.fpArmRig);
+    }
+    this.fpArmRig = buildFirstPersonArmRig(this.mats, profile.robeColor);
+    this.fpPivot.add(this.fpArmRig);
+
+    if (this.playerAvatarRig) {
+      this.scene.remove(this.playerAvatarRig.root);
+      this.playerAvatarRig.weapon.dispose();
+      this.playerAvatarRig = null;
+      this.playerAvatarShield = null;
+    }
+    const rig = buildHeroGeneral(profile, this.mats);
+    // Swap player's 3rd-person rig weapon to match the currently equipped 62-weapon model!
+    const oldW = rig.weapon;
+    const parent = oldW.root.parent;
+    if (parent) parent.remove(oldW.root);
+    oldW.dispose();
+    const newW = createTKWeaponRig(this.weaponId, this.mats, {
+      swordsmithOverrideId: this.customSwordsmithId,
+      shieldColor: profile.robeColor,
+      forHero: true,
+    });
+    newW.root.position.set(0, -0.31, 0.025);
+    newW.root.rotation.set(Math.PI * 0.42, 0, 0);
+    if (parent) parent.add(newW.root);
+    (rig as { weapon: TKWeaponRig }).weapon = newW;
+    rig.root.visible = this.mode === 'playing' && this.thirdPerson;
+    this.scene.add(rig.root);
+    this.playerAvatarRig = rig;
+    this.rebuildPlayerAvatarShield();
+  }
+
+  private rebuildPlayerAvatarShield(): void {
+    if (!this.playerAvatarRig) return;
+    if (this.playerAvatarShield) {
+      this.playerAvatarShield.parent?.remove(this.playerAvatarShield);
+      this.playerAvatarShield = null;
+    }
+    if (this.isHoldingCrossbow()) return;
+    const sh = buildShieldByStyle(this.shieldStyle, this.mats, BATTLE_DEFS[this.battleId].allyColor);
+    if (sh) {
+      sh.position.set(0.08, -0.18, 0.05);
+      sh.rotation.set(0.1, Math.PI * 0.45, 0);
+      this.playerAvatarRig.lElbow.add(sh);
+      this.playerAvatarShield = sh;
+    }
+  }
+
+  private rebuildShieldMesh(): void {
+    if (this.fpShield) {
+      this.fpShield.parent?.remove(this.fpShield);
+      this.fpShield = null;
+    }
+    if (this.isHoldingCrossbow()) return;
+    const sh = buildShieldByStyle(this.shieldStyle, this.mats, BATTLE_DEFS[this.battleId].allyColor);
+    if (!sh) return;
+    this.fpShield = sh;
+    this.fpShield.position.set(-0.42, -0.34, -0.42);
+    this.fpShield.rotation.set(0.28, 0.56, 0.05);
+    this.fpShield.visible = this.mode === 'playing' && !this.thirdPerson && !this.qaCamOverride && !this.isHoldingCrossbow();
+    this.camera.add(this.fpShield);
+  }
+
+  private refreshArmoryShowcase(): void {
+    if (!this.showcaseGroup.parent) {
+      this.showcaseGroup.position.set(-0.58, -0.02, -1.65);
+      this.showcaseLight = new THREE.PointLight(0xffe1a8, 4.2, 6.0, 1.4);
+      this.showcaseLight.position.set(0.6, 0.9, 1.2);
+      this.showcaseGroup.add(this.showcaseLight);
+      this.showcaseGroup.visible = false;
+      this.camera.add(this.showcaseGroup);
+    }
+    if (this.showcaseWeapon) {
+      this.showcaseGroup.remove(this.showcaseWeapon.root);
+      this.showcaseWeapon.dispose();
+      this.showcaseWeapon = null;
+    }
+    const swRig = createTKWeaponRig(this.weaponId, this.mats, {
+      swordsmithOverrideId: this.customSwordsmithId,
+      shieldColor: BATTLE_DEFS[this.battleId].allyColor,
+      forHero: true,
+    });
+    swRig.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(swRig.root);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+    const maxDim = Math.max(0.55, size.x, size.y, size.z);
+    const fitScale = THREE.MathUtils.clamp(0.88 / maxDim, 0.24, 0.92);
+    const holder = new THREE.Group();
+    swRig.root.position.set(-center.x, -center.y, -center.z);
+    holder.scale.setScalar(fitScale);
+    holder.rotation.set(0.14, 0, -0.44);
+    holder.add(swRig.root);
+    this.showcaseGroup.position.set(-0.32, -0.02, -1.92);
+    this.showcaseGroup.add(holder);
+    this.showcaseWeapon = {
+      ...swRig,
+      root: holder,
+      dispose: () => swRig.dispose(),
+    };
+  }
+
+  private toggleThirdPerson(): void {
+    this.thirdPerson = !this.thirdPerson;
+    if (this.playerAvatarRig) {
+      this.playerAvatarRig.root.visible = this.mode === 'playing' && this.thirdPerson;
+    }
+    if (this.mode === 'playing') {
+      this.fpRoot.visible = !this.thirdPerson && !this.qaCamOverride;
+      if (this.fpShield) this.fpShield.visible = !this.thirdPerson && !this.qaCamOverride && !this.isHoldingCrossbow();
+    }
+    this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson);
+    this.hud.pushCallout(
+      this.thirdPerson ? '【视角】已切换 · 过肩第三人称无双视角 [P]' : '【视角】已切换 · 第一人称沉浸剑斗 [P]',
+      '#ffe59c',
+      1.2
+    );
+  }
+
+  private cycleWeapon(step: 1 | -1): void {
+    const tkIds = Object.keys(WEAPON_SPECS) as WeaponId[];
+    const swList = getArmorySwordsmithCatalog();
+    const total = tkIds.length + swList.length;
+    let idx = this.customSwordsmithId
+      ? tkIds.length + Math.max(0, swList.findIndex((x) => x.id === this.customSwordsmithId))
+      : Math.max(0, tkIds.indexOf(this.weaponId));
+    idx = (idx + step + total) % total;
+    if (idx < tkIds.length) {
+      this.weaponId = tkIds[idx];
+      this.customSwordsmithId = undefined;
+    } else {
+      this.customSwordsmithId = swList[idx - tkIds.length].id;
+    }
+    this.equipPlayerWeapon(this.weaponId, this.customSwordsmithId, true);
+    this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson);
+  }
+
+  private equipPlayerWeapon(id: WeaponId, customSwordsmithId?: string, announce = false): void {
+    if (this.fpWeapon) {
+      this.fpWeapon.root.parent?.remove(this.fpWeapon.root);
+      this.fpWeapon.dispose();
+    }
+    this.fpWeapon = createTKWeaponRig(id, this.mats, {
+      swordsmithOverrideId: customSwordsmithId,
+      shieldColor: BATTLE_DEFS[this.battleId].allyColor,
+      forHero: true,
+    });
+    const isPole = this.fpWeapon.spec.category === 'polearm';
+    // Only pull polearms slightly back — short swords, katanas, daggers & axes stay clearly centered in frame!
+    this.fpWeapon.root.scale.setScalar(isPole ? 0.90 : 1.04);
+    this.fpWeapon.root.position.set(0, isPole ? -0.30 : 0.04, 0);
+    this.fpPivot.add(this.fpWeapon.root);
+    const keepHalf = this.blade?.halfSwording ?? false;
+    this.blade = createBladeActuatorState(this.fpWeapon.spec);
+    this.blade.halfSwording = keepHalf;
+    this.hasPrevPlayerSeg = false;
+    this.bladeTrail.clear();
+    this.rebuildShieldMesh();
+
+    // Update live 3rd-person player avatar held weapon!
+    if (this.playerAvatarRig) {
+      const oldW = this.playerAvatarRig.weapon;
+      const parent = oldW.root.parent;
+      if (parent) parent.remove(oldW.root);
+      oldW.dispose();
+      const nextW = createTKWeaponRig(id, this.mats, {
+        swordsmithOverrideId: customSwordsmithId,
+        shieldColor: ((HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[this.avatarHeroId] ?? HERO_PROFILES.guanyu).robeColor,
+        forHero: true,
+      });
+      nextW.root.position.set(0, -0.31, 0.025);
+      nextW.root.rotation.set(Math.PI * 0.42, 0, 0);
+      if (parent) parent.add(nextW.root);
+      (this.playerAvatarRig as { weapon: TKWeaponRig }).weapon = nextW;
+      this.rebuildPlayerAvatarShield();
+    }
+
+    // In War Council or Title screen, swap the 3D showcased hero's held weapon immediately!
+    if (this.mode !== 'playing' && this.allyHeroes[0]) {
+      this.allyHeroes[0].swapHeldWeapon(id, customSwordsmithId, this.mats);
+    }
+    if (this.hud.armoryOpen) {
+      this.refreshArmoryShowcase();
+    }
+    if (announce) {
+      this.audio.playSteelClash(this.fpWeapon.spec.ringFreqHz || 660, 0.55, false, 0);
+      this.hud.pushCallout(`【换装】已装备：${this.getEquippedWeaponLabel()}`, '#ffe69c', 1.3);
+    }
+  }
+
+  private getEquippedWeaponLabel(): string {
+    if (this.customSwordsmithId) {
+      const f = getArmorySwordsmithCatalog().find((x) => x.id === this.customSwordsmithId);
+      return f ? (this.hud.lang === 'zh' ? f.name : f.nameEn || f.name) : this.customSwordsmithId;
+    }
+    const spec = WEAPON_SPECS[this.weaponId];
+    return this.hud.lang === 'zh' ? spec.nameZh : spec.nameEn;
+  }
+
+  private rebuildBattle(id: BattleId): void {
+    if (this.battlefield) {
+      this.scene.remove(this.battlefield.group);
+      this.battlefield.dispose();
+    }
+    if (this.army) this.army.dispose();
+    this.allyHeroes.forEach((h) => h.dispose());
+    this.foeHeroes.forEach((h) => h.dispose());
+    this.allyHeroes = [];
+    this.foeHeroes = [];
+    this.blood.clearFloor();
+    this.bladeTrail.clear();
+    this.fx.clearSeveredShards();
+
+    const def = BATTLE_DEFS[id];
+    this.mats.setMood(this.renderer, def.mood);
+    this.scene.environment = this.mats.envMap;
+    this.scene.environmentIntensity = 1.28;
+
+    const scaleSpec = ARMY_SCALE_SPECS[this.armyScaleId];
+    const isSolo = this.deployMode === 'solo';
+    this.rearGuardFellAnnounced = false;
+    this.voice.resetForBattle(id);
+    this.battlefield = buildTKBattlefield(this.scene, def, this.mats, scaleSpec.horizonCount, isSolo);
+
+    // Apply campaign-specific Three Kingdoms filmic post-processing grade!
+    if (def.mood === 'dusk_pass') {
+      this.postfx.setMood({
+        bloomStrength: 0.42,
+        vignette: 0.30,
+        grain: 0.016,
+        contrast: 1.07,
+        saturation: 1.06,
+        shadowTint: 0xc8d2ea,
+        highlightTint: 0xffefd2,
+      });
+    } else if (def.mood === 'misty_dawn') {
+      this.postfx.setMood({
+        bloomStrength: 0.32,
+        vignette: 0.26,
+        grain: 0.014,
+        contrast: 1.04,
+        saturation: 0.96,
+        shadowTint: 0xcadceb,
+        highlightTint: 0xfff8ec,
+      });
+    } else if (def.mood === 'snow_pass') {
+      this.postfx.setMood({
+        bloomStrength: 0.18,
+        vignette: 0.26,
+        grain: 0.014,
+        contrast: 1.07,
+        saturation: 0.96,
+        shadowTint: 0xb6cee8,
+        highlightTint: 0xeef5fc,
+      });
+    } else if (def.mood === 'river_dawn') {
+      this.postfx.setMood({
+        bloomStrength: 0.22,
+        vignette: 0.26,
+        grain: 0.014,
+        contrast: 1.06,
+        saturation: 1.06,
+        shadowTint: 0xbcd8d2,
+        highlightTint: 0xf8ebd0,
+      });
+    } else if (def.mood === 'storm_siege') {
+      this.postfx.setMood({
+        bloomStrength: 0.24,
+        vignette: 0.34,
+        grain: 0.018,
+        contrast: 1.08,
+        saturation: 0.92,
+        shadowTint: 0x9fb8cc,
+        highlightTint: 0xcfe0ee,
+      });
+    } else {
+      this.postfx.setMood({
+        bloomStrength: 0.56,
+        vignette: 0.38,
+        grain: 0.020,
+        contrast: 1.11,
+        saturation: 1.06,
+        shadowTint: 0xbac6e4,
+        highlightTint: 0xffdeb4,
+      });
+    }
+
+    const hAt = this.battlefield.heightAt;
+    if (this.siegeFx) {
+      this.siegeFx.dispose();
+      this.siegeFx = null;
+    }
+    this.siegeFx = new SiegePhysicsAndMusouFX(this.scene, this.mats, hAt);
+    this.siegeFx.populateForBattle(id, this.battlefield.gateZ);
+    this.siegeFx.onFirePatchTick = (fx, fz, radius, dtTick) => {
+      const burned = this.army?.burnSoldiersInRadius(fx, fz, radius, 26, dtTick) ?? 0;
+      if (burned > 0) {
+        this.kills += burned;
+        this.bravery = Math.min(100, this.bravery + burned * 2.5);
+      }
+      for (const fh of this.foeHeroes) {
+        if (!fh.alive || fh.daisHoldY !== null) continue;
+        if (Math.hypot(fh.pos.x - fx, fh.pos.z - fz) <= radius) {
+          fh.hp = Math.max(1, fh.hp - 14 * dtTick);
+        }
+      }
+    };
+    this.siegeFx.onOilJarExplode = (pos) => {
+      this.audio.playWarDrum(3, 0.62);
+      this.audio.playArmorShatter();
+      this.shakeAmp = Math.max(this.shakeAmp, 0.44);
+      this.army?.launchSoldiersInRadius('ally', pos, 6.8, 125, 14.5, 9.5, true);
+      for (const fh of this.foeHeroes) {
+        if (!fh.alive || fh.daisHoldY !== null) continue;
+        if (fh.pos.distanceTo(pos) <= 6.2) {
+          fh.applyMusouInterrupt(62, 74);
+        }
+      }
+      if (this.battlefield && !this.battlefield.gateOpen && Math.abs(pos.x) < 7.5 && Math.abs(pos.z - this.battlefield.gateZ) < 8.0) {
+        const jarGateDmg = this.army?.outnumberedMode ? 325 : 155;
+        const gRes = this.battlefield.damageGate(jarGateDmg);
+        this.siegeFx?.spawnDebrisBurst(0, 2.0, this.battlefield.gateZ + 0.3, 0, -1, 16, 'gate', 9.8);
+        if (gRes.breached) {
+          this.onFortressGateBreached();
+        } else {
+          const pct = Math.max(1, Math.round((this.battlefield.gateHp / this.battlefield.gateMaxHp) * 100));
+          this.hud.pushCallout(`【火油轰爆！】城门重创 · 剩余耐久 ${pct}%`, '#ff9b42', 1.6);
+        }
+      } else {
+        this.hud.pushCallout('【火油爆燃！】烈焰震飞敌阵！', '#ff9b42', 1.25);
+      }
+    };
+    this.gateBreachAnnounced = false;
+    this.bossReleased = false;
+    this.bossDaisDropped = false;
+    this.siegeAct = 1;
+    this.gateBreachedCheckpoint = false;
+    this.lastStandReady = true;
+    this.musouCd = 0;
+    this.gateHitCooldown = 0;
+
+    this.army = new ArmySystem(this.scene, def, this.mats, hAt, this.armyScaleId, isSolo);
+    this.army.gateZ = this.battlefield.gateZ;
+    this.army.gateOpen = this.battlefield.gateOpen;
+    this.army.clampPos = (p, m) => this.battlefield?.clampEntityPos(p, m);
+    this.army.onGateSiegeHit = (dmg, pos) => {
+      if (!this.battlefield || this.battlefield.gateOpen) return;
+      const res = this.battlefield.damageGate(dmg);
+      if (Math.random() < 0.35) {
+        this.siegeFx?.spawnDebrisBurst(pos.x, pos.y, pos.z, 0, 1, 3, 'gate', 4.8);
+        this.fx.spawnSteelSparks(pos, new THREE.Vector3(0, 0.5, 1), 4, 0.65);
+      }
+      if (res.breached) this.onFortressGateBreached();
+    };
+    this.army.onBlood = (p, d, pow) => {
+      this.blood.spawnSpray(p, d, Math.round(10 * pow), 4.4);
+      this.fx.spawnBloodSpray(p, d, Math.round(8 * pow));
+    };
+    this.army.onSpark = (p, cnt) => {
+      this.fx.spawnSteelSparks(p, new THREE.Vector3(0, 1, 0), cnt, 0.85);
+    };
+    this.army.onSoldierKilled = (side, byPlayer, p) => {
+      this.battlefield?.addBloodSplat(p.x, p.z, 0.65 + Math.random() * 0.45);
+      if (byPlayer && side === 'foe') {
+        this.kills++;
+        this.bravery = Math.min(100, this.bravery + 5);
+        this.audio.playBodyImpact(false, true);
+        if (this.roleId === 'vanguard') {
+          this.army?.applyMoraleWave('foe', -1.8, p, 10);
+        }
+        // Grounded adrenaline micro-sustain when drastically outnumbered (no glowing magic — pure battle momentum)
+        if (this.army?.outnumberedMode) {
+          const isShura = this.difficultyId === 'shura';
+          this.stamina = Math.min(100, this.stamina + 6);
+          this.hp = Math.min(this.maxHp, this.hp + (isShura ? 0.8 : 1.4));
+          if (this.isMounted && this.horseHp > 0) {
+            this.horseHp = Math.min(this.horseMaxHp, this.horseHp + 2.2);
+          }
+        }
+        this.voice.onPlayerKillMilestone(this.kills, this.buildVoiceContext());
+      }
+    };
+    this.army.onPlayerStruck = (dmg, from, isArrow) => {
+      // Realistic horseback dispersion: weaving at full gallop throws off enemy crossbow volleys
+      if (isArrow && this.army?.outnumberedMode && this.isMounted && Math.abs(this.horseSpeed) > 7.5 && Math.random() < 0.36) {
+        return;
+      }
+      this.damagePlayer(dmg, from, isArrow, false);
+    };
+    this.army.onAlert = (zh, en, tone) => this.hud.pushAlert(zh, en, tone ?? 'info');
+    this.army.onVolleySound = () => this.audio.playCrossbowShot(true);
+    // Also allow player crossbow bolts to detonate red Fire-Oil Jars right in front of the gate!
+    this.army.onHeroArrowHit = (arrowSide, pos, dmg, isPlayerBolt) => {
+      if (isPlayerBolt && this.siegeFx) {
+        const hitProp = this.siegeFx.damagePropsInRadius(pos.x, pos.z, 0.95, 36, 7.5);
+        if (hitProp.brokenCount > 0) return true;
+      }
+      const targets = arrowSide === 'ally' ? this.foeHeroes : this.allyHeroes;
+      for (const h of targets) {
+        if (!h.alive) continue;
+        if (Math.hypot(h.pos.x - pos.x, h.pos.z - pos.z) < 0.72 && pos.y > h.pos.y + 0.1 && pos.y < h.pos.y + 2.08) {
+          const res = h.receiveHit(dmg * (isPlayerBolt ? 1.15 : 0.42), pos, 0.48, null, true);
+          if (res.appliedDamage > 0) {
+            this.blood.spawnSpray(pos, new THREE.Vector3(0, 0.4, 0), 8, 3.6);
+            if (isPlayerBolt) {
+              this.bravery = Math.min(100, this.bravery + 4);
+              this.audio.playBodyImpact(true, false);
+            }
+          }
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // ═══ 4-Act Progressive Grand Siege Staging (supports Solo 1v1000 & Historical Rear-Guard!) ═══
+    const gZ = this.battlefield.gateZ;
+    const dais = this.battlefield.daisPos;
+    const allyLead =
+      isSolo || def.omitAllyLeadNpc
+        ? null
+        : new HeroController(this.scene, HERO_PROFILES[def.allyHero], 'ally', true, -6.5, 56, this.mats, hAt);
+    const allyDep = isSolo
+      ? null
+      : new HeroController(
+          this.scene,
+          HERO_PROFILES[def.allyDeputy],
+          'ally',
+          false,
+          def.omitAllyLeadNpc ? 0.0 : 7.5,
+          def.omitAllyLeadNpc ? 78 : 56,
+          this.mats,
+          hAt
+        );
+    const allyThird =
+      !isSolo && def.allyThird
+        ? new HeroController(this.scene, HERO_PROFILES[def.allyThird], 'ally', false, -18.5, 58, this.mats, hAt)
+        : null;
+    // True Supreme Boss perched majestically atop the elevated stone Command Dais (mounts warhorse upon Act 4 descent!)
+    const foeBoss = new HeroController(this.scene, HERO_PROFILES[def.foeBoss], 'foe', true, dais.x, dais.z, this.mats, hAt);
+    // Deputy General mounted inside the breached fortress gate (emerges in Act 3!)
+    const foeDep = new HeroController(this.scene, HERO_PROFILES[def.foeDeputy], 'foe', false, 0.0, gZ - 12.0, this.mats, hAt);
+    // Outer Gate Vanguard Named General (e.g., 华雄 / 许褚) leading outer battle in Acts 1–2!
+    const vanProfile = def.foeVanguard ? HERO_PROFILES[def.foeVanguard] : HERO_PROFILES[def.foeDeputy];
+    const foeCaptain = new HeroController(this.scene, vanProfile, 'foe', false, 0.0, gZ + 22.0, this.mats, hAt);
+
+    // Equip sculpted 3D Han-barded warhorses onto cavalry generals!
+    if (allyLead?.profile.mountHorse) allyLead.setMounted(allyLead.profile.mountHorse);
+    if (allyDep?.profile.mountHorse) allyDep.setMounted(allyDep.profile.mountHorse);
+    if (allyThird?.profile.mountHorse) allyThird.setMounted(allyThird.profile.mountHorse);
+    if (foeBoss.profile.mountHorse) foeBoss.setMounted(foeBoss.profile.mountHorse);
+    if (foeDep.profile.mountHorse) foeDep.setMounted(foeDep.profile.mountHorse);
+    if (foeCaptain.profile.mountHorse) foeCaptain.setMounted(foeCaptain.profile.mountHorse);
+
+    if (allyLead) allyLead.deployDelay = 2.6;
+    if (allyDep) {
+      allyDep.deployDelay = def.omitAllyLeadNpc ? 0.5 : 2.0;
+      if (def.omitAllyLeadNpc) allyDep.holdAtPost = true; // 张飞据水断桥：守在南岸断后，绝不抢前线人头！
+    }
+    if (allyThird) allyThird.deployDelay = 2.4;
+    foeCaptain.deployDelay = 3.2;
+    foeDep.holdAtPost = true;
+    foeBoss.holdAtPost = true;
+    foeBoss.daisHoldY = dais.y;
+    foeBoss.pos.set(dais.x, dais.y, dais.z);
+    foeBoss.rig.root.position.copy(foeBoss.pos);
+    if (foeBoss.mountRig) foeBoss.mountRig.root.visible = false;
+
+    const wireHero = (h: HeroController) => {
+      h.clampPos = (p, m) => this.battlefield?.clampEntityPos(p, m);
+      h.onCleaveSoldiers = (side, pos, rad, dmg) => this.army?.applyHeroCleave(side, pos, rad, dmg) ?? 0;
+      h.onSkillTelegraph = (tg) => {
+        this.siegeFx?.showTelegraphCircle(tg.key, tg.x, tg.z, tg.radius, tg.progress, tg.colorHex);
+      };
+      h.onSkillAnnounce = (hero, skillZh, colorHex, isAwaken) => {
+        if (this.mode !== 'playing') return;
+        const d = hero.pos.distanceTo(this.playerPos);
+        if (d < 46 || isAwaken || this.isDueling) {
+          this.hud.showSkillBanner(hero.profile.nameZh, skillZh, colorHex, isAwaken);
+          if (hero.side === 'foe') {
+            this.voice.onBossSkill(hero.profile.id, isAwaken, hero.hp / Math.max(1, hero.maxHp), this.buildVoiceContext());
+          }
+          if (isAwaken) {
+            this.audio.playWarDrum(3, 0.55);
+            this.audio.playBattleHorn(118, 1.3);
+            this.shakeAmp = Math.max(this.shakeAmp, 0.35);
+          }
+        }
+      };
+      h.onSkillEffect = (ev) => this.handleHeroSkillEffect(ev);
+      h.onDismounted = (hero, horseNameZh) => {
+        if (this.mode !== 'playing') return;
+        const wp = hero.pos.clone().add(new THREE.Vector3(0, 1.3, 0));
+        this.fx.spawnSteelSparks(wp, new THREE.Vector3(0, 1, 0), 34, 1.35);
+        this.siegeFx?.spawnSlamRing(hero.pos, 5.4, 0xffaa44);
+        this.audio.playArmorShatter();
+        this.audio.playWarDrum(2, 0.55);
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.075);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.38);
+        this.hud.pushCallout(`【斩马落鞍！】${hero.profile.nameZh} 跌落${horseNameZh}，步战狂怒！`, '#ffcf6a', 2.2);
+      };
+      h.onBattleCry = (hero, line) => {
+        if (this.mode === 'playing') this.hud.pushCry(hero.profile.nameZh, line);
+      };
+      h.onArmorBreak = (hero, zone, wp) => {
+        this.armorBreaks++;
+        const awayX = wp.x - this.playerPos.x;
+        const awayZ = wp.z - this.playerPos.z;
+        this.siegeFx?.spawnFlyingArmorPiece(wp.x, wp.y + 0.15, wp.z, awayX, awayZ, zone);
+        this.fx.spawnSteelSparks(wp, new THREE.Vector3(0, 1, 0), 32, 1.35);
+        this.fx.spawnClashRing(wp, true);
+        this.audio.playArmorShatter();
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.072);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.34);
+        const zName: Record<string, string> = { helm: '头盔', cuirass: '胸甲', rPauldron: '右肩兽吞', lPauldron: '左肩兽吞' };
+        this.hud.pushCallout(`【飞甲碎盔】击飞${hero.profile.nameZh}${zName[zone]}！`, '#ffd36a', 1.45);
+      };
+      h.onStrikePlayer = (ev) => {
+        this.damagePlayer(ev.damage, ev.fromPos, false, ev.unblockable, ev.hero, ev.dir, false);
+      };
+      h.onDefeated = (hero) => {
+        this.audio.playDismemberFinisher();
+        this.audio.playWarDrum(3, 0.5);
+        this.slowMoTimer = 0.85;
+        this.shakeAmp = 0.42;
+        if (hero.side === 'foe') {
+          this.kills += 5;
+          this.bravery = Math.min(100, this.bravery + 35);
+          this.army?.applyMoraleWave('foe', hero.isBoss ? -38 : -18);
+          this.army?.applyMoraleWave('ally', hero.isBoss ? 22 : 10);
+          this.hud.pushCallout(`斩将！${hero.profile.nameZh} 落马！`, '#ffe896', 2.2);
+          this.voice.onHeroDefeated(hero.profile.id, this.buildVoiceContext());
+          if (this.army?.outnumberedMode) {
+            const isShura = this.difficultyId === 'shura';
+            this.hp = Math.min(this.maxHp, this.hp + (isShura ? 16 : 26));
+            this.stamina = Math.min(100, this.stamina + 40);
+            if (this.isMounted && this.horseHp > 0) {
+              this.horseHp = Math.min(this.horseMaxHp, this.horseHp + 32);
+            }
+          }
+          if (this.duelTarget === hero) {
+            this.isDueling = false;
+            this.duelTarget = null;
           }
         } else {
-          showClashBanner(
-            t('🛡 拳盾迎面猛撞 · 敌方破防硬直！', '🛡 BUCKLER RIM BASH · GUARD BROKEN!'),
-            '#ffe1a8'
+          this.army?.applyMoraleWave('ally', -16);
+          this.hud.pushAlert(`友军大将 ${hero.profile.nameZh} 重伤退阵！`, `Allied hero ${hero.profile.nameEn} fell back wounded!`, 'warn');
+        }
+      };
+    };
+
+    const spawnedAllies = [allyLead, allyDep, allyThird].filter((x): x is HeroController => x !== null);
+    const allSpawned = [...spawnedAllies, foeBoss, foeDep, foeCaptain];
+    const diffSpec = DIFFICULTY_SPECS[this.difficultyId];
+    this.lastStandReady = diffSpec.lastStandMode !== 'none';
+    this.playerHitInvuln = 0;
+    this.clashCooldown = 0;
+    this.wallScrapeCd = 0;
+    this.cavalryBoomCd = 0;
+    this.pendingSpearYankPos = null;
+    this.dismemberCount = 0;
+    for (let i = 0; i < this.grassWake.length; i++) {
+      this.grassWake[i].x = 9999;
+      this.grassWake[i].z = 9999;
+      this.grassWake[i].s = 0;
+    }
+    this.grassWakeLastX = 9999;
+    this.grassWakeLastZ = 9999;
+    this.grassWakeTimer = 0;
+    for (const v of GRASS_INTERACT_UNIFORM.uTramplers.value) v.set(9999, 9999, 1.8, 0);
+    GRASS_INTERACT_UNIFORM.uBladeGust.value.set(9999, 9999, 0, 0);
+    for (const h of allSpawned) {
+      if (h.side === 'foe') h.applyDifficulty(diffSpec);
+      wireHero(h);
+    }
+    this.allyHeroes.push(...spawnedAllies);
+    this.foeHeroes.push(foeBoss, foeDep, foeCaptain);
+    // Reflect player's custom chosen weapon on the War Council showcase hero immediately!
+    if (this.mode !== 'playing' && allyLead) {
+      allyLead.swapHeldWeapon(this.weaponId, this.customSwordsmithId, this.mats);
+    }
+
+    const role = ROLE_DEFS[this.roleId];
+    this.maxHp = role.maxHp;
+    this.hp = role.maxHp;
+    this.stamina = 100;
+    this.bravery = 52;
+    this.stratCds = [0, 0];
+    this.kills = 0;
+    this.parries = 0;
+    this.armorBreaks = 0;
+    this.parryStreak = 0;
+    this.battleElapsed = 0;
+    this.isDueling = false;
+    this.duelTarget = null;
+    this.playerPos.set(0, hAt(0, 62), 62);
+    this.playerYaw = 0;
+    this.playerPitch = -0.04;
+    this.rebuildShieldMesh();
+    this.hud.renderArmyScaleChips(this.armyScaleId);
+    this.hud.renderDeployModeChips(this.deployMode, this.battleId);
+    this.hud.renderDifficultyChips(this.difficultyId);
+
+    this.positionShowcaseHeroes();
+  }
+
+  private positionShowcaseHeroes(): void {
+    if (!this.battlefield) return;
+    const hAt = this.battlefield.heightAt;
+    const ally = this.allyHeroes[0];
+    const boss = this.foeHeroes[0];
+    if (boss && !this.battleStarted) {
+      if (ally) {
+        // Dramatic foreground hero duo right in front of Hulao Gate / Changban Bridge / Guandu Palisade!
+        ally.pos.set(-1.55, hAt(-1.55, -14.5), -14.5);
+        ally.facing = 0.42;
+        ally.rig.root.position.copy(ally.pos);
+        ally.rig.root.rotation.y = ally.facing;
+        if (ally.mountRig) ally.mountRig.root.visible = false;
+
+        boss.pos.set(1.75, hAt(1.75, -16.2), -16.2);
+        boss.facing = -0.46;
+      } else {
+        // Solo 1v1000 mode: looming enemy supreme commander stands directly ahead!
+        boss.pos.set(-0.2, hAt(-0.2, -15.5), -15.5);
+        boss.facing = 0.08;
+      }
+      boss.rig.root.position.copy(boss.pos);
+      boss.rig.root.rotation.y = boss.facing;
+      if (boss.mountRig) boss.mountRig.root.visible = false;
+    }
+  }
+
+  private placeHeroesForBattle(): void {
+    if (!this.battlefield) return;
+    const hAt = this.battlefield.heightAt;
+    const gZ = this.battlefield.gateZ;
+    const dais = this.battlefield.daisPos;
+    const def = BATTLE_DEFS[this.battleId];
+    if (def.omitAllyLeadNpc && this.deployMode === 'normal') {
+      // Historical Changban: ONLY Zhang Fei holds the southern rear bridgehead with his 20 riders!
+      if (this.allyHeroes[0]) {
+        this.allyHeroes[0].swapHeldWeapon(this.allyHeroes[0].profile.weapon, undefined, this.mats);
+        this.allyHeroes[0].pos.set(0, hAt(0, 78), 78);
+        this.allyHeroes[0].facing = Math.PI;
+        this.allyHeroes[0].deployDelay = 0.5;
+        this.allyHeroes[0].holdAtPost = true;
+      }
+    } else {
+      if (this.allyHeroes[0]) {
+        // Restore Guan Yu / lead ally's iconic signature weapon when live battle starts
+        this.allyHeroes[0].swapHeldWeapon(this.allyHeroes[0].profile.weapon, undefined, this.mats);
+        this.allyHeroes[0].pos.set(-6.5, hAt(-6.5, 56), 56);
+        this.allyHeroes[0].facing = Math.PI;
+        this.allyHeroes[0].deployDelay = 2.6;
+      }
+      if (this.allyHeroes[1]) {
+        this.allyHeroes[1].pos.set(7.5, hAt(7.5, 56), 56);
+        this.allyHeroes[1].facing = Math.PI;
+        this.allyHeroes[1].deployDelay = 2.0;
+      }
+      if (this.allyHeroes[2]) {
+        this.allyHeroes[2].pos.set(-18.5, hAt(-18.5, 58), 58);
+        this.allyHeroes[2].facing = Math.PI;
+        this.allyHeroes[2].deployDelay = 2.4;
+      }
+    }
+    // Act 4 Supreme Boss perched atop the elevated Inner Courtyard Command Dais!
+    if (this.foeHeroes[0]) {
+      this.foeHeroes[0].holdAtPost = true;
+      this.foeHeroes[0].daisHoldY = dais.y;
+      this.foeHeroes[0].pos.set(dais.x, dais.y, dais.z);
+      this.foeHeroes[0].facing = 0;
+      this.foeHeroes[0].rig.root.position.copy(this.foeHeroes[0].pos);
+      this.foeHeroes[0].rig.root.rotation.y = 0;
+      if (this.foeHeroes[0].mountRig) this.foeHeroes[0].mountRig.root.visible = false;
+    }
+    // Act 3 Deputy General mounted INSIDE the gate waiting for breach!
+    if (this.foeHeroes[1]) {
+      this.foeHeroes[1].holdAtPost = true;
+      this.foeHeroes[1].daisHoldY = null;
+      this.foeHeroes[1].pos.set(0, hAt(0, gZ - 12.0), gZ - 12.0);
+      this.foeHeroes[1].facing = 0;
+      this.foeHeroes[1].rig.root.position.copy(this.foeHeroes[1].pos);
+    }
+    // Act 1/2 Outer Gate Named Vanguard General (华雄 / 许褚)!
+    if (this.foeHeroes[2]) {
+      this.foeHeroes[2].holdAtPost = false;
+      this.foeHeroes[2].daisHoldY = null;
+      this.foeHeroes[2].deployDelay = 3.2;
+      this.foeHeroes[2].pos.set(0, hAt(0, gZ + 22.0), gZ + 22.0);
+      this.foeHeroes[2].facing = 0;
+      this.foeHeroes[2].rig.root.position.copy(this.foeHeroes[2].pos);
+    }
+  }
+
+  private enterPlanning(isMidBattle: boolean): void {
+    this.exitPointerLock();
+    if (!this.battleStarted) this.placeHeroesForBattle();
+    this.mode = 'planning';
+    this.fpRoot.visible = false;
+    if (this.fpShield) this.fpShield.visible = false;
+    this.bladeTrail.clear();
+    if (this.army) {
+      this.army.sandTableGroup.visible = true;
+      this.army.refreshSandTableOverlay(this.hasForesight());
+      this.hud.renderPlanningControls(this.army, this.hasForesight());
+    }
+    this.hud.setScreen('planning', isMidBattle);
+  }
+
+  private enterPlaying(freshStart: boolean): void {
+    const bDef = BATTLE_DEFS[this.battleId];
+    const isSolo = this.deployMode === 'solo';
+    const wantAutoMount = freshStart && (isSolo || Boolean(bDef.autoMountStart));
+    if (freshStart) {
+      this.placeHeroesForBattle();
+      this.battleStarted = true;
+      const startZ = isSolo || bDef.autoMountStart ? 50 : 62;
+      if (this.battlefield) {
+        this.playerPos.set(0, this.battlefield.heightAt(0, startZ), startZ);
+      }
+      if (this.isMounted) {
+        this.isMounted = false;
+        this.horseSpeed = 0;
+        if (this.horseRig) this.horseRig.root.visible = false;
+      }
+      this.execDirector?.forceCancel();
+      const hudEl = document.getElementById('screen-hud');
+      if (hudEl) hudEl.style.opacity = '1';
+      this.playerYaw = 0;
+      this.horseYaw = 0;
+      this.playerPitch = -0.02;
+      if (isSolo) {
+        this.hud.pushAlert(
+          `${bDef.nameZh} ·【单骑独闯】已开战！零友军孤胆破千军，右键长枪平端冲阵！`,
+          `${bDef.nameEn} · SOLO 1v1000! Hold RMB to couch your lance and break the line!`,
+          'warn',
+          5.5
+        );
+      } else if (bDef.historicalHardest) {
+        this.hud.pushAlert(
+          `${bDef.nameZh}（史实极难）· 你孤骑北冲，张飞率二十骑据桥断后！`,
+          `${bDef.nameEn} (Historical Extreme) — Ride north alone; Zhang Fei & 20 riders hold the rear!`,
+          'warn',
+          5.5
+        );
+      } else {
+        this.hud.pushAlert(
+          `${bDef.nameZh}打响！按 [TAB] 随时开启 3D 沙盘调兵，按 [V] 向敌将发起单挑！`,
+          `${bDef.nameEn} begins! Press [TAB] for 3D tactics, [V] to duel!`,
+          'good',
+          5.5
+        );
+      }
+    }
+    this.mode = 'playing';
+    this.qaCamOverride = null;
+    this.fpRoot.visible = !this.thirdPerson;
+    if (this.fpShield) this.fpShield.visible = !this.thirdPerson && !this.isHoldingCrossbow();
+    if (this.playerAvatarRig) this.playerAvatarRig.root.visible = this.thirdPerson;
+    if (this.army) this.army.sandTableGroup.visible = false;
+    this.hud.setScreen('playing');
+    this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson);
+    if (wantAutoMount && !this.isMounted) {
+      this.toggleMountHorse(true);
+    }
+    if (freshStart) {
+      this.voice.scheduleBattleStart(this.buildVoiceContext());
+    }
+    this.hud.setPointerLockHint(!this.pointerLocked);
+  }
+
+  private buildVoiceContext(): VoiceContext {
+    const cnt = this.army?.getCounts();
+    return {
+      battleId: this.battleId,
+      isSolo: this.deployMode === 'solo',
+      allyAlive: cnt ? cnt.allyAlive : 0,
+      isZhaoYunVoice: this.battleId === 'changban' || this.avatarHeroId === 'zhaoyun',
+      isHeroAlive: (hid) => this.foeHeroes.some((h) => h.profile.id === hid && h.alive),
+      getHeroDist: (hid) => {
+        const found = this.foeHeroes.find((h) => h.profile.id === hid && h.alive);
+        return found ? found.pos.distanceTo(this.playerPos) : Infinity;
+      },
+    };
+  }
+
+  private toggleOfficerDuel(): void {
+    if (this.mode !== 'playing') return;
+    if (this.isDueling) {
+      this.isDueling = false;
+      this.duelTarget = null;
+      this.hud.pushAlert('解除单挑结界，恢复全军混战！', 'Duel ring disengaged!', 'info', 2.4);
+      return;
+    }
+    const target = this.getNearestEnemyHero();
+    if (!target) {
+      if (this.battlefield && !this.battlefield.gateOpen) {
+        this.hud.pushAlert(
+          `关外敌将已肃清！请先破开${this.battlefield.gateNameZh}（冲车/火油坛/挥刃），再向城内主将单挑！`,
+          `Outer captain defeated! Breach ${this.battlefield.gateNameEn} first to challenge the generals inside!`,
+          'info',
+          3.2
+        );
+      } else {
+        this.hud.pushAlert('敌军主将皆已伏诛！', 'All enemy officers defeated!', 'good', 2.4);
+      }
+      return;
+    }
+    this.isDueling = true;
+    this.duelTarget = target;
+    this.audio.playBattleHorn(162, 1.15);
+    this.audio.playWarDrum(2, 0.45);
+    const dist = Math.hypot(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
+    if (dist > 6.5 && this.battlefield) {
+      target.holdAtPost = false;
+      target.daisHoldY = null;
+      target.deployDelay = 0;
+      if (target === this.foeHeroes[0]) {
+        this.bossDaisDropped = true;
+        this.bossReleased = true;
+        this.siegeAct = 4;
+      }
+      const fx = -Math.sin(this.playerYaw);
+      const fz = -Math.cos(this.playerYaw);
+      const tmp = { x: this.playerPos.x + fx * 4.4, z: this.playerPos.z + fz * 4.4 };
+      this.battlefield.clampEntityPos(tmp, 0.85);
+      target.pos.set(tmp.x, this.battlefield.heightAt(tmp.x, tmp.z), tmp.z);
+      target.facing = Math.atan2(this.playerPos.x - tmp.x, this.playerPos.z - tmp.z);
+      target.rig.root.position.copy(target.pos);
+      target.rig.root.rotation.y = target.facing;
+    }
+    this.hud.pushCallout(`单挑！战 ${target.profile.nameZh}！`, '#ffdf86', 1.8);
+    this.hud.pushCry(target.profile.nameZh, target.profile.battleCriesZh[0] ?? '报上名来！', 3.5);
+  }
+
+  private castStratagem(slot: 0 | 1): void {
+    if (this.mode !== 'playing' || !this.army) return;
+    const role = ROLE_DEFS[this.roleId];
+    const sid = slot === 0 ? role.stratagem : role.secondaryStratagem;
+    const cost = STRAT_COST[sid];
+    const cd = slot === 0 ? role.stratagemCooldown : Math.round(role.stratagemCooldown * 1.15);
+    if (this.stratCds[slot] > 0) return;
+    if (this.bravery < cost) {
+      this.hud.pushAlert(`斗气不足（需 ${cost} 点）！斩敌或弹反可积攒斗气。`, `Need ${cost} Bravery!`, 'warn', 2.0);
+      return;
+    }
+    this.bravery -= cost;
+    this.stratCds[slot] = cd;
+
+    const maxW = (this.battlefield?.mapHalfW ?? 86) - 8;
+    const minZ = (this.battlefield?.gateZ ?? -98) + 4;
+    const maxZ = (this.battlefield?.southLimit ?? 104) - 8;
+    const aimX = THREE.MathUtils.clamp(this.playerPos.x - Math.sin(this.playerYaw) * 24, -maxW, maxW);
+    const aimZ = THREE.MathUtils.clamp(this.playerPos.z - Math.cos(this.playerYaw) * 24, minZ, maxZ);
+    const nearestFoeSq = this.army.squads.find((s) => s.side === 'foe' && s.aliveCount > 0);
+    const tx = nearestFoeSq ? nearestFoeSq.cx : aimX;
+    const tz = nearestFoeSq ? nearestFoeSq.cz : aimZ;
+
+    if (sid === 'fire_volley' || sid === 'arrow_storm') {
+      this.army.triggerStratagemVolley(tx, tz, sid === 'fire_volley', sid === 'fire_volley' ? 48 : 42);
+      this.audio.playBattleHorn(150, 0.9);
+      this.hud.pushCallout(sid === 'fire_volley' ? '奇谋 · 火攻齐射！' : '奇谋 · 落日箭雨！', '#ff9b42', 1.5);
+    } else if (sid === 'drum_rally') {
+      this.army.applyMoraleWave('ally', 28);
+      this.hp = Math.min(this.maxHp, this.hp + 24);
+      this.audio.playWarDrum(3, 0.55);
+      this.hud.pushCallout('奇谋 · 鸣鼓振军！', '#6ef5b0', 1.4);
+    } else if (sid === 'war_roar') {
+      this.army.applyMoraleWave('foe', -24, this.playerPos, 22);
+      this.audio.playWarDrum(2, 0.6);
+      this.voice.onPlayerMusou(this.buildVoiceContext());
+      this.audio.playGrunt('attack');
+      this.shakeAmp = 0.28;
+      for (const h of this.foeHeroes) {
+        if (h.alive && h.pos.distanceTo(this.playerPos) < 12) {
+          h.onParriedByPlayer(true, 12);
+        }
+      }
+      this.hud.pushCallout('武艺 · 威震华夏！', '#ffe285', 1.5);
+    } else if (sid === 'iron_wall') {
+      this.army.ironWallBuffTimer = 10;
+      this.audio.playRallyGong();
+      this.hud.pushCallout('军阵 · 陷阵铁壁！', '#a5d8ff', 1.4);
+    } else if (sid === 'breakthrough') {
+      this.army.speedBuffTimer = 8.5;
+      this.stamina = 100;
+      this.audio.playBattleHorn(178, 1.1);
+      this.hud.pushCallout('奇谋 · 龙胆突阵！', '#9ee6ff', 1.4);
+    }
+  }
+
+  private triggerImpactSlowMo(durationRealSec: number, scale: number, hitstopSec = 0.036): void {
+    this.hitstopTimer = Math.max(this.hitstopTimer, hitstopSec);
+    this.slowMoTimer = Math.max(this.slowMoTimer, durationRealSec);
+    this.slowMoTargetScale = Math.min(this.slowMoTargetScale > 0 ? this.slowMoTargetScale : scale, scale);
+    if (this.slowMoTimer <= durationRealSec) this.slowMoTargetScale = scale;
+  }
+
+  private getActiveLockTarget(): HeroController | null {
+    if (!this.duelLockEnabled || this.isHoldingCrossbow()) return null;
+    // Near-gate anti-autolock suppression: let player freely chop closed gate & oil jars without camera snapping sideways!
+    if (
+      this.battlefield &&
+      !this.battlefield.gateOpen &&
+      Math.abs(this.playerPos.x) < 8.5 &&
+      Math.abs(this.playerPos.z - this.battlefield.gateZ) < 8.5 &&
+      !this.isDueling
+    ) {
+      return null;
+    }
+    if (this.isDueling && this.duelTarget && this.duelTarget.alive) return this.duelTarget;
+    const near = this.getNearestEnemyHero();
+    // Auto-lock onto nearby enemy general within 11.5m so mouse 100% focuses on sword arcs!
+    if (near && near.alive && near.pos.distanceTo(this.playerPos) < 11.5) return near;
+    return null;
+  }
+
+  private toggleDuelLock(): void {
+    this.duelLockEnabled = !this.duelLockEnabled;
+    this.hud.pushCallout(
+      this.duelLockEnabled
+        ? '【锁定】已锁定敌将 · 鼠标 100% 专注控刃挥砍！'
+        : '【自由】自由环顾视角 · 再按 [F] 锁定敌将',
+      this.duelLockEnabled ? '#ffe49e' : '#a8c6e8',
+      1.15
+    );
+  }
+
+  private toggleHalfSwording(): void {
+    if (!this.blade) return;
+    this.blade.halfSwording = !this.blade.halfSwording;
+    this.audio.unlock();
+    this.audio.playPommelBash();
+    this.hud.pushCallout(
+      this.blade.halfSwording
+        ? '【半剑】短握 [Halbschwert] · 突刺破甲 +85% · 操控更紧凑'
+        : '【标准握持】大开大合全距挥斩',
+      '#ffe1a8',
+      1.1
+    );
+  }
+
+  private chiburiFlick(): void {
+    if (!this.blade || this.chiburiCd > 0 || this.blade.bloodCoat < 0.06) return;
+    this.chiburiCd = 0.55;
+    const dir = new THREE.Vector3(this.blade.vel.x, 0.28, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.playerYaw).normalize();
+    const origin = this.tmpBase.clone().lerp(this.tmpTip, 0.72);
+    this.blood.spawnSpray(origin, dir, Math.round(28 + this.blade.bloodCoat * 58), 5.6);
+    this.fx.spawnBloodSpray(origin, dir, 14);
+    for (let i = 0; i < 3; i++) {
+      const at = this.tmpBase.clone().lerp(this.tmpTip, 0.4 + i * 0.22).addScaledVector(dir, 0.5 + i * 0.35);
+      this.battlefield?.addBloodSplat(at.x, at.z, 0.45 + i * 0.2);
+    }
+    this.audio.playCloseDodgeWhoosh();
+    this.blade.bloodCoat = Math.max(0, this.blade.bloodCoat - 0.72);
+    this.fpWeapon?.setBloodLevel(this.blade.bloodCoat);
+    this.hud.pushCallout('【振血拭刃】刀身血污甩落', '#ff9e9e', 0.9);
+  }
+
+  private reforgeBlade(): void {
+    if (!this.blade || !this.fpWeapon || !this.blade.isBroken) return;
+    this.blade.isBroken = false;
+    this.blade.durability = this.fpWeapon.spec.maxDurability;
+    this.audio.playSteelClash(this.fpWeapon.spec.ringFreqHz * 1.2, 0.9, true, 1);
+    this.hud.pushCallout('【重铸】兵刃重铸完毕！寒锋再起！', '#ffe699', 1.15);
+  }
+
+  /**
+   * Restored iconic [E] Off-Hand Forged Iron Buckler / Han War Shield Flash Parry & Rim Bash!
+   */
+  private triggerBucklerAction(): void {
+    if (this.isHoldingCrossbow()) return;
+    if (this.bucklerCooldown > 0) return;
+    if (this.stamina < 12) {
+      this.hud.pushCallout('【警示】体力不足，无法祭出铁盾弹反！', '#ff8e7a', 0.8);
+      return;
+    }
+
+    const strictParry = this.difficultyId !== 'musou';
+    // v7.3: Tighter, skill-rewarding [E] flash parry (no blind 1-second 360° spam on 铁血/修罗!)
+    this.bucklerCooldown = strictParry
+      ? this.roleHasShield() ? 0.88 : 1.02
+      : this.roleHasShield() ? 0.62 : 0.76;
+    this.bucklerAnim = 1.0;
+    this.bucklerParryWindow = strictParry
+      ? this.roleHasShield() ? 0.22 : 0.18
+      : this.roleHasShield() ? 0.30 : 0.26;
+    this.stamina = Math.max(0, this.stamina - 15);
+    this.audio.unlock();
+
+    // Check enemy general within close frontal parry/bash reach first
+    const near = this.getNearestEnemyHero();
+    if (near && near.alive) {
+      const toEnemy = new THREE.Vector3().subVectors(near.pos, this.playerPos);
+      toEnemy.y = 0;
+      const dist = toEnemy.length();
+      const fwdDot = dist > 0.01
+        ? (-Math.sin(this.playerYaw) * toEnemy.x - Math.cos(this.playerYaw) * toEnemy.z) / dist
+        : 1;
+      const facingEnemy = !strictParry || fwdDot >= 0.30;
+
+      // Immediate Flash Parry if facing enemy general during late parryable windup or active strike!
+      if (facingEnemy && near.isParryableTelegraph(strictParry) && dist < 3.25) {
+        this.executeBucklerFlashParry(near);
+        return;
+      }
+
+      // Shield Rim Bash only breaks neutral/recovery guard — never interrupts active boss swings/skills!
+      if (facingEnemy && dist < 2.45 && (near.state === 'guard_probe' || near.state === 'recover')) {
+        const pushDir = dist > 0.01 ? toEnemy.normalize() : new THREE.Vector3(0, 0, -1);
+        const broke = near.applyShieldBashStagger(pushDir, this.roleHasShield() ? 18 : 14);
+        this.audio.playPommelBash();
+        const hitPt = near.pos.clone().add(new THREE.Vector3(0, 1.38, 0));
+        this.fx.spawnSteelSparks(hitPt, pushDir.clone().negate(), 22, 1.0);
+        this.fx.spawnClashRing(hitPt, broke);
+        this.clashFlashLight.position.copy(hitPt);
+        this.clashFlashLight.intensity = 28;
+        this.shakeAmp = Math.max(this.shakeAmp, 0.36);
+        this.fovPunch = 2.8;
+        if (broke) {
+          this.riposteBonusTimer = 1.45;
+          this.audio.playArmorShatter();
+          this.triggerImpactSlowMo(0.30, this.feel.clashSlowMoScale, 0.045);
+          this.hud.pushCallout(`【破防】盾缘重撞震碎${near.profile.nameZh}外功！`, '#ffd27d', 1.35);
+        } else {
+          this.hud.pushCallout('【盾撞】压迫敌将架势！', '#ffe1a8', 0.85);
+        }
+        return;
+      }
+    }
+
+    // Shield bash nearby enemy soldiers on open battlefield!
+    const pushed = this.army?.staggerNearbyFoes(this.playerPos, 2.75, 1.15) ?? 0;
+    if (pushed > 0) {
+      this.audio.playPommelBash();
+      const sp = this.camera.position.clone().add(new THREE.Vector3(0, -0.2, -1.2).applyQuaternion(this.camera.quaternion));
+      this.fx.spawnSteelSparks(sp, new THREE.Vector3(0, 0.6, 0), 14, 0.85);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.22);
+      this.hud.pushCallout(`【盾反】盾击震退 ${pushed} 名敌卒！`, '#ffe1a8', 0.85);
+      return;
+    }
+
+    this.audio.playCloseDodgeWhoosh();
+  }
+
+  private executeBucklerFlashParry(attackerHero: HeroController): void {
+    this.bucklerParryWindow = 0;
+    this.clashCooldown = 0.24;
+    this.playerHitInvuln = 0.48;
+    this.parries++;
+    this.parryStreak++;
+    this.parryStreakDecayTimer = 7.0;
+    this.riposteBonusTimer = 1.25;
+    this.stamina = Math.min(100, this.stamina + 22);
+    this.bravery = Math.min(100, this.bravery + 14);
+
+    if (this.blade && this.fpWeapon && !this.blade.isBroken) {
+      this.blade.durability = Math.min(
+        this.fpWeapon.spec.maxDurability,
+        this.blade.durability + this.fpWeapon.spec.maxDurability * 0.20
+      );
+    }
+
+    const fullyBroken = attackerHero.onParriedByPlayer(true, 28);
+    const flashPos = attackerHero.pos.clone().add(new THREE.Vector3(0, 1.35, 0)).lerp(this.camera.position, 0.22);
+    this.clashFlashLight.position.copy(flashPos);
+    this.clashFlashLight.intensity = 16;
+
+    this.fx.spawnSteelSparks(flashPos, new THREE.Vector3(0, 0.8, 0), 42 + this.parryStreak * 4, 1.3);
+    this.fx.spawnClashRing(flashPos, true);
+    this.audio.playBucklerParry();
+    this.hud.flashParry();
+    this.triggerImpactSlowMo(0.36, this.feel.clashSlowMoScale * 0.85, 0.052);
+    this.shakeAmp = 0.56;
+    this.fovPunch = 4.8;
+    this.cameraRoll = 0.038;
+
+    this.hud.pushCallout(
+      attackerHero.state === 'broken'
+        ? `【盾反破防】${attackerHero.profile.nameZh}跪地 · 重斩良机！`
+        : fullyBroken
+          ? `【金钟弹反 ×${this.parryStreak}】震退敌将 · 趁隙反击！`
+          : `【金钟弹反】+22体力 · +14斗气`,
+      '#ffd978',
+      1.25
+    );
+    this.voice.onPlayerParry(attackerHero.profile.id, this.parryStreak, this.buildVoiceContext());
+  }
+
+  private setDifficulty(diffId: DifficultyId, announce = false): void {
+    if (!(diffId in DIFFICULTY_SPECS)) return;
+    this.difficultyId = diffId;
+    const spec = DIFFICULTY_SPECS[diffId];
+    this.chronosEnabled = spec.chronosDefault;
+    this.lastStandReady = spec.lastStandMode !== 'none';
+    this.saveProfile();
+    this.rebuildBattle(this.battleId);
+    if (announce) {
+      this.audio.playWarDrum(diffId === 'shura' ? 3 : 2, 0.45);
+      this.hud.pushCallout(`【难度切换】${spec.labelZh} — ${spec.descZh}`, diffId === 'shura' ? '#ff8e72' : '#ffe59c', 2.0);
+    }
+  }
+
+  private damagePlayer(
+    rawDmg: number,
+    fromPos: THREE.Vector3,
+    isArrow: boolean,
+    unblockable: boolean,
+    attackerHero?: HeroController,
+    strikeDir?: string,
+    isMultiHit = false
+  ): void {
+    if (this.mode !== 'playing' || this.execDirector?.active) return;
+    if (this.playerHitInvuln > 0) return;
+
+    const diff = DIFFICULTY_SPECS[this.difficultyId];
+    rawDmg *= attackerHero ? diff.foeHeroDmgMult : diff.foeSoldierDmgMult;
+
+    // 0. Mounted Warhorse Armor Buffer: scaled by difficulty + overflow damage on unhorsing!
+    if (this.isMounted && rawDmg > 0) {
+      const horseDmg = rawDmg * diff.horseAbsorbRatio;
+      const overflow = Math.max(0, horseDmg - this.horseHp);
+      this.horseHp = Math.max(0, this.horseHp - horseDmg);
+      rawDmg *= 1 - diff.horseAbsorbRatio;
+      if (this.horseHp <= 0) {
+        this.isMounted = false;
+        this.horseSpeed = 0;
+        this.horseHeaveOffset = 0;
+        this.horseCooldown = diff.horseFleeCooldownSec;
+        if (this.horseRig) this.horseRig.root.visible = false;
+        this.shakeAmp = Math.max(this.shakeAmp, 0.42);
+        this.audio.playHorseWhistleAndNeigh();
+        if (diff.horseOverflowToRider && overflow + rawDmg > 2) {
+          const spill = Math.min(this.maxHp * 0.28, (overflow + rawDmg) * 0.72);
+          this.hp = Math.max(1, this.hp - spill);
+          this.playerHitInvuln = 0.42;
+          this.hud.flashDamage();
+          this.hud.pushCallout(
+            `【坐骑溃逃！】坠马负伤 -${Math.round(spill)}（${diff.horseFleeCooldownSec}s 后可再唤马）`,
+            '#ff8b66',
+            1.7
+          );
+        } else {
+          this.playerHitInvuln = 0.85;
+          this.hud.pushCallout(`【坐骑受惊】翻身落地！(0.8s 无敌 · ${diff.horseFleeCooldownSec}s 后可再唤马)`, '#ffaa72', 1.5);
+        }
+        return;
+      }
+    }
+
+    // 1. Footwork Dash i-frames ([Space])
+    if (this.dodgeTimer > 0.02) {
+      this.audio.playCloseDodgeWhoosh();
+      this.bravery = Math.min(100, this.bravery + 10);
+      this.stamina = Math.min(100, this.stamina + 14);
+      this.hud.pushCallout('【疾步闪避】(+14体力)', '#9de8ff', 0.75);
+      return;
+    }
+
+    // 2. Restored IRON VOW Crouch-Duck under High Sweeps ([Shift] / [Ctrl])!
+    if (
+      this.isCrouched &&
+      attackerHero &&
+      !isArrow &&
+      (attackerHero.strikeDir === 'high_right' || attackerHero.strikeDir === 'high_left')
+    ) {
+      this.playerHitInvuln = 0.35;
+      this.stamina = Math.min(100, this.stamina + 22);
+      this.bravery = Math.min(100, this.bravery + 12);
+      this.audio.playCloseDodgeWhoosh();
+      this.triggerImpactSlowMo(0.20, 0.24, 0.012);
+      this.hud.pushCallout('【潜身闪避】避过高位横扫！(+22体力 · 右键反刺下盘！)', '#9ef0ff', 1.15);
+      return;
+    }
+
+    const role = ROLE_DEFS[this.roleId];
+    const ringHz = this.fpWeapon?.spec.ringFreqHz ?? 680;
+    const tipSpd = this.blade?.tipSpeed ?? 0;
+
+    // 3. Active [E] Buckler / War Shield Flash Parry — frontal cone & cannot auto-parry crimson unblockables on 铁血/修罗!
+    const preToX = fromPos.x - this.playerPos.x;
+    const preToZ = fromPos.z - this.playerPos.z;
+    const preLen = Math.hypot(preToX, preToZ) || 1;
+    const preFwdDot = (-Math.sin(this.playerYaw) * preToX - Math.cos(this.playerYaw) * preToZ) / preLen;
+    const strictFlash = this.difficultyId !== 'musou';
+    const flashFacing = !strictFlash || preFwdDot >= 0.25;
+    if (this.bucklerParryWindow > 0 && flashFacing && (!unblockable || !strictFlash)) {
+      if (attackerHero) {
+        this.executeBucklerFlashParry(attackerHero);
+        return;
+      }
+      // Soldier melee or arrow deflected by [E] shield!
+      this.parries++;
+      this.parryStreak++;
+      this.parryStreakDecayTimer = 6.5;
+      this.voice.onPlayerParry(null, this.parryStreak, this.buildVoiceContext());
+      this.stamina = Math.min(100, this.stamina + 20);
+      this.bravery = Math.min(100, this.bravery + 10);
+      const cp = this.camera.position.clone().lerp(fromPos, 0.38);
+      this.clashFlashLight.position.copy(cp);
+      this.clashFlashLight.intensity = 30;
+      this.fx.spawnSteelSparks(cp, new THREE.Vector3(0, 0.8, 0), 26, 1.15);
+      this.fx.spawnClashRing(cp, true);
+      this.audio.playBucklerParry();
+      this.hud.flashParry();
+      if (!isArrow) {
+        this.army?.staggerNearbyFoes(this.playerPos, 2.8, 1.1);
+        this.triggerImpactSlowMo(0.16, 0.26, 0.032);
+      }
+      this.shakeAmp = 0.28;
+      this.hud.pushCallout(isArrow ? '【盾反】举盾拨矢！' : `【盾反】铁盾弹开敌卒 ×${this.parryStreak}！`, '#ffe896', 0.85);
+      return;
+    }
+
+    // 3B. HOLD [E] Steady Shield Guard (v6.5: frontal cone check, real stamina cost & boss chip on 铁血/修罗!)
+    const guardCost = isArrow ? diff.guardStamArrow : diff.guardStamMelee;
+    const toAtkX = fromPos.x - this.playerPos.x;
+    const toAtkZ = fromPos.z - this.playerPos.z;
+    const toAtkLen = Math.hypot(toAtkX, toAtkZ) || 1;
+    const fwdDot = (-Math.sin(this.playerYaw) * toAtkX - Math.cos(this.playerYaw) * toAtkZ) / toAtkLen;
+    const inFrontArc = !diff.guardFrontalOnly || fwdDot >= 0.22;
+    if (this.keys.has('KeyE') && !unblockable && !this.isHoldingCrossbow() && inFrontArc && this.stamina >= guardCost) {
+      this.playerHitInvuln = isMultiHit ? diff.multiHitInvulnSec : 0.20;
+      this.stamina = Math.max(0, this.stamina - guardCost);
+      let chipNote = '';
+      if (attackerHero && diff.guardBossChipRatio > 0) {
+        const chip = Math.max(2, Math.round(rawDmg * diff.guardBossChipRatio));
+        this.hp = Math.max(1, this.hp - chip);
+        chipNote = ` · 震伤-${chip}`;
+      }
+      const cp = this.camera.position.clone().lerp(fromPos, 0.36);
+      this.fx.spawnSteelSparks(cp, new THREE.Vector3(0, 0.6, 0), isArrow ? 8 : 14, 0.78);
+      this.audio.playSteelClash(ringHz * 0.82, 0.65, false, 0);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.16);
+      this.hud.pushCallout(
+        isArrow ? `【举盾挡矢】(-${guardCost}体力)` : `【稳健格挡】(-${guardCost}体力${chipNote} · 瞬按[E]真盾反)`,
+        '#d9ebff',
+        0.65
+      );
+      return;
+    }
+
+    // 4. Active physical blade swing intercept (v6.5: respects red-glint unblockable + quadrant match + real cooldown!)
+    const canWhipThis = !unblockable || diff.allowUnblockableWhipParry;
+    const dirStr = strikeDir ?? attackerHero?.strikeDir ?? '';
+    const bx = this.blade.pos.x;
+    const by = this.blade.pos.y;
+    const quadrantMatches =
+      !dirStr ||
+      (dirStr.includes('left') && bx <= 0.14) ||
+      (dirStr.includes('right') && bx >= -0.14) ||
+      (dirStr.includes('overhead') && by >= 0.0) ||
+      (dirStr.includes('thrust') && Math.abs(bx) <= 0.28) ||
+      (dirStr.includes('low') && by <= 0.12);
+    const neededTipSpd = quadrantMatches ? diff.activeParryMatchTipSpeed : diff.activeParryTipSpeed;
+    const quadrantAllowed = !diff.strictQuadrantParry || quadrantMatches;
+    if (!isArrow && !this.isHoldingCrossbow() && canWhipThis && quadrantAllowed && tipSpd >= neededTipSpd && this.clashCooldown <= 0) {
+      this.clashCooldown = diff.clashCooldownSec;
+      this.playerHitInvuln = diff.parryInvulnSec;
+      this.parries++;
+      this.parryStreak++;
+      this.parryStreakDecayTimer = 6.5;
+      this.riposteBonusTimer = Math.max(this.riposteBonusTimer, 1.15);
+      this.stamina = Math.min(100, this.stamina + diff.parryStamGain);
+      this.bravery = Math.min(100, this.bravery + diff.parryBraveryGain);
+      const cp = this.camera.position.clone().lerp(fromPos, 0.42);
+      this.clashFlashLight.position.copy(cp);
+      this.clashFlashLight.intensity = 38;
+      const sx = this.blade.vel.x !== 0 ? -Math.sign(this.blade.vel.x) : 1;
+      applyBladeClashImpulse(this.blade, sx, 0.45, 3.8, 0.14);
+      this.fx.spawnSteelSparks(cp, new THREE.Vector3(0, 0.8, 0), 36 + this.parryStreak * 4, 1.25);
+      this.fx.spawnClashRing(cp, true);
+      // FIXED argument order: playSteelClash(ringBaseHz, intensity, isActiveParry, parryStreak)!
+      this.audio.playSteelClash(ringHz, 1.25, true, this.parryStreak);
+      this.hud.flashParry();
+      this.shakeAmp = 0.44;
+      this.fovPunch = 4.2;
+      this.cameraRoll = sx * 0.034;
+      if (attackerHero) {
+        attackerHero.onParriedByPlayer(true, 22);
+        this.voice.onPlayerParry(attackerHero.profile.id, this.parryStreak, this.buildVoiceContext());
+        // Trigger thrilling Blade-Clash Slow-Mo Struggle (锷迫り合い) on clean heavy parries!
+        if (this.clashStruggleCd <= 0 && !this.isMounted && attackerHero.hp > attackerHero.maxHp * 0.25 && Math.random() < 0.38) {
+          this.clashStruggleTimer = 1.15;
+          this.clashStrugglePower = 0.46;
+          this.clashStruggleHero = attackerHero;
+          this.clashStruggleCd = 9.0;
+          this.triggerImpactSlowMo(1.15, 0.22, 0.04);
+          this.hud.pushCallout('【拼刀角力】狂甩鼠标压崩敌将！', '#ffea9c', 1.15);
+        } else {
+          this.triggerImpactSlowMo(0.28, this.feel.clashSlowMoScale, 0.044);
+          this.hud.pushCallout(
+            this.parryStreak >= 2
+              ? `【真弹反】连环迎刃 ×${this.parryStreak}！(+26体力 · 红光处决！)`
+              : '【迎刃真弹反】(+26体力 · 1.1s 处决暴击窗！)',
+            '#ffe699',
+            1.15
           );
         }
       } else {
-        enemy.applyHitRecoil(15, pushDir, true);
-        showClashBanner(
-          t('🛡 拳盾迎面重击 · 破招硬直！', '🛡 BUCKLER BASH STAGGER!'),
-          '#ffe1a8'
-        );
+        this.army?.staggerNearbyFoes(this.playerPos, 2.5, 0.95);
+        this.triggerImpactSlowMo(0.12, 0.34, 0.025);
+        this.hud.pushCallout('【真弹反】挥刃格开敌卒！(+26体力)', '#ffe699', 0.7);
       }
-      const zones = enemy.getHitZonesWorld();
-      fx.spawnSteelSparks(zones.headCenter, pushDir.clone().negate(), 16, 0.9);
-      cameraShake = Math.max(cameraShake, 0.34);
-      updateEnemyHud();
       return;
+    }
+
+    // 5. Passive guard check if hero attacks into stationary weapon matching quadrant (non-crushing only)
+    if (
+      !isArrow &&
+      !unblockable &&
+      !this.isHoldingCrossbow() &&
+      this.blade &&
+      this.stamina >= 14 &&
+      attackerHero &&
+      this.matchesGuardQuadrant(attackerHero.strikeDir)
+    ) {
+      this.playerHitInvuln = 0.28;
+      this.stamina = Math.max(0, this.stamina - 14);
+      const cp = this.camera.position.clone().lerp(fromPos, 0.44);
+      this.fx.spawnSteelSparks(cp, new THREE.Vector3(0, 0.6, 0), 20, 0.95);
+      this.fx.spawnClashRing(cp, false);
+      this.audio.playSteelClash(ringHz, 0.85, false, 0);
+      applyBladeClashImpulse(this.blade, this.blade.pos.x >= 0 ? -1 : 1, -0.5, 5.2, 0.24);
+      attackerHero.onParriedByPlayer(false, 8);
+      this.shakeAmp = 0.28;
+      if (!this.blade.isBroken) {
+        this.blade.durability = Math.max(0, this.blade.durability - 11 * this.feel.swordBreakRate);
+        if (this.blade.durability <= 0) this.breakPlayerBlade();
+      }
+      this.hud.pushCallout('【剑身架挡】 (-14体力 · 迎刃挥砍或按 [E] 触发真弹反！)', '#e8d8b0', 0.95);
+      return;
+    }
+
+    // 6. Clean hit landed on player (v6.5: distinct rapid multi-hit invuln so whirlwind/flurry combos truly punish!)
+    this.playerHitInvuln = isMultiHit
+      ? diff.multiHitInvulnSec
+      : attackerHero
+        ? diff.heroHitInvulnSec
+        : diff.soldierHitInvulnSec;
+    const mitigated = rawDmg * (1 - role.armorReduction * (unblockable ? 0.35 : 0.78));
+    this.hp = Math.max(0, this.hp - mitigated);
+    // Last-Stand Indomitable Slow-Mo (无双=回血重置 / 铁血=每场仅1次 / 修罗=无保底!)
+    if (this.hp > 0 && this.hp <= this.maxHp * 0.18 && this.lastStandReady && diff.lastStandMode !== 'none') {
+      this.lastStandReady = false;
+      this.playerHitInvuln = diff.lastStandMode === 'reset' ? 0.85 : 0.55;
+      this.triggerImpactSlowMo(diff.lastStandMode === 'reset' ? 1.25 : 0.85, 0.30, 0.03);
+      this.hud.pushCallout(
+        diff.lastStandMode === 'once'
+          ? '【绝境不屈·末次】本战仅此一次 · 速闪避或吃【肉包】！'
+          : '【绝境不屈】慢镜触发 · 速闪避或砸罐吃【肉包】！',
+        '#ff8e72',
+        2.0
+      );
+    }
+    this.parryStreak = 0;
+    this.hud.flashDamage();
+    this.shakeAmp = Math.min(0.68, 0.24 + mitigated * 0.012);
+    this.audio.playBodyImpact(!isArrow, mitigated > 18);
+    if (attackerHero && unblockable) {
+      const tip = diff.allowUnblockableWhipParry ? '主动迎刃或闪避 [Space]！' : '红光不可格挡 · 速按 [Space] 闪避！';
+      this.hud.pushCallout(`【破防重创】-${Math.round(mitigated)}！${tip}`, '#ff7c66', 1.25);
+    }
+
+    if (this.hp <= 0) {
+      this.audio.playGrunt('hurt');
+      this.finishBattle(false);
+    } else {
+      const voiced = this.voice.onPlayerHurt(mitigated, this.hp, this.maxHp, this.buildVoiceContext());
+      if (!voiced) this.audio.playGrunt('hurt');
     }
   }
 
-  audio.playCloseDodgeWhoosh();
-}
-
-function executeBucklerFlashParry(): void {
-  bucklerParryWindow = 0;
-  clashCooldown = 0.25;
-  playerHitInvuln = 0.45;
-  parryStreak += 1;
-  parryStreakDecayTimer = 7.0;
-  riposteBonusTimer = 1.55; // Golden 1.55s Crimson Execution Riposte window!
-  playerStamina = Math.min(100, playerStamina + 36);
-
-  if (hasVow('executioner_zeal') > 0 && !bladeState.isBroken) {
-    bladeState.durability = Math.min(
-      currentWeapon.maxDurability,
-      bladeState.durability + currentWeapon.maxDurability * 0.25
-    );
-    updatePlayerBladeHud();
+  private matchesGuardQuadrant(dir: string): boolean {
+    if (!this.blade) return false;
+    const bx = this.blade.pos.x;
+    const by = this.blade.pos.y;
+    if (dir === 'overhead') return by > 0.12;
+    if (dir === 'high_right') return bx < 0.25 && by > -0.2;
+    if (dir === 'high_left') return bx > -0.25 && by > -0.2;
+    if (dir === 'low_right') return bx < 0.25 && by < 0.28;
+    if (dir === 'low_left') return bx > -0.25 && by < 0.28;
+    return Math.abs(bx) < 0.45 && Math.abs(by) < 0.45; // thrust center
   }
 
-  // Buckler Saint Vow cracks enemy armor on parry!
-  const saintStacks = hasVow('buckler_saint');
-  if (saintStacks > 0) {
-    const intactZones = (['helm', 'cuirass', 'rightPauldron', 'leftPauldron'] as ArmorZoneId[]).filter(
-      (k) => !enemy.armor[k].broken
-    );
-    if (intactZones.length > 0) {
-      const zk = intactZones[Math.floor(Math.random() * intactZones.length)];
-      enemy.armor[zk].hp -= 34 * saintStacks;
-      if (enemy.armor[zk].hp <= 0) {
-        const piece = enemy.detachArmorPiece(zk);
-        if (piece) {
-          runStats.armorShattered++;
-          fx.spawnSeveredBlade(
-            piece.shardGroup,
-            piece.worldPos,
-            piece.worldQuat,
-            new THREE.Vector3(0, 0.5, -1)
+  private breakPlayerBlade(): void {
+    if (!this.blade || !this.fpWeapon || this.blade.isBroken) return;
+    this.blade.isBroken = true;
+    this.blade.durability = 0;
+    this.audio.playSwordBreak(this.fpWeapon.spec.ringFreqHz);
+    this.triggerImpactSlowMo(0.42, this.feel.clashSlowMoScale, 0.05);
+    this.shakeAmp = 0.65;
+    this.hud.pushCallout('【断刃】我方兵刃崩断！按 [R] 立即重铸！', '#ff8c6e', 2.2);
+  }
+
+  private finishBattle(victory: boolean): void {
+    if (this.mode === 'outcome') return;
+    this.exitPointerLock();
+    this.mode = 'outcome';
+    this.fpRoot.visible = false;
+    if (this.fpShield) this.fpShield.visible = false;
+    if (this.playerAvatarRig) this.playerAvatarRig.root.visible = false;
+    const cnt = this.army?.getCounts() ?? { allyAlive: 0, allyInit: 0, foeAlive: 0, foeInit: 0 };
+    this.hud.showOutcome({
+      victory,
+      battleId: this.battleId,
+      kills: this.kills,
+      parries: this.parries,
+      armorBreaks: this.armorBreaks,
+      allySurvived: cnt.allyAlive,
+      foeDefeated: cnt.foeInit - cnt.foeAlive,
+      elapsedSec: this.battleElapsed,
+      hasCheckpoint: this.gateBreachedCheckpoint,
+    });
+    this.voice.onBattleFinished(victory, this.buildVoiceContext());
+  }
+
+  private setDeployMode(mode: DeployModeId, announce: boolean): void {
+    if ((mode !== 'normal' && mode !== 'solo') || mode === this.deployMode) return;
+    this.deployMode = mode;
+    this.saveProfile();
+    this.rebuildBattle(this.battleId);
+    if (announce) {
+      this.audio.playWarDrum(mode === 'solo' ? 3 : 2, 0.45);
+      const isHist = Boolean(BATTLE_DEFS[this.battleId].historicalHardest);
+      const msg =
+        mode === 'solo'
+          ? '【单骑独闯】零友军 · 1 vs 千军（开局骑马）'
+          : isHist
+            ? '【史实残阵】孤骑北冲 · 张飞率二十骑断后'
+            : '【全军合战】标准军团阵型';
+      this.hud.pushCallout(msg, mode === 'solo' ? '#ff9c7a' : '#ffe59c', 1.65);
+    }
+  }
+
+  private respawnAtGateCheckpoint(): void {
+    if (!this.battlefield || !this.gateBreachedCheckpoint) {
+      this.rebuildBattle(this.battleId);
+      this.enterPlaying(true);
+      return;
+    }
+    this.hp = this.maxHp;
+    this.stamina = 100;
+    this.bravery = Math.max(this.bravery, 65);
+    this.lastStandReady = DIFFICULTY_SPECS[this.difficultyId].lastStandMode !== 'none';
+    this.playerHitInvuln = 1.6;
+    const spawnZ = this.battlefield.gateZ + 2.5;
+    this.playerPos.set(0, this.battlefield.heightAt(0, spawnZ), spawnZ);
+    this.playerYaw = 0;
+    this.mode = 'playing';
+    this.hud.setScreen('playing');
+    this.fpRoot.visible = !this.thirdPerson;
+    if (this.fpShield) this.fpShield.visible = !this.thirdPerson && !this.isHoldingCrossbow();
+    if (this.playerAvatarRig) this.playerAvatarRig.root.visible = this.thirdPerson;
+    this.audio.playWarDrum(2, 0.5);
+    this.hud.pushCallout('【重整再战】已于破开的关门据点复起！', '#70f5b5', 2.0);
+  }
+
+  private getNearestEnemyHero(): HeroController | null {
+    const gateClosed = Boolean(this.battlefield && !this.battlefield.gateOpen);
+    const gateZ = this.battlefield?.gateZ ?? -45;
+    const playerOutside = this.playerPos.z >= gateZ;
+    let best: HeroController | null = null;
+    let bd = Infinity;
+    for (const h of this.foeHeroes) {
+      if (!h.alive) continue;
+      // Don't lock onto or pull inner-courtyard bosses through a closed fortress gate!
+      if (gateClosed && playerOutside && h.pos.z < gateZ - 1.5) continue;
+      const d = h.pos.distanceTo(this.playerPos);
+      if (d < bd) {
+        bd = d;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  private exitPointerLock(): void {
+    if (document.pointerLockElement === this.canvas) {
+      document.exitPointerLock();
+    }
+  }
+
+  private bindInput(): void {
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.postfx.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === this.canvas;
+      if (this.pointerLocked) this.lockGraceFrames = 2;
+      this.hasLastMouse = false;
+      if (this.mode === 'playing') {
+        this.hud.setPointerLockHint(!this.pointerLocked);
+      }
+    });
+
+    // Optional Feel Tuning Lab bindings [L]
+    const toggleFeelLab = (force?: boolean) => {
+      const lab = document.getElementById('feel-lab');
+      if (!lab) return;
+      const show = force !== undefined ? force : lab.classList.contains('hidden');
+      lab.classList.toggle('hidden', !show);
+      if (show) this.exitPointerLock();
+    };
+    document.getElementById('btn-hud-feel')?.addEventListener('click', () => toggleFeelLab());
+    document.getElementById('btn-close-feel')?.addEventListener('click', () => toggleFeelLab(false));
+    const bindSl = (id: string, vid: string, fmt: (v: number) => string, set: (v: number) => void) => {
+      const inp = document.getElementById(id) as HTMLInputElement | null;
+      const lbl = document.getElementById(vid);
+      if (!inp || !lbl) return;
+      inp.addEventListener('input', () => {
+        const v = parseFloat(inp.value);
+        lbl.textContent = fmt(v);
+        set(v);
+      });
+    };
+    bindSl('sl-torque', 'val-torque', (v) => v.toFixed(2), (v) => (this.feel.muscleTorqueScale = v));
+    bindSl('sl-inertia', 'val-inertia', (v) => v.toFixed(2), (v) => (this.feel.inertiaWeightScale = v));
+    bindSl('sl-brake', 'val-brake', (v) => v.toFixed(2), (v) => (this.feel.brakeEnvelopeSafety = v));
+    bindSl('sl-carry', 'val-carry', (v) => v.toFixed(2), (v) => (this.feel.followThroughScale = v));
+    bindSl('sl-sens', 'val-sens', (v) => v.toFixed(2), (v) => (this.feel.mouseSensitivity = v));
+    bindSl('sl-chronos', 'val-chronos', (v) => `${v.toFixed(2)}x`, (v) => (this.feel.chronosMinScale = v));
+    bindSl('sl-slowmo', 'val-slowmo', (v) => `${v.toFixed(2)}x`, (v) => (this.feel.clashSlowMoScale = v));
+    document.getElementById('btn-reset-feel')?.addEventListener('click', () => {
+      this.feel = { ...DEFAULT_FEEL_PARAMS, chronosMinScale: 0.34 };
+      const resetPairs: Array<[string, string, string, string]> = [
+        ['sl-torque', 'val-torque', '1.0', '1.00'],
+        ['sl-inertia', 'val-inertia', '1.0', '1.00'],
+        ['sl-brake', 'val-brake', '0.80', '0.80'],
+        ['sl-carry', 'val-carry', '1.0', '1.00'],
+        ['sl-sens', 'val-sens', '1.0', '1.00'],
+        ['sl-chronos', 'val-chronos', '0.34', '0.34x'],
+        ['sl-slowmo', 'val-slowmo', '0.10', '0.10x'],
+      ];
+      for (const [sid, vid, val, txt] of resetPairs) {
+        const inp = document.getElementById(sid) as HTMLInputElement | null;
+        const lbl = document.getElementById(vid);
+        if (inp) inp.value = val;
+        if (lbl) lbl.textContent = txt;
+      }
+      this.hud.pushCallout('↺ 已恢复原版默认出厂手感', '#ffe6a3', 0.9);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      this.keys.add(code);
+
+      if (code === 'Tab' && (this.mode === 'playing' || this.mode === 'planning')) {
+        e.preventDefault();
+        toggleFeelLab(false);
+        if (this.mode === 'playing') this.enterPlanning(true);
+        else this.enterPlaying(!this.battleStarted);
+        return;
+      }
+
+      if (code === 'Escape' && this.hud.armoryOpen) {
+        this.hud.setArmoryOpen(false);
+        return;
+      }
+
+      if (this.execDirector?.active) {
+        if (code === 'Space' || code === 'Escape') {
+          e.preventDefault();
+          this.execDirector.skip();
+        }
+        return;
+      }
+
+      if (code === 'KeyB' && (this.mode === 'playing' || this.mode === 'council' || this.mode === 'title')) {
+        this.hud.setArmoryOpen(!this.hud.armoryOpen);
+        return;
+      }
+
+      if (code === 'KeyH' && this.mode === 'playing') {
+        const was = this.isMounted;
+        this.toggleMountHorse();
+        if (!was && this.isMounted) this.voice.onManualMount(this.buildVoiceContext());
+        return;
+      }
+
+      if (code === 'KeyR' && this.mode === 'playing') {
+        this.triggerOugiExecution();
+        return;
+      }
+
+      if ((code === 'BracketLeft' || code === 'BracketRight') && (this.mode === 'playing' || this.mode === 'council')) {
+        this.cycleWeapon(code === 'BracketRight' ? 1 : -1);
+        return;
+      }
+
+      if (this.mode === 'playing' || this.mode === 'planning') {
+        if (code === 'Digit0') this.selectSquadKey('all');
+        if (code === 'Digit1') this.selectSquadKey(0);
+        if (code === 'Digit2') this.selectSquadKey(1);
+        if (code === 'Digit3') this.selectSquadKey(2);
+        if (code === 'Digit4') this.selectSquadKey(3);
+        if (code === 'Digit5') this.selectSquadKey(4);
+        if (code === 'Digit6') this.selectSquadKey(5);
+        if (code === 'Digit7') this.selectSquadKey(6);
+        if (code === 'F1') { e.preventDefault(); this.quickOrder('hold'); }
+        if (code === 'F2') { e.preventDefault(); this.quickOrder('advance'); }
+        if (code === 'F3') { e.preventDefault(); this.quickOrder('charge'); }
+        if (code === 'F4') { e.preventDefault(); this.quickOrder('follow'); }
+        if (code === 'F5') { e.preventDefault(); this.quickOrder('fallback'); }
+      }
+
+      if (this.mode === 'playing') {
+        // Restored classic IRON VOW swordplay keybinds!
+        if (code === 'KeyE') this.triggerBucklerAction();     // [E] Iron Buckler / Shield Flash Parry & Rim Bash!
+        if (code === 'KeyF') this.toggleDuelLock();           // [F] Target-Lock toggle (100% mouse blade control!)
+        if (code === 'KeyX') this.toggleHalfSwording();       // [X] Half-Sword grip (+85% thrust AP)
+        if (code === 'KeyG') {
+          if (this.isMounted) {
+            this.playerYaw = this.horseYaw;
+            this.hud.pushCallout('【回正视角】已对齐马首方向', '#ffe49e', 0.85);
+          } else {
+            this.chiburiFlick();                              // [G] Chiburi blood-fling on foot
+          }
+        }
+        if (code === 'KeyK') {
+          const shown = this.hud.toggleKeyLegend();
+          this.hud.pushCallout(shown ? '【键位说明】已展开 [K]' : '【键位说明】已收起 [K]', '#e8d8b4', 0.85);
+        }
+        if (code === 'KeyU') {
+          const cinema = this.hud.toggleCinemaHud();
+          this.hud.pushCallout(cinema ? '【映画净屏】再次按 [U] 恢复界面' : '【界面恢复】', '#ffe49e', 1.1);
+        }
+        if (code === 'KeyR') this.reforgeBlade();             // [R] Reforge broken blade
+        if (code === 'KeyT') {
+          this.chronosEnabled = !this.chronosEnabled;
+          this.hud.pushCallout(
+            this.chronosEnabled ? '【慢镜】开启 CHRONOS 交锋战术慢镜' : '【真实流速】切换 REALTIME 1:1 真实流速',
+            '#ffe49e',
+            1.0
           );
-          audio.playArmorShatter();
+        }
+        if (code === 'KeyL') toggleFeelLab();                 // [L] Physical Feel Lab drawer
+        if (code === 'Space' && this.dodgeCooldown <= 0 && this.stamina >= 16) {
+          e.preventDefault();
+          this.triggerDodge();                                // [Space] Footwork dash + momentum boost!
+        }
+
+        // Three Kingdoms Stratagems, Player [Z] Musou Art & Officer Duel
+        if (code === 'KeyQ') this.castStratagem(0);           // [Q] Stratagem 1
+        if (code === 'KeyC') this.castStratagem(1);           // [C] Stratagem 2 (frees [E] for Buckler Parry!)
+        if (code === 'KeyZ') this.castPlayerMusou();          // [Z] Weapon-Specific Destructive Musou Art!
+        if (code === 'KeyV') {
+          this.toggleOfficerDuel();
+          if (this.isDueling) this.duelLockEnabled = true;
+        }
+        if (code === 'KeyM') {
+          this.muted = !this.muted;
+          this.audio.setMuted(this.muted);
+          this.voice.setMuted(this.muted);
+          this.hud.setMuteLabel(this.muted);
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this.canvas.addEventListener('mousedown', (e) => {
+      this.audio.unlock();
+      if (this.mode === 'planning' && this.battlefield && this.army) {
+        const rect = this.canvas.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1
+        );
+        this.raycaster.setFromCamera(ndc, this.camera);
+        const hitPt = new THREE.Vector3();
+        if (this.raycaster.ray.intersectPlane(this.groundPlane, hitPt)) {
+          this.army.moveSelectedTo(hitPt.x, hitPt.z, !this.battleStarted);
+          this.army.refreshSandTableOverlay(this.hasForesight());
+          this.audio.playWarDrum(1, 0.26);
+        }
+        return;
+      }
+
+      const labOpen = !document.getElementById('feel-lab')?.classList.contains('hidden');
+      if (this.mode === 'playing' && !this.hud.armoryOpen) {
+        if (!labOpen && !this.pointerLocked) {
+          try {
+            const p = this.canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
+            p?.catch?.(() => {});
+          } catch {
+            // Works seamlessly even without pointer lock inside iframe previews!
+          }
+        }
+        if (e.button === 0) {
+          this.isLmbDown = true; // Power grip (+42% torque, ×1.25 mouse whip!) — NOT thrust!
+          if (this.isHoldingCrossbow()) this.tryFireCrossbow();
+          else this.voice.onPlayerAttackEffort(this.buildVoiceContext(), 'swing');
+        } else if (e.button === 2) {
+          this.isRmbDown = true; // Forward inertial thrust!
+          if (!this.isHoldingCrossbow()) {
+            this.voice.onPlayerAttackEffort(
+              this.buildVoiceContext(),
+              this.isMounted && this.horseSpeed >= 8.5 ? 'charge' : 'thrust'
+            );
+          }
+        }
+        this.lastMouseX = e.clientX;
+        this.lastMouseY = e.clientY;
+        this.hasLastMouse = true;
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.isLmbDown = false;
+      if (e.button === 2) this.isRmbDown = false;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (this.mode !== 'playing' || !this.blade || this.hud.armoryOpen) return;
+      const labOpen = !document.getElementById('feel-lab')?.classList.contains('hidden');
+      if (labOpen && !this.pointerLocked) return;
+
+      // Restored original mouse delta handler: works BOTH with Pointer Lock AND raw hover inside iframes!
+      let dx = 0;
+      let dy = 0;
+      if (this.pointerLocked) {
+        if (this.lockGraceFrames > 0) {
+          this.lockGraceFrames--;
+          return;
+        }
+        dx = e.movementX || 0;
+        dy = e.movementY || 0;
+        if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
+      } else {
+        if (!this.hasLastMouse) {
+          this.lastMouseX = e.clientX;
+          this.lastMouseY = e.clientY;
+          this.hasLastMouse = true;
+          return;
+        }
+        dx = e.clientX - this.lastMouseX;
+        dy = e.clientY - this.lastMouseY;
+        this.lastMouseX = e.clientX;
+        this.lastMouseY = e.clientY;
+        if (Math.abs(dx) > 220 || Math.abs(dy) > 220) return;
+      }
+
+      if (this.isHoldingCrossbow()) {
+        this.playerYaw -= dx * 0.0028 * this.feel.mouseSensitivity;
+        this.playerPitch = THREE.MathUtils.clamp(this.playerPitch - dy * 0.0022 * this.feel.mouseSensitivity, -0.75, 0.65);
+        return;
+      }
+
+      // Direct physical blade feed — LMB power grip multiplies responsiveness ×1.25 just like original IRON VOW!
+      if (this.clashStruggleTimer > 0) {
+        this.clashStrugglePower = Math.min(1, this.clashStrugglePower + Math.hypot(dx, dy) * 0.0022);
+      }
+      const gripMult = this.isLmbDown ? 1.25 : 0.98;
+      feedMouseSwingInput(this.blade, dx * gripMult, dy * gripMult, this.feel, 1 / 60);
+
+      // Only turn camera manually when NOT target-locked onto an enemy general!
+      const lockTarget = this.getActiveLockTarget();
+      if (!lockTarget) {
+        if (Math.abs(this.blade.target.x) > 0.62 || !this.isLmbDown) {
+          this.playerYaw -= dx * 0.00115 * this.feel.mouseSensitivity;
+        }
+      }
+
+      this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.018);
+    });
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.mode === 'planning') {
+          this.planCamDist = THREE.MathUtils.clamp(this.planCamDist + e.deltaY * 0.08, 34, 195);
+        }
+      },
+      { passive: true }
+    );
+  }
+
+  private selectSquadKey(idxOrAll: number | 'all'): void {
+    if (!this.army) return;
+    this.army.selectSquad(idxOrAll);
+    if (this.mode === 'planning') {
+      this.army.refreshSandTableOverlay(this.hasForesight());
+      this.hud.renderPlanningControls(this.army, this.hasForesight());
+    }
+  }
+
+  private quickOrder(o: OrderId): void {
+    if (!this.army) return;
+    this.army.issueOrderToSelected(o);
+    this.audio.playWarDrum(1, 0.26);
+    if (this.mode === 'planning') {
+      this.army.refreshSandTableOverlay(this.hasForesight());
+      this.hud.renderPlanningControls(this.army, this.hasForesight());
+    } else {
+      this.hud.pushAlert(`传令：${ORDER_DEFS[o].nameZh}！`, `ORDER: ${ORDER_DEFS[o].nameEn}!`, 'info', 2.0);
+    }
+  }
+
+  private triggerDodge(): void {
+    this.stamina = Math.max(0, this.stamina - 16);
+    this.dodgeTimer = 0.22;
+    this.dodgeCooldown = this.roleId === 'lancer' ? 0.34 : 0.42;
+    this.dashMomentumTimer = 0.58; // Restored IRON VOW dash momentum bonus (+26% melee dmg!)
+    const fwd = new THREE.Vector3(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
+    const right = new THREE.Vector3(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
+    const dir = new THREE.Vector3();
+    if (this.keys.has('KeyW')) dir.add(fwd);
+    if (this.keys.has('KeyS')) dir.sub(fwd);
+    if (this.keys.has('KeyD')) dir.add(right);
+    if (this.keys.has('KeyA')) dir.sub(right);
+    if (dir.lengthSq() < 0.01) {
+      // Crouched or thrusting with no WASD -> lunge forward! Otherwise crisp backstep!
+      dir.copy(fwd).multiplyScalar(this.isCrouched || this.isRmbDown ? 1 : -1);
+    }
+    this.dodgeDir.copy(dir.normalize());
+    const dashPower = this.isCrouched ? 9.8 : 9.0;
+    this.playerVel.addScaledVector(this.dodgeDir, dashPower);
+    this.audio.playCloseDodgeWhoosh();
+  }
+
+  private tryFireCrossbow(): void {
+    if (!this.army || this.crossbowCd > 0) return;
+    this.crossbowCd = 0.34;
+    const origin = this.camera.position.clone().add(new THREE.Vector3(0, -0.08, 0));
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    this.army.firePlayerBolt(origin, dir, 48 * ROLE_DEFS[this.roleId].damageMult, this.bravery > 70);
+    this.audio.playCrossbowShot(false);
+    this.shakeAmp = 0.04;
+  }
+
+  private hideDuelOverlays(): void {
+    this.telegraphArc.visible = false;
+    const cue = document.getElementById('hud-parry-cue');
+    if (cue) cue.style.opacity = '0';
+    document.getElementById('hud-lock-diamond')?.classList.add('hidden');
+  }
+
+  private updateDuelTelegraphAndLock(rawDt: number, activeBoss: HeroController | null): void {
+    const cue = document.getElementById('hud-parry-cue');
+    const cueText = document.getElementById('hud-parry-cue-text');
+    const lockEl = document.getElementById('hud-lock-diamond');
+    const lockTarget = this.getActiveLockTarget();
+
+    // 1. Target-Lock Diamond Projection
+    if (lockEl) {
+      if (lockTarget && lockTarget.alive) {
+        this.tmpLockProj.set(lockTarget.pos.x, lockTarget.pos.y + 1.32, lockTarget.pos.z).project(this.camera);
+        if (this.tmpLockProj.z <= 1) {
+          lockEl.style.left = `${((this.tmpLockProj.x * 0.5 + 0.5) * window.innerWidth).toFixed(1)}px`;
+          lockEl.style.top = `${((-this.tmpLockProj.y * 0.5 + 0.5) * window.innerHeight).toFixed(1)}px`;
+          lockEl.classList.remove('hidden');
+          lockEl.classList.toggle(
+            'riposte-ready',
+            this.riposteBonusTimer > 0 || lockTarget.state === 'broken' || lockTarget.state === 'staggered'
+          );
+        } else {
+          lockEl.classList.add('hidden');
+        }
+      } else {
+        lockEl.classList.add('hidden');
+      }
+    }
+
+    // 2. 3D Cut-Line Telegraph Arc + Collapsing Center Parry Timing Ring!
+    if (!activeBoss || !activeBoss.alive || activeBoss.pos.distanceTo(this.playerPos) > 9.5) {
+      this.telegraphArc.visible = false;
+      if (cue) cue.style.opacity = '0';
+      this.telegraphCueRatio = -1;
+      return;
+    }
+
+    const tg = activeBoss.getTelegraph();
+    const zh = this.hud.lang === 'zh';
+
+    if (activeBoss.state === 'strike') {
+      this.telegraphArcMat.opacity = Math.max(0, this.telegraphArcMat.opacity - rawDt * 4.5);
+      if (this.telegraphArcMat.opacity <= 0.01) this.telegraphArc.visible = false;
+      if (cue && cueText) {
+        if (!activeBoss.hasStruckThisSwing) {
+          cue.style.opacity = '1';
+          cue.style.transform = 'translate(-50%,-50%) scale(0.76)';
+          cue.classList.add('perfect');
+          cue.classList.toggle('crushing', tg.crushing);
+          cueText.textContent = zh ? '现在弹反 · 挥刃 / [E]' : 'PARRY NOW! SWING / [E]';
+        } else {
+          cue.style.opacity = '0';
+        }
+      }
+    } else if (tg.active) {
+      const r = tg.ratio;
+      const dx = this.playerPos.x - activeBoss.pos.x;
+      const dz = this.playerPos.z - activeBoss.pos.z;
+      const yaw = Math.atan2(dx, dz) + Math.PI;
+      const reach = Math.min(2.85, activeBoss.rig.weapon.spec.bladeLength * 0.92 + 1.05);
+      const s = reach / 2.05;
+
+      this.telegraphArc.visible = true;
+      this.telegraphArc.position.set(activeBoss.pos.x, activeBoss.pos.y + 0.35, activeBoss.pos.z);
+      this.telegraphArc.scale.set(s, s, s);
+      this.telegraphArc.rotation.set(-Math.PI / 2, 0, yaw, 'YXZ');
+      this.telegraphArcMat.color.setHex(tg.crushing ? 0xff2a1c : r > 0.72 ? 0xff702c : 0xffbe62);
+      this.telegraphArcMat.opacity = 0.12 + r * r * 0.46;
+
+      if (cue && cueText) {
+        const showCue = r > 0.18 && activeBoss.pos.distanceTo(this.playerPos) < 6.0;
+        cue.style.opacity = showCue ? String(0.38 + r * 0.62) : '0';
+        const scale = 1.72 - r * 0.92;
+        cue.style.transform = `translate(-50%,-50%) scale(${scale.toFixed(3)})`;
+        const perfect = r > 0.72;
+        cue.classList.toggle('perfect', perfect);
+        cue.classList.toggle('crushing', tg.crushing);
+        cueText.textContent = perfect
+          ? (zh ? '现在弹反 · 挥刃 / [E]' : 'PARRY NOW!')
+          : tg.crushing
+            ? (zh ? '重劈 · 迎刃或 [E] 盾反' : 'CRUSH · [E] BUCKLER')
+            : (zh ? '迎刃弹反' : 'PARRY');
+      }
+
+      if (this.telegraphCueRatio < 0.68 && r >= 0.68) {
+        this.telegraphCueRatio = r;
+        this.audio.playTelegraphCue(tg.crushing);
+      }
+    } else {
+      this.telegraphArc.visible = false;
+      if (cue) cue.style.opacity = '0';
+      this.telegraphCueRatio = -1;
+    }
+  }
+
+  private stepGameplay(rawDt: number): void {
+    if (!this.battlefield || !this.army || !this.fpWeapon) return;
+
+    // 1. Crouch / Low Duck state ([Shift] or [Ctrl]) — original IRON VOW feel!
+    this.isCrouched =
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.keys.has('ControlLeft') ||
+      this.keys.has('ControlRight');
+    const targetEye = this.isCrouched ? 1.08 : 1.66;
+    this.playerEyeHeight = THREE.MathUtils.lerp(this.playerEyeHeight, targetEye, Math.min(1, rawDt * 13));
+
+    // Real-time cooldowns & decay
+    this.dodgeCooldown = Math.max(0, this.dodgeCooldown - rawDt);
+    this.dashMomentumTimer = Math.max(0, this.dashMomentumTimer - rawDt);
+    this.bucklerCooldown = Math.max(0, this.bucklerCooldown - rawDt);
+    this.bucklerParryWindow = Math.max(0, this.bucklerParryWindow - rawDt);
+    this.bucklerAnim = Math.max(0, this.bucklerAnim - rawDt * 3.6);
+    this.riposteBonusTimer = Math.max(0, this.riposteBonusTimer - rawDt);
+    this.playerHitInvuln = Math.max(0, this.playerHitInvuln - rawDt);
+    this.clashCooldown = Math.max(0, this.clashCooldown - rawDt);
+    this.crossbowCd = Math.max(0, this.crossbowCd - rawDt);
+    this.chiburiCd = Math.max(0, this.chiburiCd - rawDt);
+    this.clashFlashLight.intensity = Math.max(0, this.clashFlashLight.intensity - rawDt * 165);
+
+    if (this.parryStreak > 0) {
+      this.parryStreakDecayTimer -= rawDt;
+      if (this.parryStreakDecayTimer <= 0) this.parryStreak = 0;
+    }
+
+    // 2. Hitstop + Clash Slow-Mo + Context-Aware CHRONOS (SUPERHOT slow-mo within close hero duel zone!)
+    const activeBoss = this.duelTarget?.alive ? this.duelTarget : this.getNearestEnemyHero();
+    const inHeroDuelRange = Boolean(
+      activeBoss && activeBoss.alive && (this.isDueling || activeBoss.pos.distanceTo(this.playerPos) < 6.8)
+    );
+    const moveIntent =
+      (this.keys.has('KeyW') ? 1 : 0) +
+      (this.keys.has('KeyS') ? 1 : 0) +
+      (this.keys.has('KeyA') ? 1 : 0) +
+      (this.keys.has('KeyD') ? 1 : 0) +
+      (this.isCrouched ? 0.55 : 0) +
+      (this.bucklerParryWindow > 0 ? 0.85 : 0);
+    this.mouseActivityAccum = Math.max(0, this.mouseActivityAccum - rawDt * 3.4);
+
+    let desiredScale = 1.0;
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= rawDt;
+      desiredScale = 0.025;
+    } else if (this.slowMoTimer > 0) {
+      this.slowMoTimer -= rawDt;
+      desiredScale = this.slowMoTargetScale;
+    } else if (this.chronosEnabled && inHeroDuelRange && !this.isHoldingCrossbow()) {
+      const actionDrive = Math.min(
+        1,
+        this.mouseActivityAccum * 0.92 + moveIntent * 0.85 + (this.isLmbDown || this.isRmbDown ? 0.72 : 0)
+      );
+      desiredScale = THREE.MathUtils.lerp(this.feel.chronosMinScale, 1.0, actionDrive);
+    }
+    this.currentTimeScale = THREE.MathUtils.lerp(this.currentTimeScale, desiredScale, Math.min(1, rawDt * 18));
+
+    const dt = Math.min(0.05, rawDt * this.currentTimeScale);
+    this.battleElapsed += dt;
+    this.bravery = Math.min(100, this.bravery + dt * 1.8);
+    this.stratCds[0] = Math.max(0, this.stratCds[0] - dt);
+    this.stratCds[1] = Math.max(0, this.stratCds[1] - dt);
+
+    if (this.isLmbDown && this.isHoldingCrossbow()) {
+      this.tryFireCrossbow();
+    }
+
+    // 3. Target-Lock smooth camera tracking ([F] Default ON near enemy general / during duel!)
+    const lockTarget = this.getActiveLockTarget();
+    if (lockTarget && lockTarget.alive) {
+      const wantYaw = Math.atan2(-(lockTarget.pos.x - this.playerPos.x), -(lockTarget.pos.z - this.playerPos.z));
+      let yawDiff = wantYaw - this.playerYaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      this.playerYaw += yawDiff * Math.min(1, rawDt * 12.5);
+    }
+
+    // 4. Crisp Footwork OR 1st-Person Mounted Warhorse Cavalry Momentum ([H])!
+    if (this.horseCooldown > 0) this.horseCooldown = Math.max(0, this.horseCooldown - rawDt);
+    if (this.ougiCooldown > 0) this.ougiCooldown = Math.max(0, this.ougiCooldown - rawDt);
+    if (this.horseTrampleCd > 0) this.horseTrampleCd = Math.max(0, this.horseTrampleCd - rawDt);
+    if (this.clashStruggleCd > 0) this.clashStruggleCd = Math.max(0, this.clashStruggleCd - rawDt);
+
+    // Step Blade-Clash Slow-Mo Struggle (锷迫り合い)
+    if (this.clashStruggleTimer > 0) {
+      this.clashStruggleTimer -= rawDt;
+      this.clashStrugglePower = Math.max(0, this.clashStrugglePower - rawDt * 0.44);
+      if (this.clashStrugglePower >= 0.88 || this.clashStruggleTimer <= 0) {
+        const won = this.clashStrugglePower >= 0.52;
+        const ch = this.clashStruggleHero;
+        this.clashStruggleTimer = 0;
+        this.clashStruggleHero = null;
+        if (won && ch && ch.alive) {
+          ch.applyMusouInterrupt(48, 88);
+          this.riposteBonusTimer = 1.65;
+          this.bravery = Math.min(100, this.bravery + 22);
+          this.audio.playSteelClash(960, 1.0, true, 0);
+          this.shakeAmp = 0.28;
+          this.hud.pushCallout('【角力大胜】压崩敌将架势！按 [R] 水墨斩杀！', '#ffe694', 1.45);
+        } else {
+          this.stamina = Math.max(0, this.stamina - 18);
+          this.audio.playSteelClash(480, 0.7, false, 0);
+          this.hud.pushCallout('【角力退步】各退半步重整架势！', '#ffb894', 1.0);
         }
       }
     }
-  }
 
-  // Instant 100% Boss Poise Break!
-  enemy.receiveActiveParry(1, 0.6, 99);
-  const zones = enemy.getHitZonesWorld();
-  const flashPos = zones.chestTop.clone().lerp(camera.position, 0.45);
-  arena.clashFlashLight.position.copy(flashPos);
-  arena.clashFlashLight.intensity = 46;
+    const role = ROLE_DEFS[this.roleId];
+    const fwd = new THREE.Vector3(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
+    const right = new THREE.Vector3(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
+    const move = new THREE.Vector3();
+    let isMovingFootwork = false;
+    if (this.dodgeTimer > 0) this.dodgeTimer -= rawDt;
 
-  fx.spawnSteelSparks(flashPos, new THREE.Vector3(0, 0.8, -1), 46, 1.35);
-  fx.spawnClashRing(flashPos, true);
-  audio.playBucklerParry();
-  triggerScreenFlash('parry-flash');
-  triggerImpactSlowMo(0.36, feel.clashSlowMoScale * 0.85, 0.048);
-  cameraShake = 0.52;
+    if (this.isMounted) {
+      // ═══ 100% DECOUPLED HORSE MOVEMENT (`horseYaw` independent of `playerYaw` & `[F]` target-lock!) ═══
+      // Target-lock / mouse only turns your head & blade; WASD independently steers & rides Red Hare!
+      const hSpec = WARHORSE_SPECS[this.horseId];
+      const charging = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      const steer = (this.keys.has('KeyA') ? 1 : 0) - (this.keys.has('KeyD') ? 1 : 0);
+      if (steer !== 0) {
+        this.horseYaw += steer * hSpec.turnRate * (charging ? 0.78 : 1.05) * dt;
+        while (this.horseYaw > Math.PI) this.horseYaw -= Math.PI * 2;
+        while (this.horseYaw < -Math.PI) this.horseYaw += Math.PI * 2;
+      }
+      const horseFwd = new THREE.Vector3(-Math.sin(this.horseYaw), 0, -Math.cos(this.horseYaw));
+      const wantSpd = this.keys.has('KeyW')
+        ? (charging ? hSpec.chargeSpeed : hSpec.maxSpeed) * (this.army.speedBuffTimer > 0 ? 1.18 : 1.0)
+        : this.keys.has('KeyS')
+          ? -3.8
+          : steer !== 0 && Math.abs(this.horseSpeed) < 3.6
+            ? 3.6 // smooth gentle turning trot when tapping A/D from standstill
+            : 0;
+      const accel = wantSpd > this.horseSpeed ? hSpec.accel : hSpec.accel * 1.45;
+      this.horseSpeed += THREE.MathUtils.clamp(wantSpd - this.horseSpeed, -accel * dt, accel * dt);
+      this.playerPos.addScaledVector(horseFwd, this.horseSpeed * dt);
+      isMovingFootwork = Math.abs(this.horseSpeed) > 0.6;
 
-  updateStreakHud();
-  updateEnemyHud();
-  showClashBanner(
-    t(
-      `🛡 拳盾金钟弹反！霸体击碎 · 1.5秒红光处决暴击窗开启！`,
-      `🛡 BUCKLER FLASH PARRY! POISE BROKEN · RIPOSTE NOW!`
-    ),
-    '#ffd978'
-  );
-}
-
-/** [G] 振血: snap the blade to throw the accumulated coat off in a crimson arc. */
-function chiburiFlick(): void {
-  if (chiburiFlickCd > 0 || bladeState.bloodCoat < 0.06) return;
-  chiburiFlickCd = 0.55;
-  const dir = new THREE.Vector3(bladeState.vel.x, 0.25, -1).normalize();
-  const origin = pBase.clone().lerp(pTip, 0.7);
-  blood.spawnSpray(origin, dir, Math.round(28 + bladeState.bloodCoat * 60), 5.5);
-  fx.spawnBloodSpray(origin, dir, 14);
-  for (let i = 0; i < 3; i++) {
-    const t2 = 0.4 + i * 0.22;
-    const at = pBase.clone().lerp(pTip, t2).addScaledVector(dir, 0.5 + i * 0.35);
-    arena.spawnBloodStain(at.x, at.z, 0.45 + i * 0.2);
-  }
-  audio.playCloseDodgeWhoosh();
-  bladeState.bloodCoat = Math.max(0, bladeState.bloodCoat - 0.72);
-  showClashBanner(t('🩸 振血！刀身血污甩落', '🩸 CHIBURI — BLOOD FLUNG OFF'), '#ff9494');
-}
-
-window.addEventListener('keydown', (e) => {
-  keys[e.code] = true;
-
-  if (mapMode) {
-    if (e.code === 'Escape' && campUI.busy) {
-      campUI.closeSheet();
-      e.preventDefault();
-      return;
+      // High-speed cavalry trample + Couched Lance / Drag-Blade jousting (`RMB` held at speed ≥ 9.8 m/s!)
+      if (this.couchedHitCd > 0) this.couchedHitCd = Math.max(0, this.couchedHitCd - dt);
+      const isCouchedNow = this.isRmbDown && this.horseSpeed >= 9.8 && !this.isHoldingCrossbow();
+      if (isCouchedNow && this.couchedHitCd <= 0) {
+        const lancePt = this.playerPos.clone().addScaledVector(horseFwd, 2.45);
+        const swept = this.army.launchSoldiersInRadius('ally', lancePt, 2.35, 78 + this.horseSpeed * 4.5, 13.5, 6.2, false);
+        if (swept > 0) {
+          this.couchedHitCd = 0.16;
+          this.kills += swept;
+          this.bravery = Math.min(100, this.bravery + swept * 3.0);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.22);
+          this.audio.playBodyImpact(true, true);
+          this.fx.spawnSteelSparks(lancePt.clone().add(new THREE.Vector3(0, 1.2, 0)), horseFwd, 12, 1.0);
+          const vCtx = this.buildVoiceContext();
+          this.voice.onPlayerKillMilestone(this.kills, vCtx);
+          this.voice.onPlayerAttackEffort(vCtx, 'charge');
+        }
+        // Check high-speed joust clash against enemy generals — +115% poise & massive mount damage (can UNHORSE bosses!)
+        for (const fh of this.foeHeroes) {
+          if (!fh.alive || fh.daisHoldY !== null) continue;
+          const fd = Math.hypot(fh.pos.x - lancePt.x, fh.pos.z - lancePt.z);
+          if (fd < (fh.isMounted ? 3.2 : 2.55)) {
+            this.couchedHitCd = 0.72;
+            const joustDmg = Math.round((56 + this.horseSpeed * 3.4) * (ROLE_DEFS[this.roleId].damageMult));
+            const res = fh.receiveHit(joustDmg, fh.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0.85, null, false);
+            if (res.appliedDamage > 0) {
+              const vCtx = this.buildVoiceContext();
+              this.voice.onBossHeavyHit(fh.profile.id, res.appliedDamage, fh.maxHp, vCtx);
+              this.voice.onPlayerAttackEffort(vCtx, 'charge');
+            }
+            const diffC = DIFFICULTY_SPECS[this.difficultyId];
+            fh.fortitude = Math.max(0, fh.fortitude - diffC.couchedFortDmg);
+            if (fh.isMounted) {
+              fh.damageMount(diffC.couchedMountDmg + 35);
+              // Inspiration #2: Cross-Stirrup Cavalry Clash Sonic Boom (双骑错镫)!
+              if (this.cavalryBoomCd <= 0) {
+                this.cavalryBoomCd = 2.4;
+                this.audio.playCavalryClashBoom();
+                this.audio.playHorseWhistleAndNeigh();
+                this.triggerImpactSlowMo(0.18, 0.24, 0.088);
+                this.fovPunch = -6.2;
+                this.fx.spawnSteelSparks(fh.pos.clone().add(new THREE.Vector3(0, 1.6, 0)), horseFwd, 52, 1.75);
+                this.hud.pushCallout(
+                  `【双骑错镫！】雷霆交锋重创 ${fh.profile.nameZh} -${res.appliedDamage || joustDmg}！`,
+                  '#ffeb96',
+                  1.55
+                );
+              }
+            }
+            this.fx.spawnSteelSparks(fh.pos.clone().add(new THREE.Vector3(0, 1.45, 0)), horseFwd, 30, 1.35);
+            this.fx.spawnClashRing(fh.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), true);
+            this.audio.playArmorShatter();
+            this.audio.playWarDrum(2, 0.55);
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.065);
+            this.shakeAmp = Math.max(this.shakeAmp, 0.40);
+            this.hud.pushCallout(
+              `【骑枪冲锋！】重创 ${fh.profile.nameZh} -${res.appliedDamage || joustDmg}（破防 +115%）`,
+              '#ffe07a',
+              1.6
+            );
+            break;
+          }
+        }
+      }
+      if (this.horseSpeed >= 8.2 && this.horseTrampleCd <= 0) {
+        const hitPt = this.playerPos.clone().addScaledVector(horseFwd, 1.35);
+        const trampled = this.army.launchSoldiersInRadius('ally', hitPt, 1.85, 22 + this.horseSpeed * 2.1, 8.5, 4.2, false);
+        if (trampled > 0) {
+          this.horseTrampleCd = 0.22;
+          this.shakeAmp = Math.max(this.shakeAmp, 0.14);
+          this.bravery = Math.min(100, this.bravery + trampled * 2.5);
+          this.audio.playWarDrum(1, 0.28);
+        }
+      }
+      // Subtle gentle gallop heave + sculpted 3D horse cockpit rotated to independent `horseYaw`!
+      const speedRatio = Math.min(1, Math.abs(this.horseSpeed) / hSpec.chargeSpeed);
+      this.horseHeaveOffset = Math.sin(this.simTime * (6.2 + speedRatio * 7.8)) * (0.015 + speedRatio * 0.068);
+      if (this.horseRig) {
+        this.horseRig.root.visible = true;
+        // Eye-relative 1P cockpit rig perched cleanly below center crosshair, rotated to independent `horseYaw`!
+        this.horseRig.root.position.set(
+          this.playerPos.x,
+          this.playerPos.y + this.playerEyeHeight + 0.72 + this.horseHeaveOffset * 0.45,
+          this.playerPos.z
+        );
+        this.horseRig.root.rotation.set(0, this.horseYaw, 0);
+        const hRes = this.horseRig.update(this.simTime, dt, Math.abs(this.horseSpeed), steer, charging);
+        if (hRes.hoofBeat && Math.abs(this.horseSpeed) > 1.8) {
+          this.audio.playHoofBeat(speedRatio);
+        }
+      }
+    } else {
+      this.horseSpeed = 0;
+      this.horseHeaveOffset = 0;
+      if (this.horseRig) this.horseRig.root.visible = false;
+      if (this.keys.has('KeyW')) move.add(fwd);
+      if (this.keys.has('KeyS')) move.sub(fwd);
+      if (this.keys.has('KeyD')) move.add(right);
+      if (this.keys.has('KeyA')) move.sub(right);
+      isMovingFootwork = move.lengthSq() > 0.001;
+      if (isMovingFootwork) {
+        move.normalize();
+        const spd =
+          role.moveSpeed *
+          (this.isCrouched ? 0.76 : 1.0) *
+          (this.army.speedBuffTimer > 0 ? 1.28 : 1.0);
+        this.playerPos.addScaledVector(move, spd * dt);
+      }
     }
-    if (e.code === 'Space') {
-      worldMap.togglePause();
-      e.preventDefault();
+    this.playerPos.addScaledVector(this.playerVel, dt);
+    this.playerVel.multiplyScalar(Math.exp(-8.8 * dt));
+
+    // Keep clean fencing personal space with living heroes so models don't clip through your face
+    for (const h of this.foeHeroes) {
+      if (!h.alive) continue;
+      const dx = this.playerPos.x - h.pos.x;
+      const dz = this.playerPos.z - h.pos.z;
+      const d = Math.hypot(dx, dz);
+      const minD = h.isMounted ? 1.78 : 1.36;
+      if (d < minD && d > 1e-4) {
+        const push = (minD - d) * 0.88;
+        this.playerPos.x += (dx / d) * push;
+        this.playerPos.z += (dz / d) * push;
+      }
     }
-    if (e.code === 'Digit1') worldMap.setSpeed(1);
-    if (e.code === 'Digit2') worldMap.setSpeed(2);
-    if (e.code === 'Digit3') worldMap.setSpeed(4);
-    if (e.code === 'KeyM') toggleMapMode();
-    return;
-  }
 
-  // Vow Modal Hotkeys [Z] / [C] / [V]
-  if (awaitingVowChoice) {
-    if (e.code === 'KeyR' || e.code === 'Enter' || e.code === 'Escape') closeChapterCard();
-    return;
-  }
-
-  if (e.code === 'Digit1') equipWeapon('longsword');
-  if (e.code === 'Digit2') equipWeapon('zweihander');
-  if (e.code === 'Digit3') equipWeapon('uchigatana');
-  if (e.code === 'Digit4') equipWeapon('pollaxe');
-  if (e.code === 'Digit5') equipWeapon('falchion');
-  if (e.code === 'Digit6') equipWeapon('spear');
-
-  if (e.code === 'KeyF' && gameStarted) {
-    toggleDuelLock();
-  }
-
-  if (e.code === 'KeyX') {
-    toggleHalfSwording();
-  }
-
-  if (e.code === 'KeyG' && gameStarted) {
-    chiburiFlick();
-  }
-
-  if (e.code === 'KeyM' && gameStarted) {
-    toggleMapMode();
-  }
-
-  // [B] Muster a skirmish line — a first look at mass melee
-  if (e.code === 'KeyB' && gameStarted && playerHp > 0) {
-    crowd.spawnBattle(6, 10, playerPos, arena.arenaRadius);
-    showClashBanner(
-      t('⚔ 遭遇战 · 6名誓约兄弟 vs 10名敌军', '⚔ SKIRMISH · 6 OATH-BROTHERS vs 10 FOES'),
-      '#ffd88a'
-    );
-    audio.playTelegraphCue(false);
-  }
-
-  // [H] shout a formation order at your own men
-  if (e.code === 'KeyH' && gameStarted && playerHp > 0 && crowd.total > 0) {
-    const o = crowd.cycleOrder();
-    const info = ORDER_INFO[o];
-    showClashBanner(t(`⚑ ${info.zh} · ${info.desc}`, `⚑ ${info.en}`), '#ffd88a');
-  }
-
-  if ((e.code === 'KeyE' || e.code === 'KeyQ') && gameStarted && playerHp > 0) {
-    triggerBucklerAction();
-  }
-
-  if (e.code === 'KeyT') {
-    chronosEnabled = !chronosEnabled;
-    timeModeText.textContent = chronosEnabled
-      ? t('CHRONOS 战术慢镜', 'CHRONOS TACTICAL')
-      : t('REALTIME 1:1 实战', 'REALTIME 1:1');
-    showClashBanner(
-      chronosEnabled
-        ? t('⏳ 开启 CHRONOS 战术慢镜', '⏳ CHRONOS SLOW-MO ON')
-        : t('⚡ 切换 REALTIME 1:1 真实流速', '⚡ REALTIME 1:1 SPEED')
-    );
-  }
-
-  if (e.code === 'KeyR' && gameStarted) {
-    if (playerHp <= 0 || !summaryModal.classList.contains('hidden')) {
-      summaryModal.classList.add('hidden');
-      startNewRun(0);
-    } else if (bladeState.isBroken) {
-      restorePlayerBrokenSword();
-      showClashBanner(t('🔥 断刃重铸完毕！', '🔥 BLADE REFORGED!'));
-    } else if (enemy.phase === 'dead' && pendingWaveModalTimer > 0) {
-      pendingWaveModalTimer = 0;
-      openForgeVowModal();
+    // Clamp player smoothly against fortress walls, closed gate doors, solid dais & 3 stone steps!
+    this.battlefield.clampEntityPos(this.playerPos, 0.72);
+    const groundTargetY = this.battlefield.heightAt(this.playerPos.x, this.playerPos.z);
+    if (Math.abs(groundTargetY - this.playerPos.y) > 2.2) {
+      this.playerPos.y = groundTargetY;
+    } else {
+      this.playerPos.y = THREE.MathUtils.lerp(this.playerPos.y, groundTargetY, Math.min(1, rawDt * 20));
     }
-  }
 
-  const dashCost = hasVow('viper_greaves') > 0 ? 8 : 16;
-  if (e.code === 'Space' && gameStarted && dashCooldown <= 0 && playerStamina >= dashCost) {
-    e.preventDefault();
-    performFootworkDash(dashCost);
-  }
+    if (this.wallScrapeCd > 0) this.wallScrapeCd = Math.max(0, this.wallScrapeCd - rawDt);
+    if (this.cavalryBoomCd > 0) this.cavalryBoomCd = Math.max(0, this.cavalryBoomCd - rawDt);
 
-  if (e.code === 'Tab') {
-    e.preventDefault();
-    toggleFeelLab();
-  }
-});
-
-window.addEventListener('keyup', (e) => {
-  keys[e.code] = false;
-});
-
-function performFootworkDash(staminaCost: number): void {
-  const forward = new THREE.Vector3(-Math.sin(playerYaw), 0, -Math.cos(playerYaw));
-  const right = new THREE.Vector3(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
-  const dir = new THREE.Vector3();
-
-  if (keys['KeyW']) dir.add(forward);
-  if (keys['KeyS']) dir.sub(forward);
-  if (keys['KeyD']) dir.add(right);
-  if (keys['KeyA']) dir.sub(right);
-  if (dir.lengthSq() < 0.01) {
-    if (isCrouched || rmbHeld) dir.copy(forward);
-    else dir.copy(forward).multiplyScalar(-1);
-  }
-  dir.normalize();
-
-  const viperBoost = 1 + hasVow('viper_greaves') * 0.24;
-  const dashPower = (isCrouched ? 9.6 : 8.8) * viperBoost;
-  playerVel.addScaledVector(dir, dashPower);
-  playerStamina = Math.max(0, playerStamina - staminaCost);
-  dashCooldown = 0.40;
-  dashMomentumTimer = 0.58;
-  audio.playCloseDodgeWhoosh();
-}
-
-function startNewRun(startWaveIdx: number): void {
-  chapterEnded = false;
-  showChapterScene(encounter.sceneId);
-  playerHp = 100;
-  playerStamina = 100;
-  playerHpFill.style.width = '100%';
-  playerHpNum.textContent = '100';
-  playerPos.set(0, 0, 3.8);
-  playerVel.set(0, 0, 0);
-  playerYaw = 0;
-  pendingWaveModalTimer = 0;
-  pendingDeathModalTimer = 0;
-  awaitingVowChoice = false;
-  vowModal.classList.add('hidden');
-  summaryModal.classList.add('hidden');
-
-  activeVows.clear();
-  renderActiveVowPills();
-
-  runStats.maxWave = startWaveIdx + 1;
-  runStats.kills = 0;
-  runStats.severedCount = 0;
-  runStats.armorShattered = 0;
-  runStats.maxStreak = 0;
-  runStats.swordsBroken = 0;
-
-  const keepHalf = bladeState.halfSwording;
-  restorePlayerBrokenSword();
-  bladeState = createBladeActuatorState(currentWeapon);
-  bladeState.halfSwording = keepHalf;
-  updatePlayerBladeHud();
-
-  spawnWave(startWaveIdx, true);
-  const isBoss = (currentWaveIndex + 1) % 5 === 0;
-  showClashBanner(
-    practiceMode
-      ? t(
-          '🪵 自由试剑场 · 左前方栎木桩可试劈砍、半剑与潜身刺',
-          '🪵 PRACTICE ARENA · TEST SWINGS ON THE OAKEN PELL'
-        )
-      : isBoss
-        ? t(`👑 终极领主降临 · ${enemy.archetype.titleZh}`, `👑 FINAL BOSS · ${enemy.archetype.titleEn}`)
-        : t(`⚔ 第 ${currentWaveIndex + 1} 战 · ${enemy.archetype.titleZh}`, `⚔ WAVE ${currentWaveIndex + 1} · ${enemy.archetype.titleEn}`),
-    isBoss ? '#ffd478' : '#ffe1a8'
-  );
-}
-
-// --- Feel Tuning Lab & Modal Buttons ---
-function toggleFeelLab(forceState?: boolean): void {
-  const lab = document.getElementById('feel-lab') as HTMLElement;
-  const willOpen = forceState !== undefined ? forceState : lab.classList.contains('hidden');
-  lab.classList.toggle('hidden', !willOpen);
-  if (willOpen && document.pointerLockElement) {
-    try {
-      document.exitPointerLock();
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function bindSlider(
-  id: string,
-  valId: string,
-  formatter: (v: number) => string,
-  onChange: (v: number) => void
-): void {
-  const input = document.getElementById(id) as HTMLInputElement;
-  const label = document.getElementById(valId) as HTMLElement;
-  input.addEventListener('input', () => {
-    const v = parseFloat(input.value);
-    label.textContent = formatter(v);
-    onChange(v);
-  });
-}
-
-bindSlider('sl-torque', 'val-torque', (v) => v.toFixed(2), (v) => (feel.muscleTorqueScale = v));
-bindSlider('sl-inertia', 'val-inertia', (v) => v.toFixed(2), (v) => (feel.inertiaWeightScale = v));
-bindSlider('sl-brake', 'val-brake', (v) => v.toFixed(2), (v) => (feel.brakeEnvelopeSafety = v));
-bindSlider('sl-carry', 'val-carry', (v) => v.toFixed(2), (v) => (feel.followThroughScale = v));
-bindSlider('sl-sens', 'val-sens', (v) => v.toFixed(2), (v) => (feel.mouseSensitivity = v));
-bindSlider('sl-chronos', 'val-chronos', (v) => `${v.toFixed(2)}x`, (v) => (feel.chronosMinScale = v));
-bindSlider('sl-slowmo', 'val-slowmo', (v) => `${v.toFixed(2)}x`, (v) => (feel.clashSlowMoScale = v));
-bindSlider('sl-break', 'val-break', (v) => v.toFixed(2), (v) => (feel.swordBreakRate = v));
-
-document.querySelectorAll('.diff-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const el = btn as HTMLButtonElement;
-    difficultyMult = parseFloat(el.dataset.diff || '1.15');
-    document.querySelectorAll('.diff-btn').forEach((b) => b.classList.remove('active'));
-    el.classList.add('active');
-    if (gameStarted && !practiceMode) {
-      startNewRun(currentWaveIndex);
-    }
-  });
-});
-
-document.getElementById('btn-toggle-lab')?.addEventListener('click', () => toggleFeelLab());
-document.getElementById('btn-close-lab')?.addEventListener('click', () => toggleFeelLab(false));
-
-document.getElementById('btn-jump-boss')?.addEventListener('click', () => {
-  practiceMode = false;
-  duelLockEnabled = true;
-  applyLanguageUI();
-  toggleFeelLab(false);
-  startNewRun(DUELIST_ROSTER.length - 1);
-  requestSafePointerLock();
-});
-
-window.addEventListener(
-  'keydown',
-  (e) => {
-    if (e.code === 'Escape' && cinematic.playing) {
-      e.preventDefault();
-      skipPrologue();
-    }
-    if (e.code === 'KeyN' && cinematic.playing) skipPrologue();
-  },
-  true
-);
-canvas.addEventListener('mousedown', () => {
-  if (cinematic.playing) skipPrologue();
-});
-
-document.getElementById('btn-spawn-practice')?.addEventListener('click', () => {
-  practiceMode = !practiceMode;
-  enemy.root.visible = !practiceMode;
-  enemy.trail.mesh.visible = !practiceMode;
-  updateEnemyHud();
-  showClashBanner(
-    practiceMode
-      ? t('🪵 已切换：自由木桩试剑', '🪵 PRACTICE MODE')
-      : t('⚔ 已切换：无尽骑士死斗', '⚔ DUEL MODE')
-  );
-});
-
-document.getElementById('btn-copy-params')?.addEventListener('click', () => {
-  const payload = JSON.stringify(feel, null, 2);
-  navigator.clipboard?.writeText(payload).catch(() => {});
-  showClashBanner(t('📋 手感参数已复制到剪贴板！', '📋 FEEL PARAMS COPIED!'));
-});
-
-document.getElementById('btn-reset-params')?.addEventListener('click', () => {
-  Object.assign(feel, DEFAULT_FEEL_PARAMS);
-  (document.getElementById('sl-torque') as HTMLInputElement).value = '1.00';
-  (document.getElementById('sl-inertia') as HTMLInputElement).value = '1.00';
-  (document.getElementById('sl-brake') as HTMLInputElement).value = '0.80';
-  (document.getElementById('sl-carry') as HTMLInputElement).value = '1.00';
-  (document.getElementById('sl-sens') as HTMLInputElement).value = '1.00';
-  (document.getElementById('sl-chronos') as HTMLInputElement).value = '0.30';
-  (document.getElementById('sl-slowmo') as HTMLInputElement).value = '0.10';
-  (document.getElementById('sl-break') as HTMLInputElement).value = '1.00';
-  document.getElementById('val-torque')!.textContent = '1.00';
-  document.getElementById('val-inertia')!.textContent = '1.00';
-  document.getElementById('val-brake')!.textContent = '0.80';
-  document.getElementById('val-carry')!.textContent = '1.00';
-  document.getElementById('val-sens')!.textContent = '1.00';
-  document.getElementById('val-chronos')!.textContent = '0.30x';
-  document.getElementById('val-slowmo')!.textContent = '0.10x';
-  document.getElementById('val-break')!.textContent = '1.00';
-  showClashBanner(t('↺ 已恢复默认出厂手感', '↺ RESET TO DEFAULT FEEL'));
-});
-
-document.getElementById('btn-sum-retry')?.addEventListener('click', () => {
-  summaryModal.classList.add('hidden');
-  startNewRun(0);
-  requestSafePointerLock();
-});
-
-document.getElementById('btn-sum-copy')?.addEventListener('click', () => {
-  const shareText =
-    `⚔️ IRON VOW (烬铁誓约) — BLOOD OATH CHRONICLE\n` +
-    `👑 Wave Reached: ${currentWaveIndex + 1} | Knights Slain: ${runStats.kills}\n` +
-    `💀 Decapitations & Limbs Severed: ${runStats.severedCount}\n` +
-    `🛡 Armor Plates Shattered: ${runStats.armorShattered} | Swords Broken: ${runStats.swordsBroken}\n` +
-    `✦ Peak Parry Streak: x${runStats.maxStreak} | Weapon: ${currentWeapon.nameEn}`;
-  navigator.clipboard?.writeText(shareText).catch(() => {});
-  showClashBanner(t('📋 荣耀战报已复制！可直接发给朋友或贴到社区', '📋 BATTLE CHRONICLE COPIED TO CLIPBOARD!'));
-});
-
-document.querySelectorAll('.weapon-slot').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const id = (btn as HTMLButtonElement).dataset.weapon as WeaponId;
-    equipWeapon(id);
-  });
-});
-
-// Start Overlay Buttons
-document.getElementById('btn-start-duel')?.addEventListener('click', () => {
-  audio.unlock();
-  storyVoice.unlock();
-  startPrologue();
-});
-
-document.getElementById('btn-start-boss')?.addEventListener('click', () => {
-  audio.unlock();
-  practiceMode = false;
-  duelLockEnabled = true;
-  gameStarted = true;
-  encounter = {
-    archetypeIndex: DUELIST_ROSTER.length - 1,
-    chapter: 'ARCHIVE',
-    title: 'THE ASHEN COLOSSUS',
-    slainLine: 'The giant kneels. Nothing is settled.',
-    sceneId: null,
-    next: null,
-  };
-  titleOverlay.classList.add('hidden');
-  applyLanguageUI();
-  startNewRun(0);
-  showClashBanner(t('档案决斗 · 灰烬巨像', 'ARCHIVE DUEL · THE ASHEN COLOSSUS'), '#ffd478');
-  requestSafePointerLock();
-});
-
-document.getElementById('btn-start-pell')?.addEventListener('click', () => {
-  audio.unlock();
-  encounter = FIRST_CHAPTER;
-  practiceMode = true;
-  gameStarted = true;
-  titleOverlay.classList.add('hidden');
-  applyLanguageUI();
-  startNewRun(0);
-  requestSafePointerLock();
-});
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  post.setSize(window.innerWidth, window.innerHeight);
-  worldMap.resize();
-});
-
-// --- World-Space Sword & Buckler Pose + Swept Combat Solver ---
-const pBase = new THREE.Vector3();
-const pTip = new THREE.Vector3();
-const pMid = new THREE.Vector3();
-const tmpForward = new THREE.Vector3();
-const tmpRight = new THREE.Vector3();
-const tmpUp = new THREE.Vector3(0, 1, 0);
-const tmpClashPt = new THREE.Vector3();
-const tmpSparkDir = new THREE.Vector3();
-const tmpTipDir = new THREE.Vector3();
-const tmpEdgeDir = new THREE.Vector3();
-const tmpFlatDir = new THREE.Vector3();
-const tmpSwordBasis = new THREE.Matrix4();
-const tmpLockProj = new THREE.Vector3();
-const tmpTelegraphQ = new THREE.Quaternion();
-const tmpTelegraphYawQ = new THREE.Quaternion();
-const tmpUpAxis = new THREE.Vector3(0, 1, 0);
-const tmpTelegraphEuler = new THREE.Euler();
-
-function updateFirstPersonSwordTransform(): void {
-  camera.position.set(playerPos.x, playerEyeHeight, playerPos.z);
-  if (cineDolly > 0.002) {
-    // Cinematic push-in toward the kill — the executed enemy fills the frame.
-    camera.position.x -= Math.sin(playerYaw) * cineDolly;
-    camera.position.z -= Math.cos(playerYaw) * cineDolly;
-    camera.position.y += cineDolly * 0.06;
-  }
-
-  const shakeX = (Math.random() - 0.5) * cameraShake * 0.045;
-  const shakeY = (Math.random() - 0.5) * cameraShake * 0.045;
-
-  camera.rotation.order = 'YXZ';
-  camera.rotation.y = playerYaw + shakeX;
-  camera.rotation.x = THREE.MathUtils.clamp(
-    bladeState.pos.y * 0.068 - (STAND_EYE_HEIGHT - playerEyeHeight) * 0.06 + shakeY,
-    -0.38,
-    0.38
-  );
-  // Body-weight camera: the blade's own momentum drags the horizon a little
-  camera.rotation.z = cameraRoll + swingCamRoll;
-
-  const targetFov = 64 + fovPunch;
-  if (Math.abs(camera.fov - targetFov) > 0.02) {
-    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.22);
-    camera.updateProjectionMatrix();
-  }
-
-  fpRoot.position.copy(camera.position);
-  fpRoot.quaternion.copy(camera.quaternion);
-
-  // Half-Swording slides left armored gauntlet onto the middle of the steel blade!
-  const halfBlend = bladeState.halfSwording ? 1 : 0;
-  leftHandMesh.position.y = THREE.MathUtils.lerp(
-    leftHandMesh.position.y,
-    halfBlend ? 0.36 : -0.155,
-    0.22
-  );
-  leftHandMesh.position.z = THREE.MathUtils.lerp(
-    leftHandMesh.position.z,
-    halfBlend ? 0.014 : 0.008,
-    0.22
-  );
-
-  // Animate Off-Hand Iron Buckler [E] punching forward into center guard!
-  const bArc = Math.sin(bucklerAnim * Math.PI);
-  bucklerGroup.visible = !bladeState.halfSwording || bucklerAnim > 0.02;
-  bucklerGroup.position.set(
-    THREE.MathUtils.lerp(-0.37, -0.06, bArc),
-    THREE.MathUtils.lerp(-0.31, -0.09, bArc),
-    THREE.MathUtils.lerp(-0.42, -0.76, bArc)
-  );
-  bucklerGroup.rotation.set(
-    THREE.MathUtils.lerp(0.32, 0.02, bArc),
-    THREE.MathUtils.lerp(0.58, 0.08, bArc),
-    0
-  );
-
-  const halbschwertReachBonus = bladeState.halfSwording && hasVow('halbschwert_master') > 0 ? 0.14 : 0;
-  const thrustReach = (bladeState.halfSwording ? 0.54 : 0.44) + halbschwertReachBonus;
-  const bashArc = Math.sin(pommelBashAnim * Math.PI);
-  const thrustZ = -0.52 - bladeState.thrustPos * thrustReach - bashArc * 0.40;
-  const handOffsetX = (bladeState.halfSwording ? 0.09 : 0.18) + bladeState.pos.x * 0.34;
-  const handOffsetY =
-    (bladeState.halfSwording ? -0.24 : -0.30) + bladeState.pos.y * 0.26 + bashArc * 0.08;
-
-  swordPivot.position.set(handOffsetX, handOffsetY, thrustZ);
-
-  // Orthonormal forward-striking blade orientation in camera space (-Z is forward toward enemy!)
-  const swingSpanX = bladeState.halfSwording ? 0.66 : 0.94;
-  const swingSpanY = bladeState.halfSwording ? 0.64 : 0.88;
-  tmpTipDir
-    .set(
-      bladeState.pos.x * swingSpanX - (bladeState.halfSwording ? 0.10 : 0),
-      0.24 + bladeState.pos.y * swingSpanY + bashArc * 0.32,
-      -(0.88 + bladeState.thrustPos * 1.18)
-    )
-    .normalize();
-
-  tmpEdgeDir.set(Math.cos(bladeState.edgeRoll), Math.sin(bladeState.edgeRoll), 0);
-  tmpEdgeDir.addScaledVector(tmpTipDir, -tmpEdgeDir.dot(tmpTipDir));
-  if (tmpEdgeDir.lengthSq() < 1e-5) {
-    tmpEdgeDir.set(1, 0, 0).addScaledVector(tmpTipDir, -tmpTipDir.x);
-  }
-  tmpEdgeDir.normalize();
-
-  tmpFlatDir.crossVectors(tmpEdgeDir, tmpTipDir).normalize();
-  tmpSwordBasis.makeBasis(tmpEdgeDir, tmpTipDir, tmpFlatDir);
-  swordPivot.quaternion.setFromRotationMatrix(tmpSwordBasis);
-
-  (playerWeaponRig.bloodOverlay.material as THREE.MeshStandardMaterial).opacity =
-    bladeState.bloodCoat * 0.86;
-
-  fpRoot.updateMatrixWorld(true);
-
-  const activeLen = bladeState.isBroken
-    ? playerWeaponRig.fractureLocalY
-    : currentWeapon.bladeLength;
-  pBase.set(0, 0, 0).applyMatrix4(playerWeaponRig.root.matrixWorld);
-  pTip.set(0, activeLen, 0).applyMatrix4(playerWeaponRig.root.matrixWorld);
-  pMid.lerpVectors(pBase, pTip, 0.55);
-}
-
-function updateLockDiamondProjection(): void {
-  const activelyLocked =
-    gameStarted && duelLockEnabled && !practiceMode && enemy.phase !== 'dead';
-  if (!activelyLocked) {
-    lockDiamond.classList.add('hidden');
-    return;
-  }
-
-  const zones = enemy.getHitZonesWorld();
-  tmpLockProj.copy(zones.chestBottom).lerp(zones.chestTop, 0.58);
-  tmpLockProj.project(camera);
-
-  if (tmpLockProj.z > 1) {
-    lockDiamond.classList.add('hidden');
-    return;
-  }
-
-  const sx = (tmpLockProj.x * 0.5 + 0.5) * window.innerWidth;
-  const sy = (-tmpLockProj.y * 0.5 + 0.5) * window.innerHeight;
-  lockDiamond.style.left = `${sx.toFixed(1)}px`;
-  lockDiamond.style.top = `${sy.toFixed(1)}px`;
-  lockDiamond.classList.remove('hidden');
-  lockDiamond.classList.toggle(
-    'riposte-ready',
-    riposteBonusTimer > 0 || enemy.phase === 'staggered'
-  );
-}
-
-// ==================== v0.4 DUEL MIND (player side) ====================
-
-/**
- * Tracks how the player actually fights. Wild spam raises recklessness -> the AI
- * starts baiting and reading you; whiffing a full-commit swing leaves you open.
- */
-function tickPlayerMind(simDt: number): void {
-  playerCommitTimer = Math.max(0, playerCommitTimer - simDt);
-  whiffPulse = Math.max(0, whiffPulse - simDt * 2.4);
-
-  const tipSpd = bladeState.tipSpeed;
-
-  if (tipSpd > 6.4) {
-    if (!swingTracking) {
-      swingTracking = true;
-      swingPeakSpeed = 0;
-      swingDidHit = false;
-      playerRecklessness = Math.min(1, playerRecklessness + 0.14);
-      enemy.notifyPlayerAttack(bladeState.pos.x >= 0 ? 1 : -1, Math.hypot(
-        enemy.position.x - playerPos.x,
-        enemy.position.z - playerPos.z
-      ));
-    }
-    swingPeakSpeed = Math.max(swingPeakSpeed, tipSpd);
-    lastAttackSide = bladeState.pos.x >= 0 ? 1 : -1;
-    playerRecklessness = Math.min(1, playerRecklessness + simDt * 0.42);
-  } else if (swingTracking && tipSpd < 2.5) {
-    swingTracking = false;
-    if (!swingDidHit && swingPeakSpeed > 7.4) {
-      playerCommitTimer = 0.44;
-      playerRecklessness = Math.min(1, playerRecklessness + 0.24);
-      whiffPulse = 1;
-      enemy.notifyPlayerWhiff();
-      showClashBanner(
-        t('⚠ 挥空露破绽！敌方已抓住机会反斩！', '⚠ WHIFF · YOU ARE WIDE OPEN — COUNTER INCOMING!'),
-        '#ffb26a'
+    // 5. High-Frequency 240Hz Sub-Stepped Zero-Spring Biomechanical Blade Physics!
+    const spec = this.fpWeapon.spec;
+    const isExhausted = this.stamina < 18;
+    const fatigueMult = isExhausted ? 0.54 : 1.0;
+    const overextend = this.playerCommitTimer > 0 ? 0.80 : 1.0;
+    const effFeel: FeelParams = {
+      ...this.feel,
+      muscleTorqueScale: this.feel.muscleTorqueScale * overextend,
+    };
+    // v7.0 TRUE hitstop bite freeze (0.015x during hitstop so blade visibly locks inside meat/armor!)
+    const prevImpale = this.blade.impaleTimer;
+    const bladeDt =
+      this.hitstopTimer > 0 ? rawDt * 0.015 : rawDt * Math.max(0.38, this.currentTimeScale);
+    const subSteps = Math.max(1, Math.ceil(bladeDt / (1 / 240)));
+    const subDt = bladeDt / subSteps;
+    let totalWorkImpulse = 0;
+    for (let i = 0; i < subSteps; i++) {
+      totalWorkImpulse += stepBladeActuator(
+        this.blade,
+        spec,
+        effFeel,
+        this.isLmbDown && !this.isHoldingCrossbow(),
+        this.isRmbDown && !this.isHoldingCrossbow(),
+        subDt,
+        fatigueMult
       );
     }
-  } else if (!swingTracking) {
-    playerRecklessness = Math.max(0, playerRecklessness - simDt * 0.40);
-  }
 
-  guardUp = !swingTracking && tipSpd < 2.6 && Math.abs(bladeState.pos.x) < 0.62;
-  doc_recklessness_fill.style.width = `${(playerRecklessness * 100).toFixed(0)}%`;
-  doc_recklessness_fill.style.background =
-    playerRecklessness > 0.66
-      ? 'linear-gradient(90deg,#ff7a2f,#ff2d1a)'
-      : 'linear-gradient(90deg,#6fa8d6,#a8cbe8)';
-  doc_recklessness_tag.textContent =
-    playerRecklessness > 0.66
-      ? t('疯狗式乱砍', 'RECKLESS')
-      : playerRecklessness > 0.32
-        ? t('节奏紊乱', 'LOOSE')
-        : t('沉着', 'COMPOSED');
-  doc_recklessness_tag.style.color =
-    playerRecklessness > 0.66 ? '#ff8a5c' : '#a8cbe8';
-}
-
-/** 3D cut-line forecast + centre parry prompt: you can SEE the parry moment coming. */
-function updateDuelTelegraph(rawDt: number): void {
-  const cue = doc_parryCue;
-  if (practiceMode || !gameStarted || enemy.phase === 'dead' || playerHp <= 0) {
-    telegraphArc.visible = false;
-    cue.style.opacity = '0';
-    telegraphCueRatio = -1;
-    return;
-  }
-
-  const tg = enemy.getTelegraph();
-
-  if (enemy.phase === 'swing') {
-    telegraphArcMat.opacity = Math.max(0, telegraphArcMat.opacity - rawDt * 5.5);
-    if (telegraphArcMat.opacity <= 0.01) telegraphArc.visible = false;
-    cue.style.opacity = '0';
-  } else if (tg.active) {
-    const r = THREE.MathUtils.clamp(tg.ratio, 0, 1);
-    const dx = playerPos.x - enemy.position.x;
-    const dz = playerPos.z - enemy.position.z;
-    const yaw = Math.atan2(dx, dz) + Math.PI;
-    const reach = enemy.getActiveBladeLength() + 0.42;
-    const s = reach / 1.85;
-
-    telegraphArc.visible = true;
-    telegraphArc.position.set(
-      enemy.position.x,
-      1.08 * enemy.archetype.scale,
-      enemy.position.z
-    );
-    telegraphArc.scale.set(s, s, s);
-    tmpTelegraphEuler.set(-Math.PI / 2, 0, 0);
-    tmpTelegraphQ.setFromEuler(tmpTelegraphEuler);
-    tmpTelegraphYawQ.setFromAxisAngle(tmpUpAxis, yaw);
-    telegraphArc.quaternion.copy(tmpTelegraphQ).premultiply(tmpTelegraphYawQ);
-    telegraphArcMat.color.setHex(
-      tg.crushing ? 0xff2a1c : r > 0.72 ? 0xff6a2a : 0xffb058
-    );
-    telegraphArcMat.opacity = 0.08 + r * r * 0.42;
-
-    // Parry prompt: ring collapses onto the exact active-parry moment.
-    const showCue = r > 0.24;
-    cue.style.opacity = showCue ? String(0.35 + r * 0.65) : '0';
-    const scale = 1.75 - r * 0.95;
-    cue.style.transform = `translate(-50%,-50%) scale(${scale.toFixed(3)})`;
-    const perfect = r > 0.80;
-    cue.classList.toggle('perfect', perfect);
-    doc_parryCueText.textContent = perfect
-      ? t('⚡ 现在弹反！', '⚡ PARRY NOW!')
-      : tg.crushing
-        ? t('⚠ 重劈 · 铁拳盾 [E]', '⚠ CRUSH · [E] BUCKLER')
-        : t('迎刃弹反', 'PARRY');
-    parryCueShown = 1;
-
-    if (telegraphCueRatio < 0.7 && r >= 0.7) {
-      telegraphCueRatio = r;
-      audio.playTelegraphCue(tg.crushing);
+    const swingStamCost = totalWorkImpulse * 1.18;
+    if (swingStamCost > 0.04) {
+      this.stamina = Math.max(0, this.stamina - swingStamCost);
+    } else {
+      const regen = isMovingFootwork ? 18.0 : 26.0;
+      this.stamina = Math.min(100, this.stamina + regen * rawDt);
     }
-  } else {
-    telegraphArc.visible = false;
-    if (parryCueShown === 1) {
-      cue.style.opacity = '0';
-      parryCueShown = 0;
+
+    // 6. Camera body-weight roll, shake, FOV impact punch & cinematic pitch follow!
+    const b = this.blade;
+    const swingRollTarget = THREE.MathUtils.clamp(-b.vel.x * 0.011, -0.038, 0.038);
+    this.swingCamRoll = THREE.MathUtils.lerp(this.swingCamRoll, swingRollTarget, Math.min(1, rawDt * 14));
+    this.cameraRoll = THREE.MathUtils.lerp(this.cameraRoll, 0, Math.min(1, rawDt * 10));
+    this.fovPunch =
+      this.fovPunch > 0
+        ? Math.max(0, this.fovPunch - rawDt * 26)
+        : Math.min(0, this.fovPunch + rawDt * 9);
+    this.cineDolly = Math.max(0, this.cineDolly - rawDt * 1.35);
+    this.shakeAmp = Math.max(0, this.shakeAmp - rawDt * 2.6);
+
+      // Keep tight texel-snapped directional shadow frustum following the player across the 460m battlefield!
+      this.battlefield.updateSunTarget(this.playerPos.x, this.playerPos.z);
+
+      const horseFovAdd = this.isMounted ? Math.min(12.5, Math.max(0, this.horseSpeed) * 0.72) : 0;
+    const targetFov = 64 + this.fovPunch + horseFovAdd;
+    if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 0.24);
+      this.camera.updateProjectionMatrix();
     }
-    telegraphCueRatio = -1;
-  }
-}
 
-/** 距离 (Mensur) readout — the single most important skill in real swordplay. */
-function updateMeasureHud(): void {
-  if (!gameStarted || practiceMode || enemy.phase === 'dead' || playerHp <= 0) {
-    measureStateEl.textContent = t('—', '—');
-    return;
-  }
-  const dist = Math.hypot(enemy.position.x - playerPos.x, enemy.position.z - playerPos.z);
-  const reach = currentWeapon.bladeLength + 0.42;
-  const enemyReach = enemy.getActiveBladeLength() + 0.5;
-
-  let label = '';
-  let hint = '';
-  let color = '#9ec8ef';
-  if (dist > reach + 0.75) {
-    label = t('远距', 'WIDE');
-    hint = t('双方都打不到 · 可回气', 'BOTH OUT OF MEASURE · BREATHE');
-  } else if (dist > reach) {
-    label = t('中距', 'MEASURE');
-    hint = t('你的剑刚好够到 · 出手即中', 'EXACTLY YOUR MEASURE · STRIKE NOW');
-    color = '#ffe1a8';
-  } else if (dist < enemyReach) {
-    label = t('贴身', 'CLOSE');
-    hint = t('敌刃也够到你 · 用 [E] 拳盾/下蹲', 'HIS BLADE REACHES TOO · [E] BUCKLER');
-    color = '#ff9482';
-  } else {
-    label = t('内线', 'INSIDE');
-    hint = t('可半剑 [X] 或右键刺下盘', 'HALF-SWORD [X] OR RMB LOW PIERCE');
-    color = '#a8e6c8';
-  }
-  measureStateEl.textContent = label;
-  measureStateEl.style.color = color;
-  measureHintEl.textContent = hint;
-}
-
-function selectHitArmorZone(
-  hitPoint: THREE.Vector3,
-  zones: ReturnType<EnemyDuelist['getHitZonesWorld']>
-): {
-  key: ArmorZoneId;
-  exposedMult: number;
-} {
-  const dHead = hitPoint.distanceTo(zones.headCenter);
-  const dRPaul = hitPoint.distanceTo(zones.rightShoulderCenter);
-  const dLPaul = hitPoint.distanceTo(zones.leftShoulderCenter);
-  const chestMid = zones.chestBottom.clone().lerp(zones.chestTop, 0.5);
-  const dTorso = hitPoint.distanceTo(chestMid);
-
-  if (dHead <= zones.headRadius * 1.6 && dHead <= dRPaul && dHead <= dLPaul) {
-    return { key: 'helm', exposedMult: 1.44 };
-  }
-  if (dRPaul < dTorso && dRPaul < dLPaul && dRPaul < zones.shoulderRadius * 1.85) {
-    return { key: 'rightPauldron', exposedMult: 1.12 };
-  }
-  if (dLPaul < dTorso && dLPaul < zones.shoulderRadius * 1.85) {
-    return { key: 'leftPauldron', exposedMult: 1.08 };
-  }
-  return { key: 'cuirass', exposedMult: 1.18 };
-}
-
-function resolveCombatInteractions(simDt: number): void {
-  clashCooldown = Math.max(0, clashCooldown - simDt);
-  pellHitCooldown = Math.max(0, pellHitCooldown - simDt);
-  enemyBodyHitCooldown = Math.max(0, enemyBodyHitCooldown - simDt);
-  playerHitInvuln = Math.max(0, playerHitInvuln - simDt);
-  chiburiCooldown = Math.max(0, chiburiCooldown - simDt);
-
-  const tipSpeed = bladeState.tipSpeed;
-  const kineticEnergy = bladeState.kineticEnergy;
-
-  // --- 0. Chiburi Blood-Fling (`振血拭刃`) ---
-  if (
-    bladeState.bloodCoat > 0.26 &&
-    tipSpeed > 9.2 &&
-    clashCooldown <= 0 &&
-    enemyBodyHitCooldown <= 0 &&
-    chiburiCooldown <= 0
-  ) {
-    chiburiCooldown = 0.22;
-    const flingDir = new THREE.Vector3(bladeState.vel.x, bladeState.vel.y, -0.45).normalize();
-    fx.spawnBloodSpray(pTip, flingDir, 14);
-    arena.spawnBloodStain(
-      pTip.x + flingDir.x * 0.65,
-      pTip.z + flingDir.z * 0.65,
-      0.55 + bladeState.bloodCoat * 0.45
-    );
-    const wasHeavyBlood = bladeState.bloodCoat > 0.65;
-    bladeState.bloodCoat = Math.max(0, bladeState.bloodCoat - 0.55);
-    if (wasHeavyBlood) {
-      showClashBanner(t('🩸 振血拭刃 · 寒锋重现', '🩸 CHIBURI BLOOD-FLING'), '#ff9e9e');
+    const bob = isMovingFootwork
+      ? Math.sin(this.simTime * 9.5) * 0.026
+      : Math.sin(this.simTime * 1.8) * 0.006;
+    const sx = (Math.random() - 0.5) * this.shakeAmp * 0.048;
+    const sy = (Math.random() - 0.5) * this.shakeAmp * 0.048;
+    const horseEyeBonus = this.isMounted ? 0.88 + this.horseHeaveOffset : 0;
+    if (!this.qaCamOverride) {
+      this.camera.position.set(
+        this.playerPos.x - Math.sin(this.playerYaw) * this.cineDolly,
+        this.playerPos.y + this.playerEyeHeight + horseEyeBonus + (this.isMounted ? 0 : bob) + this.cineDolly * 0.05,
+        this.playerPos.z - Math.cos(this.playerYaw) * this.cineDolly
+      );
+      const pitchAuto = this.isHoldingCrossbow()
+        ? this.playerPitch
+        : THREE.MathUtils.clamp(
+            b.pos.y * 0.072 - (1.66 - this.playerEyeHeight) * 0.06 + sy,
+            -0.38,
+            0.38
+          );
+      this.camera.rotation.set(pitchAuto, this.playerYaw + sx, this.cameraRoll + this.swingCamRoll, 'YXZ');
     }
-  }
 
-  // --- 1. Practice Heavy Oak Pell Impact ---
-  const pellSeg = closestSegmentPair3D(
-    pBase,
-    pTip,
-    arena.pell.baseSegmentBottom,
-    arena.pell.baseSegmentTop
-  );
-  if (pellSeg.distance < 0.24 && tipSpeed > 3.2 && pellHitCooldown <= 0) {
-    pellHitCooldown = 0.22;
-    const hitPt = new THREE.Vector3(pellSeg.midpoint.x, pellSeg.midpoint.y, pellSeg.midpoint.z);
-    fx.spawnSteelSparks(hitPt, new THREE.Vector3(0, 0.5, 1), 12, 0.75);
-    audio.playBodyImpact(false, tipSpeed > 7.5);
-    arena.pell.velX += bladeState.vel.x * 0.45;
-    arena.pell.velZ -= 1.6;
-    applyBladeClashImpulse(
-      bladeState,
-      -Math.sign(bladeState.vel.x || 1),
-      -Math.sign(bladeState.vel.y || 1),
-      2.6,
-      0.14
-    );
-    cameraShake = Math.min(0.45, cameraShake + 0.16);
-    showClashBanner(
-      t(
-        `🪵 命中栎木桩 · 剑尖 ${tipSpeed.toFixed(1)}m/s · 动能 ${kineticEnergy.toFixed(0)}J`,
-        `🪵 PELL HIT · TIP ${tipSpeed.toFixed(1)}m/s · KE ${kineticEnergy.toFixed(0)}J`
-      )
-    );
-  }
+    // 7. RESTORED ORTHONORMAL FORWARD-STRIKING EDGE-ALIGNED BLADE TRANSFORM (`makeBasis`)!
+    // Your sword/guandao/halberd sweeps dynamically right across your vision with real edgeRoll twist!
+    if (this.isHoldingCrossbow()) {
+      this.fpPivot.position.set(0.22, -0.22, -0.46 + (this.crossbowCd > 0.24 ? 0.05 : 0));
+      this.fpPivot.rotation.set(-Math.PI * 0.46, 0.04, 0);
+    } else {
+      const half = b.halfSwording;
+      const thrustReach = half ? 0.62 : 0.54;
+      const isFangtian = spec.id === 'fangtian';
+      const baseZ = isFangtian ? -0.44 : -0.52;
+      const thrustZ = baseZ - b.thrustPos * thrustReach;
+      // High-frequency wrist/steel shock vibration on flesh bite, armor stop, & bone cleave!
+      const vib = b.handVibAmp * (this.hitstopTimer > 0 ? 0.022 : 0.013);
+      const vibT = performance.now() * 0.001;
+      const vibX = vib > 0.0005 ? Math.sin(vibT * 118) * vib : 0;
+      const vibY = vib > 0.0005 ? Math.cos(vibT * 143) * vib * 0.85 : 0;
+      const vibZ = vib > 0.0005 ? Math.sin(vibT * 97) * vib * 0.6 : 0;
+      const handX = (half ? 0.08 : isFangtian ? 0.13 : 0.16) + b.pos.x * 0.28 + vibX;
+      const handY = (half ? -0.22 : isFangtian ? -0.24 : -0.27) + b.pos.y * 0.24 + vibY;
+      this.fpPivot.position.set(handX, handY, thrustZ + vibZ);
 
-  if (practiceMode || enemy.phase === 'dead') return;
-
-  // --- 1.5 Active [E] Buckler Parry Window Catching Incoming Swing! ---
-  if (bucklerParryWindow > 0 && enemy.phase === 'swing' && !enemy.armSevered) {
-    const dist = Math.hypot(enemy.position.x - playerPos.x, enemy.position.z - playerPos.z);
-    if (dist < 2.48) {
-      executeBucklerFlashParry();
-      return;
-    }
-  }
-
-  // --- 2. Swept Blade-vs-Blade Physical Parry & Sword Fracture ---
-  if (clashCooldown <= 0 && !enemy.armSevered) {
-    const nowHit = closestSegmentPair3D(pBase, pTip, enemy.hiltWorld, enemy.tipWorld);
-    const midPBase = hasPrevPositions ? prevPlayerBase.clone().lerp(pBase, 0.5) : pBase;
-    const midPTip = hasPrevPositions ? prevPlayerTip.clone().lerp(pTip, 0.5) : pTip;
-    const midEBase = enemy.prevHiltWorld.clone().lerp(enemy.hiltWorld, 0.5);
-    const midETip = enemy.prevTipWorld.clone().lerp(enemy.tipWorld, 0.5);
-    const sweptHit = closestSegmentPair3D(midPBase, midPTip, midEBase, midETip);
-
-    const bestHit = sweptHit.distance < nowHit.distance ? sweptHit : nowHit;
-    // Slightly fatter parry volume while he is committed to a cut: readable parries,
-    // never a "my blade went right through his" moment.
-    const collisionRadius =
-      (bladeState.halfSwording ? 0.172 : 0.15) + (enemy.phase === 'swing' ? 0.05 : 0);
-
-    if (bestHit.distance < collisionRadius && (enemy.phase === 'swing' || tipSpeed > 3.2)) {
-      clashCooldown = 0.19;
-      tmpClashPt.set(bestHit.midpoint.x, bestHit.midpoint.y, bestHit.midpoint.z);
-
-      const enemySwingSpeed = enemy.bladeState.tipSpeed;
-      const relativeSpeed = tipSpeed + enemySwingSpeed;
-      const forteThreshold = bladeState.halfSwording ? 0.68 : 0.54;
-      const playerForteAdvantage = bestHit.sA < forteThreshold ? 1.28 : 0.88;
-      const activeParry = tipSpeed > 3.4 && enemy.phase === 'swing';
-
-      // ===== ENEMY STOP-CUT (Absetzen): he beat your cut aside and is already countering =====
-      if (enemy.isStopCutting && !activeParry) {
-        clashCooldown = 0.26;
-        parryStreak = 0;
-        updateStreakHud();
-        playerStamina = Math.max(0, playerStamina - 24);
-        playerRecklessness = Math.min(1, playerRecklessness + 0.26);
-        arena.clashFlashLight.position.copy(tmpClashPt);
-        arena.clashFlashLight.intensity = 24;
-        fx.spawnSteelSparks(tmpClashPt, new THREE.Vector3(0, 0.6, 1), 26, 1.0);
-        fx.spawnClashRing(tmpClashPt, false);
-        audio.playSteelClash(currentWeapon.ringFreqHz, 1.15, false, 0);
-        applyBladeClashImpulse(
-          bladeState,
-          bladeState.pos.x >= 0 ? 1 : -1,
-          -0.9,
-          8.4,
-          0.5
-        );
-        playerVel.z += 3.4;
-        cameraShake = 0.55;
-        enemy.isStopCutting = false;
-        enemy.forceRiposte();
-        showClashBanner(
-          t(
-            '🧠 他截住了你的刀！ABSCHETZEN 反斩已出手——立刻回防！',
-            '🧠 YOUR CUT WAS BEATEN ASIDE! ABSETZEN — RECOVER NOW!'
-          ),
-          '#ff8a5c'
-        );
-        return;
-      }
-
-      arena.clashFlashLight.position.copy(tmpClashPt);
-      arena.clashFlashLight.intensity = activeParry ? 38 : 20;
-
-      // --- GUARD CRUSH CHECK ---
-      if (
-        !activeParry &&
-        enemy.phase === 'swing' &&
-        (enemy.currentSwingIsCrushing || playerStamina < 12)
-      ) {
-        playerStamina = 0;
-        parryStreak = 0;
-        updateStreakHud();
-        const chipDmg = enemy.currentSwingIsCrushing ? 18 : 11;
-        playerHp = Math.max(0, playerHp - chipDmg);
-        playerHpFill.style.width = `${playerHp}%`;
-        playerHpNum.textContent = `${Math.round(playerHp)}`;
-
-        audio.playArmorShatter();
-        fx.spawnSteelSparks(tmpClashPt, new THREE.Vector3(0, 0.7, 1), 30, 1.25);
-        fx.spawnClashRing(tmpClashPt, true);
-        triggerScreenFlash('hurt-flash');
-        cameraShake = 0.72;
-        applyBladeClashImpulse(
-          bladeState,
-          bladeState.pos.x >= 0 ? 1 : -1,
-          -0.8,
-          7.5,
-          0.45
-        );
-        playerVel.z += 5.0;
-
-        showClashBanner(
-          t(
-            '💀 破防崩架！红光重劈请主动挥剑弹反或按 [E] 铁拳盾！',
-            '💀 GUARD CRUSHED! ACTIVE PARRY OR [E] BUCKLER!'
-          ),
-          '#ff6e59'
-        );
-        checkPlayerDeath();
-        return;
-      }
-
-      const clashIntensity = THREE.MathUtils.clamp(relativeSpeed / 14.5, 0.35, 1.5);
-      const zones = enemy.getHitZonesWorld();
-      tmpSparkDir
-        .subVectors(tmpClashPt, zones.chestTop)
-        .normalize()
-        .addScaledVector(tmpUp, 0.48)
+      const spanX = half ? 0.56 : 0.76;
+      const spanY = half ? 0.54 : 0.74;
+      this.tmpTipDir
+        .set(
+          b.pos.x * spanX - (half ? 0.08 : 0),
+          0.18 + b.pos.y * spanY,
+          -(1.02 + b.thrustPos * 1.25)
+        )
         .normalize();
 
-      if (activeParry) {
-        parryStreak += 1;
-        parryStreakDecayTimer = 6.5;
-        playerStamina = Math.min(100, playerStamina + 28);
-        riposteBonusTimer = Math.max(riposteBonusTimer, 1.0);
-        if (hasVow('executioner_zeal') > 0 && !bladeState.isBroken) {
-          bladeState.durability = Math.min(
-            currentWeapon.maxDurability,
-            bladeState.durability + currentWeapon.maxDurability * 0.25
-          );
-        }
+      this.tmpEdgeDir.set(Math.cos(b.edgeRoll), Math.sin(b.edgeRoll), 0);
+      this.tmpEdgeDir.addScaledVector(this.tmpTipDir, -this.tmpEdgeDir.dot(this.tmpTipDir));
+      if (this.tmpEdgeDir.lengthSq() < 1e-5) {
+        this.tmpEdgeDir.set(1, 0, 0).addScaledVector(this.tmpTipDir, -this.tmpTipDir.x);
       }
-      updateStreakHud();
-
-      fx.spawnSteelSparks(
-        tmpClashPt,
-        tmpSparkDir,
-        activeParry ? 38 + parryStreak * 6 : 20,
-        activeParry ? 1.25 : 0.9
-      );
-      fx.spawnClashRing(tmpClashPt, activeParry);
-      audio.playSteelClash(currentWeapon.ringFreqHz, clashIntensity, activeParry, parryStreak);
-
-      const reboundSignX = bladeState.vel.x !== 0 ? -Math.sign(bladeState.vel.x) : 1;
-      const reboundSignY = bladeState.vel.y !== 0 ? -Math.sign(bladeState.vel.y) : 1;
-      applyBladeClashImpulse(
-        bladeState,
-        reboundSignX,
-        reboundSignY,
-        activeParry ? 4.0 : 5.8,
-        activeParry ? 0.15 : 0.28
-      );
-
-      const anvilMult = 1 + hasVow('anvil_breaker') * 0.45;
-      const crushBonus = enemy.currentSwingIsCrushing ? 1.45 : 1.0;
-      const enemyBladeDmg =
-        (activeParry ? 25 : 9) *
-        currentWeapon.breakPower *
-        playerForteAdvantage *
-        crushBonus *
-        anvilMult *
-        (1 + Math.min(0.5, parryStreak * 0.1)) *
-        feel.swordBreakRate;
-      const myBladeDmg =
-        (activeParry ? 4.2 : 13.0) *
-        (bestHit.sA > 0.7 ? 1.38 : 0.72) *
-        feel.swordBreakRate;
-
-      if (!enemy.bladeState.isBroken) {
-        enemy.bladeState.durability -= enemyBladeDmg;
-      }
-      if (!bladeState.isBroken) {
-        bladeState.durability -= myBladeDmg;
-      }
-
-      if (enemy.bladeState.durability <= 0 && !enemy.bladeState.isBroken) {
-        runStats.swordsBroken++;
-        const snap = enemy.shatterSword();
-        if (snap) {
-          fx.spawnSeveredBlade(snap.shardGroup, snap.worldPos, snap.worldQuat, tmpSparkDir);
-        }
-        enemy.receiveActiveParry(-reboundSignX, 0.5, 99);
-        audio.playSwordBreak(enemy.weaponSpec.ringFreqHz);
-        triggerScreenFlash('parry-flash');
-        triggerImpactSlowMo(0.58, feel.clashSlowMoScale * 0.75, 0.06);
-        cameraShake = 0.76;
-        showClashBanner(
-          t('💥 迎刃断剑 · SHATTERED ENEMY STEEL!', '💥 SHATTERED ENEMY BLADE!'),
-          '#ffe699'
-        );
-      } else if (bladeState.durability <= 0 && !bladeState.isBroken) {
-        bladeState.isBroken = true;
-        bladeState.durability = 0;
-        const wPos = new THREE.Vector3();
-        const wQuat = new THREE.Quaternion();
-        playerWeaponRig.upperBladeGroup.getWorldPosition(wPos);
-        playerWeaponRig.upperBladeGroup.getWorldQuaternion(wQuat);
-        playerWeaponRig.upperBladeGroup.visible = false;
-        playerWeaponRig.fractureCap.visible = true;
-        fx.spawnSeveredBlade(
-          playerWeaponRig.createSeveredShard(),
-          wPos,
-          wQuat,
-          new THREE.Vector3((Math.random() - 0.5) * 1.5, 0.8, -1).normalize()
-        );
-        audio.playSwordBreak(currentWeapon.ringFreqHz);
-        triggerImpactSlowMo(0.45, feel.clashSlowMoScale, 0.05);
-        cameraShake = 0.65;
-        showClashBanner(
-          t('⚠ 我方剑刃崩断！用残剑死战或按 [R] 重铸！', '⚠ BLADE BROKEN! PRESS [R] TO REFORGE!'),
-          '#ff9b7a'
-        );
-      } else if (activeParry) {
-        const poiseDmg =
-          (0.85 + 0.35 * currentWeapon.breakPower) *
-          playerForteAdvantage *
-          (parryStreak >= 2 ? 1.35 : 1.0);
-        const fullyStaggered = enemy.receiveActiveParry(-reboundSignX, 0.45, poiseDmg);
-        triggerScreenFlash('parry-flash');
-        triggerImpactSlowMo(0.28, feel.clashSlowMoScale, currentWeapon.hitstopBase * 0.6);
-        cameraShake = 0.46;
-        fovPunch = 4.2;
-        cameraRoll = reboundSignX * 0.036;
-        showClashBanner(
-          fullyStaggered
-            ? parryStreak >= 2
-              ? t(
-                  `✦ 连环真弹反 x${parryStreak} · 破势硬直！(+28体力)`,
-                  `✦ PARRY STREAK x${parryStreak} · STAGGERED! (+28 STAM)`
-                )
-              : t('✦ 迎刃真弹反 · ACTIVE PARRY! (+28体力)', '✦ ACTIVE PARRY! (+28 STAMINA)')
-            : t(
-                '⚡ 弹开首击！领主霸体未破，准备连续弹反下一刀！',
-                '⚡ PARRIED! BOSS POISE HELD — PARRY THE FOLLOW-UP!'
-              ),
-          '#ffe699'
-        );
-      } else {
-        enemy.receiveActiveParry(-reboundSignX, 0.3, 0.45);
-        playerStamina = Math.max(0, playerStamina - 14);
-        cameraShake = 0.26;
-        showClashBanner(
-          t('🛡 剑身格挡 (-14体力 · 迎刃挥砍或按[E]拳盾回体破势)', '🛡 PASSIVE BLOCK (-14 STAM)')
-        );
-      }
-
-      updateEnemyHud();
-      updatePlayerBladeHud();
-      return;
-    }
-  }
-
-  const zones = enemy.getHitZonesWorld();
-
-  // --- 3. Player Blade Hitting Enemy (Groin Pierce + 4-Zone Armor + 3D Decapitation & Arm Sever!) ---
-  if (
-    (tipSpeed > 3.5 || bladeState.thrustPos > 0.30) &&
-    enemyBodyHitCooldown <= 0 &&
-    enemy.invulnTimer <= 0
-  ) {
-    const riposteMult = riposteBonusTimer > 0 ? 1.52 : 1.0;
-    const halbschwertGlobalBonus = 1 + hasVow('halbschwert_master') * 0.20;
-    const thirstStacks = hasVow('bloodthirsty_edge');
-
-    // 3A. EMERGENT TECHNIQUE: Crouch-Lunge Thrust (`🐍 潜身破隙刺`)
-    const distToGroinGap = pTip.distanceTo(zones.groinGapCenter);
-    if (
-      (isCrouched || pTip.y < 1.04) &&
-      (bladeState.thrustPos > 0.25 || rmbHeld || tipSpeed > 5.0) &&
-      distToGroinGap < zones.groinGapRadius + 0.24
-    ) {
-      enemyBodyHitCooldown = 0.30;
-      swingDidHit = true;
-      const dashBonus = dashMomentumTimer > 0 ? 1.26 : 1.0;
-      const viperBonus = 1 + hasVow('viper_greaves') * 0.35;
-      const rawViperDmg =
-        (42 + Math.min(28, kineticEnergy * 0.78)) *
-        dashBonus *
-        viperBonus *
-        riposteMult *
-        halbschwertGlobalBonus;
-      const cappedDmg = Math.min(enemy.maxHp * 0.40, rawViperDmg);
-      riposteBonusTimer = 0;
-
-      const cutDir = new THREE.Vector3().subVectors(zones.groinGapCenter, pBase).normalize();
-      const killed = enemy.applyHitRecoil(cappedDmg, cutDir, true);
-
-      if (thirstStacks > 0) {
-        playerHp = Math.min(100, playerHp + 9 * thirstStacks);
-        playerHpFill.style.width = `${playerHp}%`;
-        playerHpNum.textContent = `${Math.round(playerHp)}`;
-      }
-
-      bladeState.bloodCoat = Math.min(1, bladeState.bloodCoat + 0.55);
-      fx.spawnBloodSpray(zones.groinGapCenter, cutDir, 26);
-      arena.spawnBloodStain(enemy.position.x, enemy.position.z, 0.95);
-      audio.playBodyImpact(false, true);
-      triggerImpactSlowMo(0.24, feel.clashSlowMoScale * 1.1, 0.032);
-      cameraShake = 0.38;
-
-      showClashBanner(
-        t(
-          `🐍 潜身破隙刺！绕过板甲直穿下盘动脉 -${Math.round(cappedDmg)}`,
-          `🐍 VIPER LOW PIERCE! BYPASSED ARMOR -${Math.round(cappedDmg)}`
-        ),
-        '#ff9980'
-      );
-      if (killed) onEnemySlain(false, cutDir);
-      updateEnemyHud();
-      return;
+      this.tmpEdgeDir.normalize();
+      this.tmpFlatDir.crossVectors(this.tmpEdgeDir, this.tmpTipDir).normalize();
+      this.tmpSwordBasis.makeBasis(this.tmpEdgeDir, this.tmpTipDir, this.tmpFlatDir);
+      this.fpPivot.quaternion.setFromRotationMatrix(this.tmpSwordBasis);
     }
 
-    // 3B. Swept 3D Capsule Check against Upper Body & Head
-    const bodySeg = closestSegmentPair3D(pBase, pTip, zones.chestBottom, zones.headCenter);
-    if (bodySeg.distance < zones.chestRadius + 0.08) {
-      enemyBodyHitCooldown = 0.27;
-      swingDidHit = true;
-      const isThrust = bladeState.thrustPos > 0.30 || rmbHeld;
-      const hitPoint = new THREE.Vector3(bodySeg.pointB.x, bodySeg.pointB.y, bodySeg.pointB.z);
+    // Animate Off-Hand Iron Buckler / Han War Shield [E] punching forward into center guard!
+    if (this.fpShield) {
+      const bArc = Math.sin(this.bucklerAnim * Math.PI);
+      this.fpShield.visible = !this.isHoldingCrossbow() && (!b.halfSwording || this.bucklerAnim > 0.02);
+      this.fpShield.position.set(
+        THREE.MathUtils.lerp(-0.42, -0.05, bArc),
+        THREE.MathUtils.lerp(-0.34, -0.08, bArc),
+        THREE.MathUtils.lerp(-0.42, -0.78, bArc)
+      );
+      this.fpShield.rotation.set(
+        THREE.MathUtils.lerp(0.28, 0.02, bArc),
+        THREE.MathUtils.lerp(0.56, 0.06, bArc),
+        0
+      );
+    }
 
-      const { key: zoneKey, exposedMult } = selectHitArmorZone(hitPoint, zones);
-      const zone = enemy.armor[zoneKey];
+    this.fpWeapon.update(this.simTime, dt, b.tipSpeed);
+    this.audio.updateSwingWhoosh(b.tipSpeed, spec.massKg, this.currentTimeScale);
 
-      const sweetFactor =
-        1.0 - Math.min(0.32, Math.abs(bodySeg.sA - currentWeapon.sweetSpot) * 0.55);
-      const dashMult = dashMomentumTimer > 0 ? 1.24 : 1.0;
-      const counterMult = enemy.phase === 'staggered' ? 1.28 : 1.0;
-      const brokenSwordPenalty = bladeState.isBroken ? 0.48 : 1.0;
+    // 8. World-space blade segment & luminous ribbon trail (exact original threshold 2.4 m/s!)
+    this.camera.updateMatrixWorld(true);
+    this.fpWeapon.root.getWorldPosition(this.tmpBase);
+    this.fpWeapon.bladeTipMarker.getWorldPosition(this.tmpTip);
+    const activeBase = this.tmpBase.clone().lerp(this.tmpTip, spec.category === 'polearm' ? 0.14 : 0.04);
+    this.tmpBase.copy(activeBase);
+    if (b.isBroken) {
+      this.tmpTip.lerpVectors(this.tmpBase, this.tmpTip, 0.42);
+    }
 
-      const composureMult = 1 - playerRecklessness * 0.22;
-      const baseStrikePower =
-        (18 + Math.min(44, kineticEnergy * 0.92 * currentWeapon.cleaveMultiplier * sweetFactor)) *
-        composureMult *
-        dashMult *
-        counterMult *
-        riposteMult *
-        halbschwertGlobalBonus *
-        brokenSwordPenalty;
-      const hadRiposte = riposteBonusTimer > 0;
-      riposteBonusTimer = 0;
+    const swingDirW = this.hasPrevPlayerSeg
+      ? this.tmpTip.clone().sub(this.prevPlayerTip)
+      : new THREE.Vector3(0, 1, 0);
+    if (swingDirW.lengthSq() > 1e-6) swingDirW.normalize();
+    else swingDirW.set(0, 1, 0);
 
-      const cutDir = new THREE.Vector3(bladeState.vel.x, bladeState.vel.y, -0.55).normalize();
+    const tipSpeed = b.tipSpeed;
+    const trailInt = Math.min(0.95, Math.max(0, (tipSpeed - 2.4) * 0.16));
+    const trailHex =
+      this.riposteBonusTimer > 0
+        ? 0xff4b3a
+        : b.bloodCoat > 0.35
+          ? 0xd01824
+          : this.isLmbDown
+            ? spec.powerTrailColor
+            : spec.trailColor;
+    this.bladeTrail.pushSample(this.tmpBase, this.tmpTip, trailInt, trailHex);
 
-      if (!zone.broken && zone.hp > 0) {
-        // --- STRIKING SOLID MEDIEVAL PLATE ARMOR ---
-        const halfSwordArmorMult = bladeState.halfSwording && isThrust ? 1.85 : 1.0;
-        const anvilMult = 1 + hasVow('anvil_breaker') * 0.45;
-        const armorCrushFactor =
-          (0.55 + currentWeapon.armorPiercing * 1.35) * halfSwordArmorMult * anvilMult;
-        const armorDamage = baseStrikePower * armorCrushFactor;
-        zone.hp -= armorDamage;
+    // Automatic high-speed Chiburi blood-fling!
+    if (b.bloodCoat > 0.28 && tipSpeed > 9.4 && this.clashCooldown <= 0 && this.chiburiCd <= 0) {
+      this.chiburiCd = 0.32;
+      this.fx.spawnBloodSpray(this.tmpTip, swingDirW, 14);
+      this.battlefield.addBloodSplat(this.tmpTip.x + swingDirW.x * 0.65, this.tmpTip.z + swingDirW.z * 0.65, 0.6);
+      const heavy = b.bloodCoat > 0.65;
+      b.bloodCoat = Math.max(0, b.bloodCoat - 0.52);
+      this.fpWeapon.setBloodLevel(b.bloodCoat);
+      if (heavy) this.hud.pushCallout('【振血拭刃】 · 寒锋重现', '#ff9e9e', 0.8);
+    }
 
-        const halbschwertPierceBleed =
-          bladeState.halfSwording && isThrust && hasVow('halbschwert_master') > 0 ? 0.42 : 0;
-        const bleedRatio = Math.max(
-          halbschwertPierceBleed,
-          currentWeaponId === 'pollaxe'
-            ? 0.20
-            : bladeState.halfSwording && isThrust
-              ? 0.26
-              : currentWeaponId === 'zweihander'
-                ? 0.13
-                : 0.06
+    // Track whiff over-extension for authentic duel tension
+    this.playerCommitTimer = Math.max(0, this.playerCommitTimer - dt);
+    if (tipSpeed > 6.6) {
+      if (!this.swingTracking) {
+        this.swingTracking = true;
+        this.swingPeakSpeed = 0;
+        this.swingDidHit = false;
+      }
+      this.swingPeakSpeed = Math.max(this.swingPeakSpeed, tipSpeed);
+    } else if (this.swingTracking && tipSpeed < 2.4) {
+      this.swingTracking = false;
+      if (!this.swingDidHit && this.swingPeakSpeed > 8.2 && inHeroDuelRange && activeBoss) {
+        this.playerCommitTimer = 0.38;
+        activeBoss.notifyPlayerWhiff();
+      }
+    }
+
+    // Heartbeat below 34% HP
+    if (this.hp > 0 && this.hp < this.maxHp * 0.34) {
+      this.heartbeatTimer -= rawDt;
+      if (this.heartbeatTimer <= 0) {
+        this.heartbeatTimer = this.hp < this.maxHp * 0.18 ? 0.72 : 1.05;
+        this.audio.playHeartbeat();
+      }
+    }
+
+    const obs = {
+      pos: this.playerPos,
+      stanceX: b.pos.x,
+      stanceY: b.pos.y,
+      speed: tipSpeed,
+      isThrusting: b.thrustPos > 0.32,
+      isSwingingHorizontal: Math.abs(b.vel.x) > Math.abs(b.vel.y) * 1.4,
+    };
+
+    const flankMult = this.roleId === 'lancer' ? 1.38 : 1.0;
+    const dashMult = this.dashMomentumTimer > 0 ? 1.24 : 1.0;
+    const riposteMult = this.riposteBonusTimer > 0 ? 1.48 : 1.0;
+    const brokenMult = b.isBroken ? 0.45 : 1.0;
+    const cavalryKineticMult = this.isMounted ? 1.0 + Math.min(1.12, Math.max(0, this.horseSpeed) / 15.5) : 1.0;
+    // Compress raw kineticEnergy (0.5 * m * v^2 can spike >2000J on fast mouse flicks!)
+    // Soldiers still get sliced dramatically; Hero duels stay tense, skill-based & multi-phase!
+    const sqrtKe = Math.sqrt(Math.max(0, b.kineticEnergy));
+    const meleeDmg =
+      (28 + Math.min(82, sqrtKe * 5.0) + (b.thrustPos > 0.34 ? 20 : 0)) *
+      spec.cleaveMultiplier *
+      role.damageMult *
+      dashMult *
+      riposteMult *
+      cavalryKineticMult *
+      brokenMult;
+    const heroBaseDmg =
+      Math.min(72, 16 + sqrtKe * 2.35 + (b.thrustPos > 0.34 ? 14 : 0)) *
+      Math.min(1.22, spec.cleaveMultiplier * 0.92) *
+      role.damageMult *
+      dashMult *
+      riposteMult *
+      Math.min(1.55, cavalryKineticMult) *
+      brokenMult;
+    const apTotal = Math.min(
+      1,
+      spec.armorPiercing +
+        (this.roleId === 'vanguard' ? 0.16 : 0) +
+        (b.halfSwording && b.thrustPos > 0.25 ? 0.42 : 0)
+    );
+
+    // 9A. Physical Mid-Air Arrow Slicing & Reflection (物理劈箭 / 高速弹箭反杀!)
+    if (!this.isHoldingCrossbow() && (tipSpeed > 3.2 || this.keys.has('KeyE') || this.bucklerParryWindow > 0)) {
+      const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      const ar = this.army.sliceArrowsWithBlade(this.tmpBase, this.tmpTip, tipSpeed, camFwd);
+      if (ar.sliced > 0 || ar.reflected > 0) {
+        if (ar.hitPoint) {
+          this.fx.spawnSteelSparks(ar.hitPoint, camFwd, ar.reflected > 0 ? 22 : 12, ar.reflected > 0 ? 1.2 : 0.85);
+          this.fx.spawnClashRing(ar.hitPoint, ar.reflected > 0);
+        }
+        this.audio.playArrowDeflect(ar.reflected > 0);
+        this.bravery = Math.min(100, this.bravery + ar.sliced * 6 + ar.reflected * 12);
+        this.hud.pushCallout(
+          ar.reflected > 0 ? '【弹箭反杀】火矢倒飞贯敌！(+12斗气)' : '【剑斩流矢】凌空劈箭！(+6斗气)',
+          ar.reflected > 0 ? '#ffd86b' : '#b8eeff',
+          0.95
         );
-        const bluntHpDmg = Math.max(2, baseStrikePower * bleedRatio);
-        const killedByBlunt = enemy.applyHitRecoil(bluntHpDmg, cutDir, armorDamage > 34);
+      }
+    }
 
-        applyBladeClashImpulse(
-          bladeState,
-          -Math.sign(bladeState.vel.x || 1),
-          -Math.sign(bladeState.vel.y || 1),
-          3.4,
-          0.16
-        );
-
-        if (zone.hp <= 0) {
-          runStats.armorShattered++;
-          const detached = enemy.detachArmorPiece(zoneKey);
-          if (detached) {
-            fx.spawnSeveredBlade(detached.shardGroup, detached.worldPos, detached.worldQuat, cutDir);
-            showClashBanner(
-              t(
-                `💥 ${detached.pieceNameZh}击碎飞脱！血肉要害彻底暴露！`,
-                `💥 ARMOR PLATE SHATTERED! FLESH EXPOSED!`
-              ),
-              '#ffd27d'
-            );
+    // 9B. Physical 240Hz Blade vs. Destructible Props (crates, barricades, meat-bun jars, braziers, pillars) & Closed Gate!
+    if (this.gateHitCooldown > 0) this.gateHitCooldown = Math.max(0, this.gateHitCooldown - dt);
+    if (this.musouCd > 0) this.musouCd = Math.max(0, this.musouCd - dt);
+    if (!this.isHoldingCrossbow() && (tipSpeed > 2.4 || b.thrustPos > 0.22)) {
+      if (this.siegeFx) {
+        const pRes = this.siegeFx.testBladeHitProps(this.tmpBase, this.tmpTip, Math.max(tipSpeed, 4.5), Math.max(24, meleeDmg * 0.72));
+        if (pRes.brokenCount > 0 || pRes.hitPos) {
+          this.swingDidHit = true;
+          this.audio.playArmorShatter();
+          this.shakeAmp = Math.max(this.shakeAmp, pRes.brokenCount > 0 ? 0.16 : 0.08);
+          this.fx.spawnSteelSparks(pRes.hitPos ?? this.tmpTip, new THREE.Vector3(0, 1, 0), 9, 0.78);
+          if (pRes.brokeJar) {
+            this.hud.pushCallout('击碎陶罐！掉落热腾腾的【肉包】！', '#ffd88a', 1.15);
           }
-          enemy.phase = 'staggered';
-          enemy.phaseTimer = 0.78;
-          fx.spawnSteelSparks(hitPoint, cutDir.clone().negate(), 34, 1.2);
-          fx.spawnClashRing(hitPoint, true);
-          audio.playArmorShatter();
-          triggerScreenFlash('armor-break-flash');
-          triggerImpactSlowMo(0.36, feel.clashSlowMoScale, 0.048);
-          cameraShake = 0.56;
+        }
+      }
+      // Generous, ZERO-MISS blade-vs-closed-gate check so EVERY weapon (from short dagger to Guandao!) shatters the doors!
+      const nearGateDoor =
+        Math.abs(this.playerPos.x) < 5.0 &&
+        (this.tmpTip.z <= this.battlefield.gateZ + 3.4 || this.playerPos.z <= this.battlefield.gateZ + 2.8) &&
+        this.playerPos.z >= this.battlefield.gateZ - 2.0;
+      if (!this.battlefield.gateOpen && this.gateHitCooldown <= 0 && nearGateDoor) {
+        this.gateHitCooldown = 0.22;
+        this.swingDidHit = true;
+        const baseGateDmg = Math.max(32, Math.min(92, meleeDmg * 0.88));
+        const gateDmg = this.army?.outnumberedMode ? baseGateDmg * 2.1 : baseGateDmg;
+        const res = this.battlefield.damageGate(gateDmg);
+        const hitPt = new THREE.Vector3(
+          THREE.MathUtils.clamp(this.playerPos.x, -3.6, 3.6),
+          Math.max(1.4, this.tmpTip.y),
+          this.battlefield.gateZ + 0.1
+        );
+        this.fx.spawnSteelSparks(hitPt, new THREE.Vector3(0, 0.6, 1), 18, 1.15);
+        this.siegeFx?.spawnDebrisBurst(hitPt.x, hitPt.y, hitPt.z, 0, 1, 9, 'gate', 7.2);
+        this.audio.playArmorShatter();
+        this.shakeAmp = Math.max(this.shakeAmp, 0.24);
+        this.bravery = Math.min(100, this.bravery + 6);
+        applyBladeClashImpulse(b, -Math.sign(b.vel.x || 1), 0.3, 2.2, 0.16);
+        if (res.breached) {
+          this.onFortressGateBreached();
         } else {
-          fx.spawnSteelSparks(hitPoint, cutDir.clone().negate(), 16, 0.85);
-          audio.playBodyImpact(true, armorDamage > 32);
-          cameraShake = 0.24;
-          const pctLeft = Math.max(1, Math.ceil((zone.hp / zone.maxHp) * 100));
-          showClashBanner(
-            armorCrushFactor >= 1.25
-              ? t(`⚒ 破甲重创！敌${zone.nameZh}剩余 ${pctLeft}%`, `⚒ ARMOR CRACKED (${pctLeft}% LEFT)`)
-              : t(
-                  `🛡 刀锋擦过${zone.nameZh} (${pctLeft}%) · 换战锤/[X]半剑刺/[Ctrl]刺下盘破甲！`,
-                  `🛡 GLANCED OFF PLATE (${pctLeft}%) · USE POLLAXE / [X] HALF-SWORD / LOW LUNGE!`
-                ),
-            armorCrushFactor >= 1.25 ? '#ffd27d' : '#c8d7eb'
-          );
+          const pct = Math.max(1, Math.round((this.battlefield.gateHp / this.battlefield.gateMaxHp) * 100));
+          this.hud.pushCallout(`重劈城门！耐久剩余 ${pct}%`, '#ffd27a', 0.85);
+        }
+      }
+    }
+
+    // 9. v7.0 Visceral Ancient-Warfare Melee Impact (Stop-on-Hit / Flesh Bite & Release / Spear Impale / Dismemberment / Wall Scrape!)
+    const wCat: 'spear' | 'axe' | 'polearm' | 'sword' =
+      spec.id === 'silver_spear' || spec.id === 'serpent_spear'
+        ? 'spear'
+        : spec.id === 'war_axe'
+          ? 'axe'
+          : spec.category === 'polearm'
+            ? 'polearm'
+            : 'sword';
+    const isThrustStrike = b.thrustPos > 0.34 || b.thrustVel > 1.8;
+    const isFlatSlap = !isThrustStrike && b.edgeAlignment < 0.54 && wCat !== 'spear' && tipSpeed >= 3.2;
+    const massStopBase = THREE.MathUtils.clamp(0.018 + spec.massKg * 0.011, 0.022, 0.062);
+
+    // Release queued spear bloody extraction yank spray once impale pin ends!
+    if (prevImpale > 0 && b.impaleTimer <= 0 && this.pendingSpearYankPos) {
+      const pullDir = this.playerPos.clone().sub(this.pendingSpearYankPos).normalize();
+      this.blood.spawnSpray(this.pendingSpearYankPos, pullDir, 16, 4.6);
+      this.audio.playSpearYank();
+      this.pendingSpearYankPos = null;
+    }
+
+    // Inspiration #3A: Long-weapon brick wall scrape sparks (makes [X] Half-Swording & short blades matter in archways!)
+    if (!this.isHoldingCrossbow() && this.wallScrapeCd <= 0 && tipSpeed >= 5.0 && this.battlefield.testBladeWallHit(this.tmpTip)) {
+      this.wallScrapeCd = 0.34;
+      this.fx.spawnSteelSparks(this.tmpTip, new THREE.Vector3(0, 0.6, 0), 18, 0.95);
+      this.audio.playWallScrape(Math.min(1.2, tipSpeed / 9.0));
+      applyBladeStopOnHit(b, Math.min(3.4, 1.6 + tipSpeed * 0.14), 0.14, 0.78);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.16);
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.024);
+      if (spec.category === 'polearm' && !b.halfSwording) {
+        this.hud.pushCallout('【擦墙磕刃】狭窄门洞可按 [X] 短握半剑！', '#e6cf9c', 0.95);
+      }
+    }
+
+    if (!this.isHoldingCrossbow()) {
+      const effMeleeDmg = isFlatSlap ? meleeDmg * 0.58 : meleeDmg;
+      const soldierHits = this.army.testPlayerBladeHit(
+        this.tmpBase,
+        this.tmpTip,
+        Math.max(tipSpeed, b.thrustPos > 0.32 ? 4.8 : 0),
+        effMeleeDmg,
+        isFlatSlap ? apTotal * 0.45 : apTotal,
+        this.playerPos,
+        swingDirW,
+        flankMult
+      );
+      if (soldierHits.length > 0) {
+        this.swingDidHit = true;
+        const firstPt = soldierHits[0].point;
+        const killedHits = soldierHits.filter((h) => h.killed);
+        const killedAny = killedHits.length > 0;
+        const shielded = soldierHits.every((h) => h.blockedByShield);
+        const heavyArmorDent = !killedAny && soldierHits.every((h) => h.isHeavyArmor) && tipSpeed < 8.2 && !this.isLmbDown;
+        const cutRollSign = b.vel.x !== 0 ? Math.sign(b.vel.x) : 1;
+
+        if (!isFlatSlap && !shielded) {
+          b.bloodCoat = Math.min(1, b.bloodCoat + soldierHits.length * (killedAny ? 0.24 : 0.14));
+          this.fpWeapon.setBloodLevel(b.bloodCoat);
+          if (killedAny || tipSpeed >= 6.8 || this.isLmbDown) {
+            this.voice.onPlayerAttackEffort(this.buildVoiceContext(), 'hit');
+          }
         }
 
-        if (killedByBlunt) onEnemySlain(zoneKey === 'helm', cutDir);
-      } else {
-        // --- STRIKING EXPOSED FLESH / SHATTERED ARMOR ZONE! ---
-        const maxSingleHitCap = enemy.maxHp * (hadRiposte ? 0.48 : 0.38);
-        let fleshDamage = Math.min(maxSingleHitCap, baseStrikePower * exposedMult);
+        if (shielded) {
+          // Solid shield arrest — stops dead, never clips through!
+          this.audio.playBucklerParry();
+          applyBladeStopOnHit(b, 3.0, 0.14, 0.72);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.028);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.20);
+        } else if (isFlatSlap) {
+          // Inspiration #1: Flat-blade / blade-back heavy slap thwack!
+          this.audio.playFlatBladeSlap(spec.massKg > 2.4);
+          this.fx.spawnSteelSparks(firstPt, new THREE.Vector3(0, 0.5, 0), 7, 0.65);
+          applyBladeStopOnHit(b, 2.2, 0.11, 0.58);
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.022);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.15);
+          this.cameraRoll += cutRollSign * 0.014;
+        } else if (killedAny) {
+          // Lethal Flesh Bite & Release (viscous bite -> burst cleanly through the corpse!)
+          const dragF = wCat === 'axe' || wCat === 'polearm' ? 0.42 : wCat === 'spear' ? 0.34 : 0.52;
+          if (wCat === 'spear' && isThrustStrike) {
+            applyBladeImpalePin(b, 0.056, 0.88);
+            this.pendingSpearYankPos = firstPt.clone();
+          } else {
+            applyBladeFleshBite(b, dragF, 0.048 + spec.massKg * 0.008, 0.85);
+          }
+          this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * (killedHits.length >= 2 ? 1.28 : 1.12));
+          this.triggerImpactSlowMo(0.065, 0.54, massStopBase * 0.95);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.26 + Math.min(0.18, spec.massKg * 0.04));
+          this.fovPunch = Math.min(this.fovPunch, -(1.8 + spec.massKg * 0.55));
+          this.cameraRoll += cutRollSign * 0.024;
 
-        // Instant Execution Threshold on unhelmed neck/head cleave!
-        const executeThresh = hasVow('executioner_zeal') > 0 ? 0.22 : 0.15;
-        if (
-          zoneKey === 'helm' &&
-          !isThrust &&
-          enemy.hp - fleshDamage <= enemy.maxHp * executeThresh
-        ) {
-          fleshDamage = enemy.hp + 10;
-        }
-
-        const killed = enemy.applyHitRecoil(fleshDamage, cutDir, fleshDamage > 25);
-
-        if (thirstStacks > 0) {
-          playerHp = Math.min(100, playerHp + 9 * thirstStacks);
-          playerHpFill.style.width = `${playerHp}%`;
-          playerHpNum.textContent = `${Math.round(playerHp)}`;
-        }
-
-        bladeState.bloodCoat = Math.min(1, bladeState.bloodCoat + 0.48);
-        enemy.addWound(hitPoint);
-        fx.spawnBloodSpray(hitPoint, cutDir, fleshDamage > 32 ? 30 : 18);
-        blood.spawnSpray(
-          hitPoint,
-          cutDir,
-          fleshDamage > 32 ? 46 : 24,
-          4.2 + Math.min(4.5, kineticEnergy * 0.08),
-          new THREE.Vector3(bladeState.vel.x, bladeState.vel.y, -0.5)
-        );
-        if (fleshDamage > 30) blood.spawnGore(hitPoint, cutDir, 3);
-        arena.spawnBloodStain(
-          enemy.position.x + (Math.random() - 0.5) * 0.45,
-          enemy.position.z + (Math.random() - 0.5) * 0.45,
-          fleshDamage > 32 ? 1.05 : 0.65
-        );
-
-        // Check Sword-Arm Dismemberment on Exposed Right Shoulder!
-        if (
-          !killed &&
-          zoneKey === 'rightPauldron' &&
-          !enemy.armSevered &&
-          !isThrust &&
-          (fleshDamage > 30 || enemy.hp < enemy.maxHp * 0.34)
-        ) {
-          const severedArm = enemy.severRightArm();
-          if (severedArm) {
-            runStats.severedCount++;
-            if (thirstStacks > 0) {
-              playerHp = Math.min(100, playerHp + 20 * thirstStacks);
-              playerHpFill.style.width = `${playerHp}%`;
-              playerHpNum.textContent = `${Math.round(playerHp)}`;
+          // Gritty ancient-warfare ballistic dismemberment on strong true-edge lethal cuts!
+          const canSever =
+            wCat !== 'spear' &&
+            (tipSpeed >= 6.4 || this.isLmbDown || spec.massKg >= 2.8 || killedHits.length >= 2);
+          let severed = false;
+          for (let ki = 0; ki < killedHits.length && ki < 2; ki++) {
+            const kh = killedHits[ki];
+            this.blood.spawnSpray(kh.point, swingDirW, 18, 5.4);
+            this.battlefield.addBloodSplat(kh.point.x, kh.point.z, 0.78);
+            if (canSever && Math.random() < (spec.massKg >= 2.8 || this.isLmbDown ? 0.68 : 0.44)) {
+              const mode: 'decap' | 'limb' | 'cleave' =
+                Math.abs(b.swingDir.y) < 0.42 && kh.point.y - this.playerPos.y > 1.05
+                  ? 'decap'
+                  : spec.massKg >= 2.8 && Math.random() < 0.45
+                    ? 'cleave'
+                    : 'limb';
+              this.siegeFx?.spawnDismemberBurst(kh.point.x, kh.point.y, kh.point.z, swingDirW.x, swingDirW.z, mode);
+              this.dismemberCount++;
+              severed = true;
             }
-            fx.spawnSeveredBlade(
-              severedArm.shardGroup,
-              severedArm.worldPos,
-              severedArm.worldQuat,
-              cutDir
-            );
-            fx.spawnBloodSpray(severedArm.worldPos, cutDir, 38);
-            audio.playDismemberFinisher();
-            triggerImpactSlowMo(0.46, 0.085, 0.055);
-            cameraShake = 0.68;
-            showClashBanner(
-              t('🩸 断臂卸刃！敌方持剑右臂被整条斩飞！', '🩸 SWORD-ARM SEVERED! ENEMY DISARMED!'),
-              '#ff7066'
-            );
-            updateEnemyHud();
+          }
+          if (severed) {
+            this.audio.playBoneCleave(Math.abs(b.swingDir.y) < 0.42);
+          } else {
+            this.audio.playBodyImpact(false, true, wCat);
+          }
+        } else if (heavyArmorDent) {
+          // Non-lethal hit vs iron plate -> TRUE Stop-on-Hit (no phasing through armor!)
+          this.audio.playBodyImpact(true, spec.massKg >= 2.4, wCat);
+          this.fx.spawnSteelSparks(firstPt, new THREE.Vector3(0, 0.6, 0), 10, 0.78);
+          applyBladeStopOnHit(b, 2.0 + spec.massKg * 0.25, 0.11, 0.68);
+          this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * 0.78);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.18);
+          this.cameraRoll += cutRollSign * 0.016;
+        } else {
+          // Non-lethal flesh cut -> real viscous meat bite + weight hitstop!
+          if (wCat === 'spear' && isThrustStrike) {
+            applyBladeImpalePin(b, 0.052, 0.76);
+            this.pendingSpearYankPos = firstPt.clone();
+          } else {
+            applyBladeFleshBite(b, 0.30, 0.052, 0.66);
+          }
+          this.audio.playBodyImpact(false, effMeleeDmg > 38, wCat);
+          this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * 0.72);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.17);
+          this.fovPunch = -1.4;
+          this.cameraRoll += cutRollSign * 0.018;
+        }
+      }
+    }
+
+    // 10. Swept Blade-vs-Blade Active Parry & Hero Combat Interactions!
+    for (const h of this.foeHeroes) {
+      if (!h.alive) continue;
+      const distToHero = h.pos.distanceTo(this.playerPos);
+      if (distToHero > 4.8) {
+        h.recordPrevWeaponSegment();
+        continue;
+      }
+      if (this.isHoldingCrossbow()) {
+        h.recordPrevWeaponSegment();
+        continue;
+      }
+
+      // 10A. Active [E] Buckler Flash Parry Window (strict frontal cone + respects unblockables on 铁血/修罗!)
+      const strictP = this.difficultyId !== 'musou';
+      const toHx = h.pos.x - this.playerPos.x;
+      const toHz = h.pos.z - this.playerPos.z;
+      const hLen = Math.hypot(toHx, toHz) || 1;
+      const hDot = (-Math.sin(this.playerYaw) * toHx - Math.cos(this.playerYaw) * toHz) / hLen;
+      if (this.bucklerParryWindow > 0 && (!strictP || hDot >= 0.30) && h.isParryableTelegraph(strictP) && distToHero < 3.25) {
+        this.executeBucklerFlashParry(h);
+        h.recordPrevWeaponSegment();
+        continue;
+      }
+
+      // 10B. Tunneling-free Swept Blade-vs-Blade Segment Intersection (`now` + `mid-frame swept`)!
+      const foeSeg = h.getWeaponSegment();
+      const nowHit = closestSegmentPair3D(this.tmpBase, this.tmpTip, foeSeg.base, foeSeg.tip);
+      const midPB = this.hasPrevPlayerSeg ? this.prevPlayerBase.clone().lerp(this.tmpBase, 0.5) : this.tmpBase;
+      const midPT = this.hasPrevPlayerSeg ? this.prevPlayerTip.clone().lerp(this.tmpTip, 0.5) : this.tmpTip;
+      const midEB = h.hasPrevSeg ? h.prevBaseWorld.clone().lerp(foeSeg.base, 0.5) : foeSeg.base;
+      const midET = h.hasPrevSeg ? h.prevTipWorld.clone().lerp(foeSeg.tip, 0.5) : foeSeg.tip;
+      const sweptHit = closestSegmentPair3D(midPB, midPT, midEB, midET);
+      const bestHit = sweptHit.distance < nowHit.distance ? sweptHit : nowHit;
+
+      const enemySwinging = h.isParryableTelegraph(strictP);
+      const clashRad = (b.halfSwording ? 0.28 : 0.24) + (enemySwinging ? 0.14 : 0);
+
+      if (bestHit.distance < clashRad && this.clashCooldown <= 0 && (enemySwinging || tipSpeed > 3.2)) {
+        this.clashCooldown = 0.20;
+        this.swingDidHit = true;
+        const cp = new THREE.Vector3(bestHit.midpoint.x, bestHit.midpoint.y, bestHit.midpoint.z);
+        const forteAdv = bestHit.sA < (b.halfSwording ? 0.68 : 0.54) ? 1.28 : 0.88;
+        const activeParry = tipSpeed > 3.2 && enemySwinging;
+        const relSpd = tipSpeed + (h.state === 'strike' ? 11.5 : 5.0);
+        const clashIntensity = THREE.MathUtils.clamp(relSpd / 14.0, 0.45, 1.5);
+        const reboundX = b.vel.x !== 0 ? -Math.sign(b.vel.x) : 1;
+        const reboundY = b.vel.y !== 0 ? -Math.sign(b.vel.y) : 0.45;
+
+        this.clashFlashLight.position.copy(cp);
+        this.clashFlashLight.intensity = activeParry ? 18 : 10;
+        this.fx.spawnSteelSparks(cp, new THREE.Vector3(0, 0.8, 0), activeParry ? 38 + this.parryStreak * 5 : 22, activeParry ? 1.28 : 0.95);
+        this.fx.spawnClashRing(cp, activeParry);
+        // FIXED: playSteelClash(ringBaseHz, intensity, isActiveParry, parryStreak)!
+        this.audio.playSteelClash(spec.ringFreqHz, clashIntensity, activeParry, this.parryStreak);
+        applyBladeClashImpulse(b, reboundX, reboundY, activeParry ? 3.8 : 5.4, activeParry ? 0.14 : 0.25);
+
+        // Durability exchange (forte advantage reduces wear!)
+        if (!b.isBroken) {
+          const myWear = (activeParry ? 3.2 : 11.0) * (bestHit.sA > 0.7 ? 1.35 : 0.72) * this.feel.swordBreakRate;
+          b.durability = Math.max(0, b.durability - myWear);
+          if (b.durability <= 0) this.breakPlayerBlade();
+        }
+
+        if (activeParry) {
+          this.playerHitInvuln = 0.36;
+          this.parries++;
+          this.parryStreak++;
+          this.parryStreakDecayTimer = 6.8;
+          this.riposteBonusTimer = Math.max(this.riposteBonusTimer, 1.15);
+          this.stamina = Math.min(100, this.stamina + 28);
+          this.bravery = Math.min(100, this.bravery + 18);
+          const staggered = h.onParriedByPlayer(true, Math.round(22 * spec.breakPower * forteAdv));
+          this.voice.onPlayerParry(h.profile.id, this.parryStreak, this.buildVoiceContext());
+          this.hud.flashParry();
+          this.triggerImpactSlowMo(0.28, this.feel.clashSlowMoScale, spec.hitstopBase * 0.65);
+          this.shakeAmp = 0.48;
+          this.fovPunch = 4.4;
+          this.cameraRoll = reboundX * 0.036;
+          this.hud.pushCallout(
+            h.state === 'broken'
+              ? `【破防】迎刃弹反击碎外功！${h.profile.nameZh}破防 · 处决！`
+              : staggered
+                ? this.parryStreak >= 2
+                  ? `【连环真弹反】 ×${this.parryStreak} · 破势硬直！(+28体力)`
+                  : '【迎刃真弹反】(+28体力 · 红光处决暴击窗！)'
+                : '【弹开来刃】乘势连环弹反！',
+            '#ffe699',
+            1.15
+          );
+        } else if (enemySwinging) {
+          this.playerHitInvuln = 0.25;
+          h.onParriedByPlayer(false, 9);
+          this.stamina = Math.max(0, this.stamina - 14);
+          this.shakeAmp = 0.28;
+          this.triggerImpactSlowMo(0.10, 0.45, 0.024);
+          this.hud.pushCallout('【剑身格挡】 (-14体力 · 迎刃挥砍或按 [E] 盾反破势！)', '#e8d8b0', 0.9);
+        } else {
+          // Neutral steel bind spark!
+          this.shakeAmp = 0.16;
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.02);
+        }
+        h.recordPrevWeaponSegment();
+        continue;
+      }
+
+      // 10C. Player Blade Hitting Hero Body — Tunneling-free Swept Segment-vs-Capsule + Crouch Viper Pierce!
+      if (tipSpeed > 2.8 || b.thrustPos > 0.26) {
+        // Emergent technique: Crouch-Lunge Low Viper Pierce bypasses heavy lamellar!
+        const groinPt = new THREE.Vector3(h.pos.x, h.pos.y + 0.88, h.pos.z);
+        const isViperPierce =
+          (this.isCrouched || this.tmpTip.y < h.pos.y + 1.02) &&
+          (b.thrustPos > 0.24 || this.isRmbDown || tipSpeed > 4.6) &&
+          this.tmpTip.distanceTo(groinPt) < 0.86;
+
+        const heroBot = new THREE.Vector3(h.pos.x, h.pos.y + 0.42, h.pos.z);
+        const heroTop = new THREE.Vector3(h.pos.x, h.pos.y + 1.86, h.pos.z);
+        const bodyNow = closestSegmentPair3D(this.tmpBase, this.tmpTip, heroBot, heroTop);
+        const bodyMid = closestSegmentPair3D(midPB, midPT, heroBot, heroTop);
+        const bestBody = bodyMid.distance < bodyNow.distance ? bodyMid : bodyNow;
+        const near = isViperPierce
+          ? groinPt
+          : new THREE.Vector3(bestBody.midpoint.x, bestBody.midpoint.y, bestBody.midpoint.z);
+
+        if (isViperPierce || bestBody.distance < 0.72) {
+          // Inspiration #3B: High-ground potential energy bonus when cutting down from solid dais / slope!
+          const highGround = this.playerPos.y > h.pos.y + 0.42;
+          const hgMult = highGround ? 1.18 : 1.0;
+          const slapMult = isFlatSlap ? 0.62 : 1.0;
+          const hitDmg = (isViperPierce ? heroBaseDmg * 1.32 : heroBaseDmg) * hgMult * slapMult;
+          const hitAp = isViperPierce ? 0.96 : isFlatSlap ? apTotal * 0.5 : apTotal + (highGround ? 0.10 : 0);
+          const res = h.receiveHit(hitDmg, near, hitAp, obs, false, swingDirW);
+          if (res.parriedByHero) {
+            this.swingDidHit = true;
+            this.clashFlashLight.position.copy(near);
+            this.clashFlashLight.intensity = 12;
+            this.fx.spawnSteelSparks(near, new THREE.Vector3(0, 0.8, 0), 26, 1.12);
+            this.fx.spawnClashRing(near, false);
+            this.audio.playSteelClash(spec.ringFreqHz * 0.92, 1.08, false, 0);
+            applyBladeClashImpulse(b, -Math.sign(b.vel.x || 1), 0.5, 4.8, 0.24);
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+            this.shakeAmp = 0.36;
+            this.hud.pushCallout(`【识破】${h.profile.nameZh} 识破架开 · 准备反刺！`, '#ff9c6e', 0.95);
+            this.voice.onBossGuard(h.profile.id, this.buildVoiceContext());
+          } else if (res.appliedDamage > 0) {
+            this.swingDidHit = true;
+            const vCtx = this.buildVoiceContext();
+            this.voice.onBossHeavyHit(h.profile.id, res.appliedDamage, h.maxHp, vCtx);
+            if (res.appliedDamage >= 26 || this.isLmbDown) {
+              this.voice.onPlayerAttackEffort(vCtx, 'hit');
+            }
+            const wasRiposte = this.riposteBonusTimer > 0;
+            this.riposteBonusTimer = 0;
+            const cutRollSign = b.vel.x !== 0 ? Math.sign(b.vel.x) : 1;
+            const heavyCut = res.appliedDamage > 34 || wasRiposte || this.isLmbDown || isViperPierce;
+
+            if (isFlatSlap) {
+              this.audio.playFlatBladeSlap(spec.massKg > 2.2);
+              this.fx.spawnSteelSparks(near, new THREE.Vector3(0, 0.7, 0), 10, 0.8);
+              applyBladeStopOnHit(b, 2.8, 0.14, 0.78);
+              this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * 0.88);
+              this.hud.pushCallout(`【刀背拍击】-${Math.round(res.appliedDamage)}（顺势正刃伤害更高）`, '#e2d4b8', 0.75);
+            } else {
+              b.bloodCoat = Math.min(1, b.bloodCoat + (isViperPierce ? 0.42 : 0.24));
+              this.fpWeapon.setBloodLevel(b.bloodCoat);
+              this.blood.spawnSpray(near, swingDirW, isViperPierce || wasRiposte ? 30 : 18, 5.6);
+              this.fx.spawnBloodSpray(near, swingDirW, isViperPierce || wasRiposte ? 20 : 12);
+              this.battlefield.addBloodSplat(h.pos.x, h.pos.z, wasRiposte ? 1.05 : 0.72);
+              this.bravery = Math.min(100, this.bravery + 10);
+
+              // Physical Stop-on-Hit (armored non-lethal slash) vs Impale Pin (spear thrust) vs Deep Flesh Bite!
+              const plateStillOn = h.fortitude > h.maxFortitude * 0.35;
+              if (wCat === 'spear' && isThrustStrike) {
+                applyBladeImpalePin(b, 0.068, 0.95);
+                this.pendingSpearYankPos = near.clone();
+                this.audio.playBodyImpact(false, heavyCut, 'spear');
+              } else if (!res.killed && !res.brokeFortitude && !wasRiposte && plateStillOn && !this.isLmbDown) {
+                // Bite & arrest right against enemy general's Han lamellar armor (ZERO ghost pass-through!)
+                applyBladeStopOnHit(b, 2.3 + Math.min(1.4, spec.massKg * 0.32), 0.13, 0.88);
+                this.fx.spawnSteelSparks(near, swingDirW.clone().negate(), 12, 0.85);
+                this.audio.playBodyImpact(true, heavyCut, wCat);
+              } else {
+                // Heavy cleave / power grip / broken fortitude -> thick viscous meat bite & tear-through!
+                applyBladeFleshBite(b, 0.24, 0.068 + spec.massKg * 0.009, 1.0);
+                this.audio.playBodyImpact(false, heavyCut, wCat);
+              }
+            }
+
+            // Mounted-vs-Mounted Cross-Stirrup Clash Sonic Boom on fast slashing pass!
+            if (this.isMounted && this.horseSpeed >= 9.0 && h.isMounted && this.cavalryBoomCd <= 0) {
+              this.cavalryBoomCd = 2.6;
+              this.audio.playCavalryClashBoom();
+              this.fx.spawnSteelSparks(near, new THREE.Vector3(0, 1, 0), 46, 1.65);
+              h.damageMount(68);
+              this.triggerImpactSlowMo(0.16, 0.26, 0.082);
+              this.hud.pushCallout(`【双骑错镫】高速交锋震伤 ${h.profile.nameZh} 坐骑！`, '#ffe896', 1.35);
+            }
+
+            this.shakeAmp = Math.max(this.shakeAmp, wasRiposte ? 0.50 : heavyCut ? 0.34 : 0.24);
+            this.fovPunch = wasRiposte ? -5.5 : heavyCut ? -3.2 : -1.8;
+            this.cameraRoll += cutRollSign * (heavyCut ? 0.032 : 0.020);
+            if (wasRiposte) this.cineDolly = 0.28;
+            if (highGround && !res.killed && !wasRiposte) {
+              h.fortitude = Math.max(0, h.fortitude - 10);
+              this.hud.pushCallout(`【居高临下】重压斩 -${Math.round(res.appliedDamage)}！`, '#ffe29c', 0.85);
+            }
+
+            if (res.killed) {
+              this.audio.playBoneCleave(true);
+              this.siegeFx?.spawnDismemberBurst(near.x, near.y, near.z, swingDirW.x, swingDirW.z, 'decap');
+              this.dismemberCount++;
+              this.triggerImpactSlowMo(0.55, 0.10, 0.078);
+              this.cineDolly = 0.48;
+              this.fovPunch = -7.0;
+              this.hud.pushCallout(`【斩将断首】击破敌将 ${h.profile.nameZh}！三军震骇！`, '#ffe48a', 2.4);
+            } else if (res.brokeFortitude) {
+              this.riposteBonusTimer = 1.75;
+              this.triggerImpactSlowMo(0.32, this.feel.clashSlowMoScale, 0.072);
+              this.hud.pushCallout('【破防】外功崩碎 · 红光处决良机！', '#6ef5b0', 1.45);
+            } else if (isViperPierce) {
+              this.triggerImpactSlowMo(0.22, 0.16, 0.046);
+              this.hud.pushCallout(`【潜身破隙刺】绕甲重创 -${Math.round(res.appliedDamage)}`, '#ff9980', 1.15);
+            } else if (wasRiposte) {
+              this.triggerImpactSlowMo(0.24, 0.14, 0.056);
+              this.hud.pushCallout(`【红光处决】-${Math.round(res.appliedDamage)}`, '#ff7a62', 1.1);
+            } else {
+              this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * (heavyCut ? 1.15 : 0.92));
+            }
+          }
+        }
+      }
+
+      h.recordPrevWeaponSegment();
+    }
+
+    this.prevPlayerBase.copy(this.tmpBase);
+    this.prevPlayerTip.copy(this.tmpTip);
+    this.hasPrevPlayerSeg = true;
+
+    // 10B. Real-time GPU grass bend/trample physics (player horse + decaying elastic hoof wake + 4 nearest generals + blade air ripple!)
+    {
+      const tr = GRASS_INTERACT_UNIFORM.uTramplers.value;
+      const pRad = this.isMounted ? 2.95 : 1.65;
+      const pStr = this.isMounted ? 1.25 : 0.96;
+      tr[0].set(this.playerPos.x, this.playerPos.z, pRad, pStr);
+
+      // Decay elastic wake footprints behind player / galloping warhorse so flattened grass springs back naturally!
+      const wakeDecay = Math.exp(-rawDt * 0.68);
+      for (let i = 0; i < 3; i++) {
+        this.grassWake[i].s *= wakeDecay;
+        if (this.grassWake[i].s < 0.02) this.grassWake[i].s = 0;
+      }
+      this.grassWakeTimer += rawDt;
+      const movedSq =
+        (this.playerPos.x - this.grassWakeLastX) ** 2 +
+        (this.playerPos.z - this.grassWakeLastZ) ** 2;
+      if (this.grassWakeTimer >= (this.isMounted ? 0.18 : 0.30) && movedSq > (this.isMounted ? 3.2 : 1.4)) {
+        const w = this.grassWake[this.grassWakeIdx];
+        w.x = this.grassWakeLastX > 5000 ? this.playerPos.x : this.grassWakeLastX;
+        w.z = this.grassWakeLastZ > 5000 ? this.playerPos.z : this.grassWakeLastZ;
+        w.r = this.isMounted ? 2.65 : 1.45;
+        w.s = this.isMounted ? 1.05 : 0.78;
+        this.grassWakeIdx = (this.grassWakeIdx + 1) % 3;
+        this.grassWakeLastX = this.playerPos.x;
+        this.grassWakeLastZ = this.playerPos.z;
+        this.grassWakeTimer = 0;
+      } else if (this.grassWakeLastX > 5000) {
+        this.grassWakeLastX = this.playerPos.x;
+        this.grassWakeLastZ = this.playerPos.z;
+      }
+      for (let i = 0; i < 3; i++) {
+        const w = this.grassWake[i];
+        tr[1 + i].set(w.x, w.z, w.r, w.s);
+      }
+
+      // 4 nearest live generals (enemy & ally) + their warhorses crush grass as they charge!
+      let slot = 4;
+      const px = this.playerPos.x;
+      const pz = this.playerPos.z;
+      const heroPool = [...this.foeHeroes, ...this.allyHeroes];
+      heroPool.sort((a, b) => {
+        const da = (a.pos.x - px) ** 2 + (a.pos.z - pz) ** 2;
+        const db = (b.pos.x - px) ** 2 + (b.pos.z - pz) ** 2;
+        return da - db;
+      });
+      for (const h of heroPool) {
+        if (slot >= 8) break;
+        if (!h.alive) continue;
+        tr[slot++].set(h.pos.x, h.pos.z, h.isMounted ? 2.75 : 1.55, h.isMounted ? 1.15 : 0.88);
+      }
+      while (slot < 8) tr[slot++].set(9999, 9999, 1.5, 0);
+
+      // Weapon swing air-pressure gust ripples nearby grass along blade motion!
+      const bg = GRASS_INTERACT_UNIFORM.uBladeGust.value;
+      if (!this.isHoldingCrossbow() && tipSpeed > 4.8 && this.tmpTip.y - this.playerPos.y < 2.2) {
+        const gAmp = Math.min(1.35, (tipSpeed - 4.2) * 0.16);
+        bg.set(this.tmpTip.x, this.tmpTip.z, swingDirW.x * gAmp, swingDirW.z * gAmp);
+      } else {
+        const gDecay = Math.exp(-rawDt * 8.5);
+        bg.z *= gDecay;
+        bg.w *= gDecay;
+      }
+    }
+
+    const mainBoss = this.foeHeroes.find((h) => h.alive) ?? this.foeHeroes[0];
+    const mainAlly = this.allyHeroes.find((h) => h.alive) ?? null;
+    this.army.update(
+      dt,
+      this.playerPos,
+      role.commandBonusRadius,
+      mainBoss ? mainBoss.pos : new THREE.Vector3(0, 0, -20),
+      mainAlly ? mainAlly.pos : null,
+      this.isDueling
+    );
+
+    const histRearGuard = Boolean(BATTLE_DEFS[this.battleId].omitAllyLeadNpc) && this.deployMode === 'normal';
+    for (const h of this.allyHeroes) {
+      if (histRearGuard) {
+        // Zhang Fei holds the southern bridgehead at z=78 — fights only enemies breaching within 28m!
+        const nearThreat = this.army.findNearestEnemy('ally', 0, 78, 28);
+        const nearFoeHero =
+          this.foeHeroes.find((f) => f.alive && f !== this.duelTarget && Math.hypot(f.pos.x, f.pos.z - 78) < 28) ?? null;
+        h.holdAtPost = !nearThreat && !nearFoeHero;
+        h.update(this.simTime, dt, obs, nearThreat, nearFoeHero, false, true);
+      } else {
+        const targetSoldier = this.army.findNearestEnemy('ally', h.pos.x, h.pos.z, 55);
+        const targetHero = this.foeHeroes.find((f) => f.alive && f !== this.duelTarget) ?? null;
+        h.update(this.simTime, dt, obs, targetSoldier, targetHero, false, true);
+      }
+    }
+    this.siegeFx?.hideAllTelegraphs();
+    for (const h of this.foeHeroes) {
+      const targetSoldier = this.army.findNearestEnemy('foe', h.pos.x, h.pos.z, 55);
+      const targetHero = this.allyHeroes.find((a) => a.alive) ?? null;
+      h.update(this.simTime, dt, obs, targetSoldier, targetHero, this.isDueling && this.duelTarget === h, true);
+    }
+
+    // Restrained, priority-queued battle voiceover director (refreshes nearby-foe count at ~2.2 Hz)
+    this.voiceNearTimer -= rawDt;
+    if (this.voiceNearTimer <= 0) {
+      this.voiceNearTimer = 0.45;
+      this.cachedNearbyFoes = this.army.countFoesNear(this.playerPos.x, this.playerPos.z, 11.0);
+    }
+    const xhdHero = this.foeHeroes.find((f) => f.profile.id === 'xiahoudun' && f.alive);
+    const xcHero = this.foeHeroes.find((f) => f.profile.id === 'xuchu' && f.alive);
+    this.voice.update(
+      rawDt,
+      this.buildVoiceContext(),
+      this.cachedNearbyFoes,
+      xhdHero ? xhdHero.hp / Math.max(1, xhdHero.maxHp) : null,
+      xcHero ? xcHero.hp / Math.max(1, xcHero.maxHp) : null
+    );
+
+    // Step ballistic destruction debris, healing meat buns (肉包), cracked craters & travelling 3D crescent waves!
+    if (this.siegeFx) {
+      this.siegeFx.update(
+        dt,
+        this.simTime,
+        this.playerPos,
+        () => {
+          const healAmt = 36;
+          this.hp = Math.min(this.maxHp, this.hp + healAmt);
+          this.stamina = Math.min(100, this.stamina + 28);
+          this.hud.pushCallout(`拾取肉包！气血 +${healAmt}`, '#70f5b5', 1.25);
+          this.audio.playWarDrum(1, 0.2);
+        },
+        (w) => {
+          const wPos = new THREE.Vector3(w.x, w.y, w.z);
+          const wRad = w.width * 0.72;
+          const byPlayer = w.sourceHeroId === 'player';
+          // Travelling crescent wave shatters props, batters closed city gate, launches soldiers & cleaves heroes!
+          this.siegeFx?.damagePropsInRadius(w.x, w.z, wRad, 68, 10.5);
+          if (
+            w.side === 'ally' &&
+            this.battlefield &&
+            !this.battlefield.gateOpen &&
+            Math.abs(w.x) < 5.4 &&
+            Math.abs(w.z - this.battlefield.gateZ) < 2.2
+          ) {
+            const gRes = this.battlefield.damageGate(w.damage * 0.78);
+            this.siegeFx?.spawnDebrisBurst(w.x, 1.8, this.battlefield.gateZ + 0.4, 0, 1, 10, 'gate', 7.8);
+            w.alive = false;
+            if (gRes.breached) this.onFortressGateBreached();
             return;
           }
+          if (this.army) {
+            this.army.launchSoldiersInRadius(w.side, wPos, wRad, w.damage * 1.15, 11.5, 6.8, byPlayer);
+          }
+          if (w.side === 'foe') {
+            if (!w.hitPlayer && Math.hypot(this.playerPos.x - w.x, this.playerPos.z - w.z) < wRad * 0.85) {
+              w.hitPlayer = true;
+              this.damagePlayer(w.damage * 0.82, wPos, false, w.unblockable);
+            }
+          } else {
+            for (const fh of this.foeHeroes) {
+              if (!fh.alive || w.hitHeroIds.has(fh.profile.id)) continue;
+              if (Math.hypot(fh.pos.x - w.x, fh.pos.z - w.z) < wRad * 0.92) {
+                w.hitHeroIds.add(fh.profile.id);
+                fh.receiveHit(w.damage * 0.95, new THREE.Vector3(fh.pos.x, fh.pos.y + 1.2, fh.pos.z), 0.75, obs, false);
+                this.fx.spawnSteelSparks(fh.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), new THREE.Vector3(0, 1, 0), 16, 1.1);
+              }
+            }
+          }
         }
-
-        if (tryExtraDismember(hitPoint, zoneKey, fleshDamage, cutDir, isThrust)) return;
-
-        audio.playBodyImpact(false, fleshDamage > 30);
-        cameraShake = Math.min(0.58, cameraShake + (fleshDamage > 34 ? 0.36 : 0.2));
-        fovPunch = Math.min(7.5, 2.2 + fleshDamage * 0.14);
-
-        if (killed) {
-          onEnemySlain((zoneKey === 'helm' || zoneKey === 'cuirass') && !isThrust, cutDir);
-        } else {
-          const riposteTag = hadRiposte ? t('🎯处决暴击 · ', '🎯RIPOSTE CRIT · ') : '';
-          const zoneCrit =
-            zoneKey === 'helm' ? t('致命裂颅斩', 'HEAD CLEAVE') : t('破甲透肉斩', 'FLESH CLEAVE');
-          showClashBanner(`${riposteTag}🩸 ${zoneCrit} -${Math.round(fleshDamage)}`, '#ff9482');
-        }
-      }
-
-      updateEnemyHud();
+      );
     }
-  }
 
-  // --- 3.5 Mass melee: your blade against the rank and file ---
-  if (crowd.total > 0 && tipSpeed > 4.2 && enemyBodyHitCooldown <= 0) {
-    const crowdHit = crowd.testBladeHit(pBase, pTip, tipSpeed);
-    if (crowdHit) {
-      enemyBodyHitCooldown = 0.16;
-      bladeState.bloodCoat = Math.min(1, bladeState.bloodCoat + 0.16);
-      audio.playBodyImpact(false, crowdHit.killed);
-      blood.spawnSpray(crowdHit.point, crowdHit.dir, crowdHit.killed ? 24 : 12, crowdHit.killed ? 3.6 : 2.2);
-      fx.spawnBloodSpray(crowdHit.point, crowdHit.dir, crowdHit.killed ? 14 : 8);
-      if (crowdHit.killed) {
-        arena.spawnBloodStain(crowdHit.point.x, crowdHit.point.z, 0.7);
-        cameraShake = Math.min(0.55, cameraShake + 0.10);
-      }
-      if (crowdKillFeedTimer <= 0) {
-        crowdKillFeedTimer = 0.9;
-        showClashBanner(
-          t(
-            `⚔ 敌阵 ${crowd.countSide('foe')} · 誓约兄弟 ${crowd.countSide('ally')}`,
-            `⚔ FOES ${crowd.countSide('foe')} · OATH-BROTHERS ${crowd.countSide('ally')}`
-          ),
-          '#ffd88a'
-        );
-      }
+    // Step 3 Stronghold Base Capture Rings (外 / 门 / 城) & 4-Act Progressive Siege Flow!
+    const citadelCaptured = this.stepStrongholdBases(dt);
+    if (DIFFICULTY_SPECS[this.difficultyId].lastStandMode === 'reset' && this.hp >= this.maxHp * 0.55) {
+      this.lastStandReady = true;
     }
-  }
 
-  // --- 4. Enemy Blade Hitting Player + Physical Crouch-Duck under High Sweeps! ---
-  if (enemy.phase === 'swing' && !enemy.armSevered && playerHitInvuln <= 0) {
-    const playerChestPos = new THREE.Vector3(playerPos.x, playerEyeHeight - 0.38, playerPos.z);
-    const playerHeadPos = new THREE.Vector3(playerPos.x, playerEyeHeight - 0.04, playerPos.z);
+    const outerBaseNow = this.battlefield.bases.find((x) => x.id === 'outer');
+    const outerFoesLeft = this.army.getOuterFoeCount();
+    const leadBoss = this.foeHeroes[0];
+    const depGeneral = this.foeHeroes[1];
+    const outerCap = this.foeHeroes[2];
 
-    const planarDistToEnemy = Math.hypot(
-      enemy.position.x - playerPos.x,
-      enemy.position.z - playerPos.z
-    );
+    // Act 1 -> Act 2: Deploy 3D Han Iron-Shod Siege Battering Ram (攻城冲车)!
     if (
-      isCrouched &&
-      enemy.currentSwingIsHigh &&
-      planarDistToEnemy < 2.25 &&
-      !enemy.closeDodgeTriggeredThisSwing &&
-      enemy.tipWorld.y > playerHeadPos.y + 0.22
+      this.siegeAct === 1 &&
+      !this.battlefield.gateOpen &&
+      (outerBaseNow?.owner === 'ally' ||
+        outerFoesLeft <= 38 ||
+        (outerCap && !outerCap.alive) ||
+        this.playerPos.z < this.battlefield.gateZ + 20)
     ) {
-      const tipPlanarToPlayer = Math.hypot(
-        enemy.tipWorld.x - playerPos.x,
-        enemy.tipWorld.z - playerPos.z
-      );
-      if (tipPlanarToPlayer < 0.92) {
-        enemy.closeDodgeTriggeredThisSwing = true;
-        playerStamina = Math.min(100, playerStamina + 22);
-        audio.playCloseDodgeWhoosh();
-        triggerImpactSlowMo(0.20, 0.22, 0.01);
-        showClashBanner(
-          t(
-            '🐍 贴地潜身闪过斩首剑锋！(+22体力 · 立即右键反刺下盘！)',
-            '🐍 HIGH CUT DUCKED! (+22 STAM · RMB TO PIERCE GROIN!)'
-          ),
-          '#9ef0ff'
+      this.siegeAct = 2;
+      this.battlefield.activateRam();
+      this.audio.playBattleHorn(142, 1.35);
+      this.audio.playWarDrum(2, 0.45);
+      this.hud.pushCallout('【二幕 · 立体破门】攻城冲车已出阵！亦可斩爆红坛火油或直劈城门！', '#ffdf8c', 2.8);
+      this.hud.pushAlert('护送冲车撞门，或引爆关前红色【火油坛】加速破城！', 'Escort the siege ram or detonate red oil jars!', 'good', 4.6);
+    }
+
+    // Step 3D Battering Ram rolling & thundering against the closed gate doors!
+    if (this.battlefield.ramActive && !this.battlefield.gateOpen) {
+      const playerEscorting = Math.hypot(this.playerPos.x, this.playerPos.z - (this.battlefield.gateZ + 12)) < 14 ? 1 : 0;
+      const ramRes = this.battlefield.stepRam(dt, playerEscorting);
+      if (ramRes.struck) {
+        const gRes = this.battlefield.damageGate(92);
+        this.siegeFx?.spawnDebrisBurst(0, 1.9, this.battlefield.gateZ + 0.2, 0, -1, 14, 'gate', 9.2);
+        this.fx.spawnSteelSparks(new THREE.Vector3(0, 1.9, this.battlefield.gateZ + 0.2), new THREE.Vector3(0, 0.7, 1), 16, 1.15);
+        this.audio.playWarDrum(2, 0.62);
+        this.audio.playArmorShatter();
+        this.shakeAmp = Math.max(this.shakeAmp, 0.28);
+        if (gRes.breached) {
+          this.onFortressGateBreached();
+        } else {
+          const pct = Math.max(1, Math.round((this.battlefield.gateHp / this.battlefield.gateMaxHp) * 100));
+          this.hud.pushCallout(`【冲车撞门！】${this.battlefield.gateNameZh}耐久 ${pct}%`, '#ffd68a', 1.1);
+        }
+      }
+    }
+
+    // Act 3 -> Act 4: Once Deputy falls OR player pushes deep into the inner courtyard,
+    // TRUE SUPREME BOSS leaps straight down off the elevated Command Dais with 《裂地天坠》!!
+    if (
+      this.battlefield.gateOpen &&
+      !this.bossDaisDropped &&
+      leadBoss &&
+      leadBoss.alive &&
+      ((depGeneral && !depGeneral.alive) || this.playerPos.z < this.battlefield.gateZ - 16.5)
+    ) {
+      this.triggerAct4BossEntrance();
+    }
+
+    // Over-the-Shoulder 3rd-Person Player Avatar Sync (drives full 3D Hero Rig holding ANY of the 62 weapons!)
+    if (this.playerAvatarRig) {
+      const show3p = this.thirdPerson && !this.qaCamOverride;
+      this.playerAvatarRig.root.visible = show3p;
+      this.fpRoot.visible = !this.thirdPerson && !this.qaCamOverride;
+      if (this.fpShield) {
+        this.fpShield.visible = !this.thirdPerson && !this.qaCamOverride && !this.isHoldingCrossbow();
+      }
+      if (show3p) {
+        const moveSpd = Math.hypot(this.playerVel.x, this.playerVel.z);
+        this.playerWalkPhase += moveSpd * dt * 2.4;
+        const rig = this.playerAvatarRig;
+        rig.root.position.set(this.playerPos.x, this.playerPos.y - (this.isCrouched ? 0.26 : 0), this.playerPos.z);
+        rig.root.rotation.y = this.playerYaw + Math.PI; // HeroRig faces local +Z; player yaw=0 looks toward -Z!
+        rig.torsoPivot.rotation.set(this.isCrouched ? 0.34 : 0.06, -b.pos.x * 0.42, 0);
+        rig.rShoulder.rotation.set(-0.85 - b.pos.y * 0.72 - b.thrustPos * 0.65, -b.pos.x * 0.78, -0.25 + b.pos.x * 0.55);
+        rig.rElbow.rotation.set(-0.48 + b.thrustPos * 0.42, 0, 0);
+        const guarding = this.keys.has('KeyE') || this.bucklerParryWindow > 0;
+        rig.lShoulder.rotation.set(guarding ? -1.15 : -0.32, guarding ? -0.55 : 0.28, guarding ? -0.15 : 0.32);
+        rig.lElbow.rotation.set(guarding ? -1.15 : -0.65, 0, 0);
+        const st = moveSpd > 0.35 ? Math.sin(this.playerWalkPhase) * 0.46 : 0;
+        rig.rHip.rotation.x = this.isCrouched ? -0.45 : st;
+        rig.lHip.rotation.x = this.isCrouched ? -0.45 : -st;
+        rig.rKnee.rotation.x = this.isCrouched ? 0.85 : Math.max(0, -st * 0.8);
+        rig.lKnee.rotation.x = this.isCrouched ? 0.85 : Math.max(0, st * 0.8);
+        rig.animateSecondary(this.simTime, moveSpd, tipSpeed);
+        rig.weapon.update(this.simTime, dt, tipSpeed);
+
+        // Place camera cinematically behind right shoulder (keeping all sword hitboxes computed from real playerPos!)
+        const backDist = 3.85;
+        const camX = this.playerPos.x + Math.sin(this.playerYaw) * backDist + Math.cos(this.playerYaw) * 0.48;
+        const camZ = this.playerPos.z + Math.cos(this.playerYaw) * backDist - Math.sin(this.playerYaw) * 0.48;
+        const camPos = { x: camX, z: camZ };
+        this.battlefield.clampEntityPos(camPos, 0.35);
+        const camY = Math.max(this.playerPos.y + 2.38, this.battlefield.heightAt(camPos.x, camPos.z) + 1.55);
+        this.camera.position.set(camPos.x, camY, camPos.z);
+        this.camera.lookAt(
+          this.playerPos.x - Math.sin(this.playerYaw) * 6.5,
+          this.playerPos.y + 1.48,
+          this.playerPos.z - Math.cos(this.playerYaw) * 6.5
         );
       }
     }
 
-    const hitSeg = closestSegmentPair3D(
-      enemy.hiltWorld,
-      enemy.tipWorld,
-      playerChestPos,
-      playerHeadPos
-    );
+    this.updateDuelTelegraphAndLock(rawDt, activeBoss);
 
-    if (hitSeg.distance < 0.30 && enemy.bladeState.tipSpeed > 3.2) {
-      playerHitInvuln = 0.42;
-      parryStreak = 0;
-      updateStreakHud();
-
-      const baseEnemyDmg = enemy.bladeState.isBroken
-        ? 12
-        : enemy.currentSwingIsCrushing
-          ? 31
-          : 20;
-      const dmg = Math.round(baseEnemyDmg * (0.85 + 0.15 * difficultyMult));
-      playerHp = Math.max(0, playerHp - dmg);
-      playerHpFill.style.width = `${playerHp}%`;
-      playerHpNum.textContent = `${Math.round(playerHp)}`;
-
-      audio.playBodyImpact(false, true);
-      triggerScreenFlash('hurt-flash');
-      cameraShake = 0.65;
-      enemy.notifyEnemyLandedHit();
-      enemyBloodCoat?.addBlood(0.34);
-      blood.spawnSpray(
-        playerChestPos,
-        new THREE.Vector3(0, 0.4, 1),
-        18,
-        3.2
-      );
-      bleedingOnLens = Math.min(1, bleedingOnLens + 0.7);
-      arena.spawnBloodStain(playerPos.x, playerPos.z, 0.72);
-
-      showClashBanner(
-        enemy.currentSwingIsCrushing
-          ? t(
-              `🩸 遭红光重劈命中 -${dmg}！用挥剑真弹反或 [E] 铁拳盾反制！`,
-              `🩸 CRUSHING HIT -${dmg}! USE ACTIVE PARRY OR [E] BUCKLER!`
-            )
-          : t(`🩸 受创 -${dmg} · 盯紧抬手迎刃弹反！`, `🩸 HIT -${dmg} · PARRY THEIR SWING!`),
-        '#ff8f7d'
-      );
-      checkPlayerDeath();
-    }
-  }
-}
-
-/**
- * v0.4 full-body dismemberment: left arm, both legs, waist bisection.
- * Each one is a cinematic 0.07x finisher with gore, arterial spray and floor trophies.
- */
-function tryExtraDismember(
-  hitPoint: THREE.Vector3,
-  zoneKey: ArmorZoneId,
-  fleshDamage: number,
-  cutDir: THREE.Vector3,
-  isThrust: boolean
-): boolean {
-  if (isThrust) return false;
-
-  const finish = (
-    shard: { shardGroup: THREE.Group; worldPos: THREE.Vector3; worldQuat: THREE.Quaternion },
-    dir: THREE.Vector3,
-    zh: string,
-    en: string,
-    slowScale: number,
-    lethal: boolean
-  ) => {
-    runStats.severedCount++;
-    fx.spawnSeveredBlade(shard.shardGroup, shard.worldPos, shard.worldQuat, dir);
-    fx.spawnBloodSpray(shard.worldPos, dir, 52);
-    blood.spawnSpray(shard.worldPos, dir, 70, 6.4, new THREE.Vector3(bladeState.vel.x, bladeState.vel.y, -0.4));
-    blood.spawnGore(shard.worldPos, dir, 6);
-    blood.spawnPool(shard.worldPos.x, shard.worldPos.z, 1.15);
-    audio.playDismemberFinisher();
-    triggerImpactSlowMo(0.62, slowScale, 0.06);
-    cameraShake = 0.82;
-    fovPunch = -7.5;
-    cineDolly = 0.5;
-    showClashBanner(t(zh, en), '#ff7066');
-    updateEnemyHud();
-    if (lethal) {
-      enemy.applyHitRecoil(enemy.hp + 20, dir, true);
-      onEnemySlain(false, dir);
-    }
-  };
-
-  // --- LEFT ARM ---
-  if (
-    zoneKey === 'leftPauldron' &&
-    !enemy.leftArmSevered &&
-    (fleshDamage > 30 || enemy.hp < enemy.maxHp * 0.45)
-  ) {
-    const shard = enemy.severLeftArm();
-    if (shard) {
-      finish(
-        shard,
-        cutDir,
-        '🩸 左臂齐肩斩落！他连格挡的手都没了！',
-        '🩸 LEFT ARM HEWN AT THE SHOULDER!',
-        0.075,
-        false
-      );
-      return true;
-    }
-  }
-
-  // --- BOTH LEGS (low sweeping cut through the knee) ---
-  if (
-    hitPoint.y < 0.70 &&
-    !enemy.legsSevered &&
-    !enemy.bisected &&
-    (fleshDamage > 26 || enemy.hp < enemy.maxHp * 0.55)
-  ) {
-    const shard = enemy.severLegs();
-    if (shard) {
-      finish(
-        shard,
-        cutDir,
-        '🦵 双腿自膝盖齐断！巨像轰然跪塌！',
-        '🦵 BOTH LEGS CUT THROUGH — HE COLLAPSES!',
-        0.07,
-        true
-      );
-      return true;
-    }
-  }
-
-  // --- WAIST BISECTION through an opened cuirass ---
-  if (
-    zoneKey === 'cuirass' &&
-    enemy.armor.cuirass.broken &&
-    !enemy.bisected &&
-    !enemy.headSevered &&
-    hitPoint.y < 1.22 &&
-    (fleshDamage > 34 || enemy.hp < enemy.maxHp * 0.30)
-  ) {
-    const shard = enemy.bisectTorso();
-    if (shard) {
-      finish(
-        shard,
-        cutDir,
-        '💀 腰斩！上身整段飞脱，双腿仍立在原地痉挛！',
-        '💀 BISECTED AT THE WAIST — LEGS STILL STANDING!',
-        0.068,
-        true
-      );
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function checkPlayerDeath(): void {
-  if (playerHp <= 0 && pendingDeathModalTimer <= 0) {
-    playerHp = 0;
-    pendingDeathModalTimer = 1.15;
-    triggerImpactSlowMo(0.65, 0.15, 0.04);
-    showClashBanner(
-      t('☠ 誓约陨落 · 正在铭刻本局烬铁战纪...', '☠ FALLEN IN BATTLE...'),
-      '#ff705c'
-    );
-  }
-}
-
-function onEnemySlain(canDecapitate: boolean, cutDir: THREE.Vector3): void {
-  runStats.kills++;
-  arena.spawnBloodStain(enemy.position.x, enemy.position.z, 1.45);
-
-  let didDecap = false;
-  if (canDecapitate && !enemy.headSevered) {
-    const headShard = enemy.severHead();
-    if (headShard) {
-      didDecap = true;
-      runStats.severedCount++;
-      const thirstStacks = hasVow('bloodthirsty_edge');
-      if (thirstStacks > 0) {
-        playerHp = Math.min(100, playerHp + 20 * thirstStacks);
-        playerHpFill.style.width = `${playerHp}%`;
-        playerHpNum.textContent = `${Math.round(playerHp)}`;
-      }
-      fx.spawnSeveredBlade(
-        headShard.shardGroup,
-        headShard.worldPos,
-        headShard.worldQuat,
-        cutDir.clone().add(new THREE.Vector3(0, 0.45, 0)).normalize()
-      );
-      fx.spawnBloodSpray(headShard.worldPos, new THREE.Vector3(0, 1, 0), 44);
-      blood.spawnSpray(
-        headShard.worldPos,
-        new THREE.Vector3(0, 1, 0),
-        90,
-        7.2,
-        new THREE.Vector3(bladeState.vel.x * 0.6, 0.4, -0.4)
-      );
-      blood.spawnPool(enemy.position.x, enemy.position.z, 1.5);
-      audio.playDismemberFinisher();
-    }
-  }
-
-  triggerImpactSlowMo(didDecap ? 0.92 : 0.68, didDecap ? 0.068 : 0.12, 0.06);
-  cameraShake = didDecap ? 0.78 : 0.48;
-  if (didDecap) {
-    fovPunch = -8.5;
-    cineDolly = 0.55;
-  }
-
-  showClashBanner(
-    didDecap
-      ? t(
-          `枭首终结 · DECAPITATION`,
-          `DECAPITATION FINISHER`
-        )
-      : t(`斩决「${enemy.archetype.titleZh}」`, `SLAIN ${enemy.archetype.titleEn}`),
-    didDecap ? '#ff7a66' : '#ffe699'
-  );
-
-  // Savour the slow-mo kill, then close the chapter.
-  pendingWaveModalTimer = 2.35;
-}
-
-// ==================== v0.4 BLOOD UPKEEP ====================
-const tmpBladeLow = new THREE.Vector3();
-const tmpBladeSling = new THREE.Vector3();
-let stumpBleedTimer = 0;
-
-function updateBloodUpkeep(simDt: number, tipSpeed: number): void {
-  // Player blade: bloodCoat -> sticky coat with drips & sling
-  playerBloodCoat.setAmount(bladeState.bloodCoat);
-  tmpBladeLow.copy(pBase).lerp(pTip, 0.15);
-  if (pBase.y > pTip.y) tmpBladeLow.copy(pTip).lerp(pBase, 0.15);
-  tmpBladeSling.subVectors(pTip, prevPlayerTip);
-  if (tmpBladeSling.lengthSq() < 1e-6) tmpBladeSling.set(0, -0.4, -1);
-  playerBloodCoat.update(
-    simDt,
-    blood,
-    tmpBladeLow,
-    pTip,
-    tipSpeed,
-    tmpBladeSling.normalize()
-  );
-
-  if (enemyBloodCoat && enemy.phase !== 'dead') {
-    enemyBloodCoat.update(
-      simDt,
-      blood,
-      enemy.hiltWorld,
-      enemy.tipWorld,
-      enemy.bladeState.tipSpeed,
-      tmpBladeSling
-    );
-  }
-
-  // Freshly opened arteries keep pumping until the body is cold
-  const stumps =
-    (enemy.headSevered ? 1 : 0) +
-    (enemy.armSevered ? 1 : 0) +
-    (enemy.leftArmSevered ? 1 : 0) +
-    (enemy.legsSevered ? 1 : 0) +
-    (enemy.bisected ? 1 : 0);
-  if (stumps > 0) {
-    stumpBleedTimer -= simDt;
-    if (stumpBleedTimer <= 0) {
-      stumpBleedTimer = enemy.phase === 'dead' ? 0.34 : 0.17;
-      const sx = enemy.position.x + (Math.random() - 0.5) * 0.2;
-      const sz = enemy.position.z + (Math.random() - 0.5) * 0.2;
-      const sy = (enemy.bisected ? 1.0 : enemy.headSevered ? 1.55 : 1.15) * enemy.archetype.scale;
-      blood.spawnBleed(new THREE.Vector3(sx, sy, sz), stumps + 2);
-      if (Math.random() < 0.5) arena.spawnBloodStain(sx, sz, 0.3);
-    }
-  }
-
-  blood.update(simDt);
-
-  // --- Human presence: his breath, his grunts, your heartbeat ---
-  if (enemy.attackCueSerial !== lastAttackCue) {
-    lastAttackCue = enemy.attackCueSerial;
-    audio.playGrunt(enemy.breath < 0.3 ? 'exhaust' : 'attack');
-  }
-  if (enemy.hurtCueSerial !== lastHurtCue) {
-    lastHurtCue = enemy.hurtCueSerial;
-    audio.playGrunt(enemy.phase === 'dead' ? 'death' : 'hurt');
-  }
-  if (playerHp > 0 && playerHp < 34) {
-    heartbeatTimer -= simDt;
-    if (heartbeatTimer <= 0) {
-      heartbeatTimer = playerHp < 18 ? 0.72 : 1.05;
-      audio.playHeartbeat();
-    }
-  }
-}
-
-// --- HUD Compass Updater ---
-function updateStanceReticle(): void {
-  const tx = THREE.MathUtils.clamp(bladeState.target.x * 32, -36, 36);
-  const ty = THREE.MathUtils.clamp(-bladeState.target.y * 32, -36, 36);
-  const ax = THREE.MathUtils.clamp(bladeState.pos.x * 32, -38, 38);
-  const ay = THREE.MathUtils.clamp(-bladeState.pos.y * 32, -38, 38);
-
-  stanceTargetDot.setAttribute('cx', tx.toFixed(1));
-  stanceTargetDot.setAttribute('cy', ty.toFixed(1));
-  stanceActualDot.setAttribute('cx', ax.toFixed(1));
-  stanceActualDot.setAttribute('cy', ay.toFixed(1));
-  stanceBladeVec.setAttribute('x2', ax.toFixed(1));
-  stanceBladeVec.setAttribute('y2', ay.toFixed(1));
-}
-
-// --- Main Fixed-Substep Game Loop ---
-let lastTime = performance.now();
-let fpsFrames = 0;
-let fpsTimer = 0;
-
-function animate(now: number): void {
-  requestAnimationFrame(animate);
-
-  const rawDt = Math.min(0.05, Math.max(0.0005, (now - lastTime) / 1000));
-  lastTime = now;
-
-  fpsFrames++;
-  fpsTimer += rawDt;
-  if (fpsTimer >= 0.4) {
-    telFps.textContent = `${Math.round(fpsFrames / fpsTimer)}`;
-    fpsFrames = 0;
-    fpsTimer = 0;
-  }
-
-  // Post-kill chapter card, or post-death chronicle modal
-  if (pendingWaveModalTimer > 0) {
-    pendingWaveModalTimer -= rawDt;
-    if (pendingWaveModalTimer <= 0 && enemy.phase === 'dead' && playerHp > 0) {
-      openForgeVowModal();
-    }
-  }
-  if (pendingDeathModalTimer > 0) {
-    pendingDeathModalTimer -= rawDt;
-    if (pendingDeathModalTimer <= 0 && playerHp <= 0) {
-      openRunSummaryModal();
-    }
-  }
-
-  // Pause simulation while the chapter card or the summary is up
-  if (awaitingVowChoice || !summaryModal.classList.contains('hidden')) {
-    post.render(rawDt);
-    return;
-  }
-
-  // --- 2.5D campaign board ---
-  if (mapMode) {
-    worldMap.update(rawDt);
-    campUI.tick(rawDt);
-    renderer.render(worldMap.scene, worldMap.camera);
-    return;
-  }
-
-  // --- story cutscene: the camera is on rails, the world keeps living ---
-  if (cinematic.playing) {
-    courtyard.update(rawDt);
-    // a stalled tab must not fast-forward the cutscene past a line
-    const cineDt = Math.min(rawDt, 0.1);
-    if (face) {
-      face.lookAt(
-        camera.position,
-        new THREE.Vector3(enemy.root.position.x, enemy.root.position.y + 1.5, enemy.root.position.z),
-        enemy.facingYaw
-      );
-      face.update(cineDt, storyVoice.mouthLevel());
-    }
-    cinematic.update(cineDt);
-    post.render(cineDt);
-    return;
-  }
-
-  // --- a battle fought for the campaign: resolve when one side breaks ---
-  if (mapBattleActive) {
-    if (playerHp <= 0) {
-      endMapBattle(false);
-    } else if (crowd.total > 0 && crowd.countSide('foe') === 0) {
-      endMapBattle(true);
-    } else if (crowd.routing === 'foe') {
-      // the enemy line has broken — give it a moment to be run down
-      routTimer += rawDt;
-      if (routTimer > 2.4) endMapBattle(true);
-    } else {
-      routTimer = 0;
-    }
-  }
-
-  // Crouch / Low Duck state (`Ctrl` or `ShiftLeft`)
-  isCrouched = Boolean(
-    gameStarted && (keys['ControlLeft'] || keys['ControlRight'] || keys['ShiftLeft'])
-  );
-  const targetEyeH = isCrouched ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT;
-  playerEyeHeight = THREE.MathUtils.lerp(playerEyeHeight, targetEyeH, Math.min(1, rawDt * 13));
-  postureReadout.textContent = isCrouched
-    ? t('🐍 潜身下蹲', '🐍 CROUCHED')
-    : t('站立', 'STANDING');
-  postureReadout.style.color = isCrouched ? '#9ef0ff' : '#9ec8ef';
-
-  // Cooldowns
-  dashCooldown = Math.max(0, dashCooldown - rawDt);
-  dashMomentumTimer = Math.max(0, dashMomentumTimer - rawDt);
-  pommelCooldown = Math.max(0, pommelCooldown - rawDt);
-  pommelBashAnim = Math.max(0, pommelBashAnim - rawDt * 4.5);
-  bucklerCooldown = Math.max(0, bucklerCooldown - rawDt);
-  bucklerParryWindow = Math.max(0, bucklerParryWindow - rawDt);
-  bucklerAnim = Math.max(0, bucklerAnim - rawDt * 3.6);
-  riposteBonusTimer = Math.max(0, riposteBonusTimer - rawDt);
-
-  if (parryStreak > 0) {
-    parryStreakDecayTimer -= rawDt;
-    if (parryStreakDecayTimer <= 0) {
-      parryStreak = 0;
-      updateStreakHud();
-    }
-  }
-
-  // --- DUEL TARGET-LOCK CAMERA TRACKING ([F] Default ON!) ---
-  if (gameStarted && duelLockEnabled && !practiceMode && enemy.phase !== 'dead' && playerHp > 0) {
-    const dx = enemy.position.x - playerPos.x;
-    const dz = enemy.position.z - playerPos.z;
-    // Camera faces -Z when playerYaw = 0 -> desiredYaw = atan2(-dx, -dz)
-    const desiredYaw = Math.atan2(-dx, -dz);
-    let yawDiff = desiredYaw - playerYaw;
-    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-    playerYaw += yawDiff * Math.min(1, rawDt * 12.5);
-  }
-
-  // --- SUPERHOT / Hitstop Time-Dilation Controller ---
-  const moveIntent =
-    (keys['KeyW'] ? 1 : 0) +
-    (keys['KeyS'] ? 1 : 0) +
-    (keys['KeyA'] ? 1 : 0) +
-    (keys['KeyD'] ? 1 : 0) +
-    (isCrouched ? 0.55 : 0) +
-    (bucklerParryWindow > 0 ? 0.85 : 0);
-  mouseActivityAccum = Math.max(0, mouseActivityAccum - rawDt * 3.4);
-
-  let desiredScale = 1.0;
-  if (hitstopTimer > 0) {
-    hitstopTimer -= rawDt;
-    desiredScale = 0.025;
-  } else if (slowMoTimer > 0) {
-    slowMoTimer -= rawDt;
-    desiredScale = slowMoTargetScale;
-    if (slowMoTimer <= 0) {
-      document.body.classList.remove('slowmo-cine');
-    }
-  } else if (chronosEnabled && gameStarted && !practiceMode && enemy.phase !== 'dead') {
-    const actionDrive = Math.min(
-      1,
-      mouseActivityAccum * 0.9 + moveIntent * 0.85 + (lmbHeld || rmbHeld ? 0.72 : 0)
-    );
-    desiredScale = THREE.MathUtils.lerp(feel.chronosMinScale, 1.0, actionDrive);
-  } else {
-    document.body.classList.remove('slowmo-cine');
-  }
-
-  currentTimeScale = THREE.MathUtils.lerp(currentTimeScale, desiredScale, Math.min(1, rawDt * 18));
-  timeScaleReadout.textContent = `${currentTimeScale.toFixed(2)}x`;
-
-  const simDt = rawDt * currentTimeScale;
-  elapsedSimTime += simDt;
-
-  // --- Player Footwork & Enclosed Cathedral Wall / Pillar Constraints ---
-  let isMovingFootwork = false;
-  if (gameStarted && playerHp > 0) {
-    tmpForward.set(-Math.sin(playerYaw), 0, -Math.cos(playerYaw));
-    tmpRight.set(Math.cos(playerYaw), 0, -Math.sin(playerYaw));
-
-    const moveVec = new THREE.Vector3();
-    if (keys['KeyW']) moveVec.add(tmpForward);
-    if (keys['KeyS']) moveVec.sub(tmpForward);
-    if (keys['KeyD']) moveVec.add(tmpRight);
-    if (keys['KeyA']) moveVec.sub(tmpRight);
-
-    if (moveVec.lengthSq() > 0.001) {
-      isMovingFootwork = true;
-      moveVec.normalize();
-      const moveSpeed = isCrouched ? 3.65 : 4.75;
-      playerPos.addScaledVector(moveVec, moveSpeed * simDt);
-    }
-
-    playerPos.addScaledVector(playerVel, simDt);
-    playerVel.multiplyScalar(Math.exp(-8.8 * simDt));
-
-    const chapterScene = encounter.sceneId ? chapterScenes.get(encounter.sceneId) : undefined;
-    const walkLimitR = field.active
-      ? field.playRadius - 1.2
-      : courtyard.active
-        ? courtyard.playRadius - 0.7
-        : chapterScene
-          ? chapterScene.playRadius - 0.7
-          : arena.arenaRadius - 0.55;
-    const distFromCenter = Math.hypot(playerPos.x, playerPos.z);
-    if (distFromCenter > walkLimitR) {
-      const pull = walkLimitR / distFromCenter;
-      playerPos.x *= pull;
-      playerPos.z *= pull;
-    }
-
-    if (!field.active && !courtyard.active) for (const p of arena.pillars) {
-      const dx = playerPos.x - p.x;
-      const dz = playerPos.z - p.y;
-      const d = Math.hypot(dx, dz);
-      const minD = arena.pillarRadius + 0.38;
-      if (d < minD && d > 1e-4) {
-        playerPos.x = p.x + (dx / d) * minD;
-        playerPos.z = p.y + (dz / d) * minD;
+    // Mensur (fencing distance) readout!
+    const zh = this.hud.lang === 'zh';
+    let measureLabel = '—';
+    let measureColor = '#9ec8ef';
+    if (activeBoss && activeBoss.alive) {
+      const d = activeBoss.pos.distanceTo(this.playerPos);
+      const myReach = spec.bladeLength + 0.52;
+      const foeReach = Math.min(2.85, activeBoss.rig.weapon.spec.bladeLength * 0.92 + 0.95);
+      if (d > myReach + 1.0) {
+        measureLabel = zh ? '远距' : 'WIDE';
+      } else if (d > myReach - 0.15) {
+        measureLabel = zh ? '中距·可斩' : 'MEASURE';
+        measureColor = '#ffe1a8';
+      } else if (d < foeReach) {
+        measureLabel = zh ? '贴身·防反' : 'CLOSE';
+        measureColor = '#ff9482';
+      } else {
+        measureLabel = zh ? '内线' : 'INSIDE';
+        measureColor = '#a8e6c8';
       }
     }
 
-    if (!practiceMode && enemy.phase !== 'dead') {
-      const dx = playerPos.x - enemy.position.x;
-      const dz = playerPos.z - enemy.position.z;
-      const d = Math.hypot(dx, dz);
-      const minPersonalSpace = enemy.archetype.scale > 1.1 ? 1.14 : 0.94;
-      if (d < minPersonalSpace && d > 0.001) {
-        const push = (minPersonalSpace - d) * 0.65;
-        playerPos.x += (dx / d) * push;
-        playerPos.z += (dz / d) * push;
-      }
+    const counts = this.army.getCounts();
+    const anyFoeHeroAlive = this.foeHeroes.some((h) => h.alive);
+    const bossDead = !this.foeHeroes[0] || !this.foeHeroes[0].alive;
+    if (
+      (citadelCaptured && bossDead) ||
+      (counts.foeAlive === 0 && !anyFoeHeroAlive) ||
+      (this.army.foeMorale < 6 && !anyFoeHeroAlive)
+    ) {
+      this.finishBattle(true);
+    } else if (!this.army.outnumberedMode && counts.allyAlive === 0 && this.army.allyMorale < 8) {
+      this.finishBattle(false);
+    } else if (this.army.outnumberedMode && !this.army.soloMode && counts.allyAlive === 0 && !this.rearGuardFellAnnounced) {
+      this.rearGuardFellAnnounced = true;
+      this.hud.pushCallout('【断后二十骑皆殁！】唯余孤骑北冲，杀破曹阵方得生机！', '#ff8e72', 2.8);
     }
-  }
 
-  // --- High-Frequency 240Hz Sub-Stepped Zero-Spring Sword Actuator + Swing Stamina Drain ---
-  const forgeLungStacks = hasVow('forge_lung');
-  const isExhausted = playerStamina < 18;
-  const staminaFatigueMult = isExhausted && forgeLungStacks === 0 ? 0.52 : 1.0;
-
-  // Apply Quicksilver Sinew Vow torque boost dynamically
-  const sinewBoost = 1 + hasVow('quicksilver_sinew') * 0.28;
-  // Over-extension: a whiffed full swing leaves you off-balance and weaker for a beat
-  const overextend = playerCommitTimer > 0 ? 0.80 : 1.0;
-  const effectiveFeel: FeelParams = {
-    ...feel,
-    muscleTorqueScale: feel.muscleTorqueScale * sinewBoost * overextend,
-  };
-
-  const bladeDt = hitstopTimer > 0 ? rawDt * 0.08 : rawDt * Math.max(0.35, currentTimeScale);
-  const subSteps = Math.max(1, Math.ceil(bladeDt / (1 / 240)));
-  const subDt = bladeDt / subSteps;
-
-  let totalWorkImpulse = 0;
-  for (let i = 0; i < subSteps; i++) {
-    totalWorkImpulse += stepBladeActuator(
-      bladeState,
-      currentWeapon,
-      effectiveFeel,
-      lmbHeld,
-      rmbHeld,
-      subDt,
-      staminaFatigueMult
-    );
-  }
-
-  const swingStaminaCost = totalWorkImpulse * 1.42;
-  if (swingStaminaCost > 0.04) {
-    playerStamina = Math.max(0, playerStamina - swingStaminaCost);
-  } else {
-    const regenMult = 1 + forgeLungStacks * 0.45;
-    const regenRate = (isMovingFootwork ? 16.0 : 24.0) * regenMult;
-    playerStamina = Math.min(100, playerStamina + regenRate * rawDt);
-  }
-
-  playerStaminaFill.style.width = `${playerStamina.toFixed(1)}%`;
-  playerStaminaFill.classList.toggle('low', isExhausted);
-  screenFx.classList.toggle('exhausted-vignette', isExhausted && forgeLungStacks === 0);
-  screenFx.classList.toggle('whiff-open', playerCommitTimer > 0);
-  staminaStateTag.textContent = isExhausted
-    ? t('⚠ 气竭', '⚠ LOW')
-    : playerStamina > 70
-      ? t('充沛', 'READY')
-      : t('激战', 'COMBAT');
-  staminaStateTag.style.color = isExhausted ? '#ff7c6b' : '#ffe1a8';
-
-  updateFirstPersonSwordTransform();
-  telSpeed.textContent = bladeState.tipSpeed.toFixed(1);
-  telKe.textContent = bladeState.kineticEnergy.toFixed(1);
-
-  audio.updateSwingWhoosh(
-    gameStarted ? bladeState.tipSpeed : 0,
-    currentWeapon.massKg,
-    currentTimeScale
-  );
-
-  tickPlayerMind(simDt);
-
-  if (!practiceMode && gameStarted) {
-    const ctx: DuelContext = {
-      playerCommitted: playerCommitTimer > 0 || swingTracking,
-      playerRecklessness,
-      playerGuardUp: guardUp,
-      playerJustWhiffed: playerCommitTimer > 0.25,
-      playerCrouched: isCrouched,
-      playerAttackSide: lastAttackSide,
+    // Active 4-Act Dynasty Warriors: Origins campaign objective line + Han direction compass!
+    const outerBase = this.battlefield.bases.find((x) => x.id === 'outer');
+    const citBase = this.battlefield.bases.find((x) => x.id === 'citadel');
+    const actLabels: Record<1 | 2 | 3 | 4, string> = {
+      1: '一幕·关前',
+      2: '二幕·破门',
+      3: '三幕·瓮城',
+      4: '终幕·决战',
     };
-    enemy.stepAI(
-      simDt,
-      playerPos,
-      bladeState.pos,
-      bladeState.tipSpeed,
-      arena.arenaRadius,
-      arena.pillars,
-      arena.pillarRadius,
-      ctx
-    );
-  }
-  arena.updateAtmosphere(simDt, elapsedSimTime);
-  if (courtyard.active) courtyard.update(simDt);
-  const liveScene = encounter.sceneId ? chapterScenes.get(encounter.sceneId) : undefined;
-  if (liveScene?.active) liveScene.update(simDt, playerPos);
+    const depAlive = this.foeHeroes[1]?.alive;
+    const capAlive = this.foeHeroes[2]?.alive;
+    const siegeObjZh = this.isDueling && this.duelTarget
+      ? `【武将单挑】击败 ${this.duelTarget.profile.nameZh}！`
+      : this.siegeAct === 1
+        ? outerBase?.owner !== 'ally'
+          ? '先清城外敌兵 · 夺取前锋据点'
+          : `击破阵前步将 ${capAlive ? this.foeHeroes[2].profile.nameZh : '守军'}`
+        : !this.battlefield.gateOpen
+          ? `冲车/爆火油/挥刃破${this.battlefield.gateNameZh}`
+          : this.siegeAct === 3 && depAlive
+            ? `已进城！击破副将 ${this.foeHeroes[1].profile.nameZh}`
+            : !bossDead
+              ? `终极死斗！迎战 ${this.foeHeroes[0].profile.nameZh}！`
+              : '肃清残敌 · 占领内城帅旗！';
 
-  const trailIntensity = Math.min(0.95, Math.max(0, (bladeState.tipSpeed - 2.4) * 0.16));
-  const trailHex =
-    riposteBonusTimer > 0
-      ? 0xff4b3a
-      : bladeState.bloodCoat > 0.35
-        ? 0xd01824
-        : lmbHeld
-          ? currentWeapon.powerTrailColor
-          : currentWeapon.trailColor;
-  playerRibbon.pushSample(pBase, pTip, trailIntensity, trailHex);
-
-  if (gameStarted && playerHp > 0) {
-    resolveCombatInteractions(simDt);
-  }
-
-  prevPlayerBase.copy(pBase);
-  prevPlayerTip.copy(pTip);
-  hasPrevPositions = true;
-
-  cameraShake = Math.max(0, cameraShake - rawDt * 2.6);
-  // Negative fov = cinematic zoom-in; positive = impact punch-out
-  fovPunch =
-    fovPunch > 0
-      ? Math.max(0, fovPunch - rawDt * 26)
-      : Math.min(0, fovPunch + rawDt * 9);
-  cineDolly = Math.max(0, cineDolly - rawDt * 1.35);
-  const swingRollTarget = THREE.MathUtils.clamp(-bladeState.vel.x * 0.010, -0.035, 0.035);
-  swingCamRoll = THREE.MathUtils.lerp(swingCamRoll, swingRollTarget, Math.min(1, rawDt * 14));
-  cameraRoll = THREE.MathUtils.lerp(cameraRoll, 0, Math.min(1, rawDt * 10));
-
-  bleedingOnLens = Math.max(0, bleedingOnLens - rawDt * 0.14);
-  chiburiFlickCd = Math.max(0, chiburiFlickCd - rawDt);
-  lensBlood.style.opacity = (bleedingOnLens * 0.9).toFixed(3);
-
-  fx.update(simDt);
-  crowd.update(simDt, playerPos, gameStarted && playerHp > 0);
-  crowdKillFeedTimer = Math.max(0, crowdKillFeedTimer - rawDt);
-  updateBloodUpkeep(simDt, bladeState.tipSpeed);
-  updateDuelTelegraph(rawDt);
-  updateStanceReticle();
-  updateLockDiamondProjection();
-  if (fpsFrames % 3 === 0) {
-    updateMeasureHud();
-    updateEnemyHud();
-    updateBattlePanel();
-  }
-
-  post.render(rawDt);
-}
-
-/** Commander's readout for the mass melee: numbers, morale, current order. */
-function updateBattlePanel(): void {
-  const total = crowd.total;
-  if (total <= 0) {
-    battlePanelEl.classList.add('hidden');
-    battlePanelEl.classList.remove('rout-ally', 'rout-foe');
-    return;
-  }
-  battlePanelEl.classList.remove('hidden');
-  const allies = crowd.countSide('ally');
-  const foes = crowd.countSide('foe');
-  const allyMax = Math.max(1, crowd.initialCount('ally'));
-  const foeMax = Math.max(1, crowd.initialCount('foe'));
-  bpAllyCount.textContent = String(allies);
-  bpFoeCount.textContent = String(foes);
-  bpAllyFill.style.width = `${Math.min(100, (allies / allyMax) * 100)}%`;
-  bpFoeFill.style.width = `${Math.min(100, (foes / foeMax) * 100)}%`;
-  const order = ORDER_INFO[crowd.getOrder()];
-  const routing = crowd.routing;
-  bpOrderEl.textContent = routing
-    ? routing === 'foe'
-      ? '敌军溃散'
-      : '我军溃散'
-    : `${order.zh} [H]`;
-  battlePanelEl.classList.toggle('rout-ally', routing === 'ally');
-  battlePanelEl.classList.toggle('rout-foe', routing === 'foe');
-}
-
-// ---------------------------------------------------------------------------
-// Mass-melee wiring: the crowd answers to the same damage / blood / audio
-// language as a single duelist, so the pivot to battles does not feel bolted on.
-// ---------------------------------------------------------------------------
-crowd.onPlayerStruck = (dmg, from) => {
-  if (playerHp <= 0 || playerHitInvuln > 0) return;
-  playerHitInvuln = 0.5;
-  parryStreak = 0;
-  updateStreakHud();
-  playerHp = Math.max(0, playerHp - Math.round(dmg * (0.85 + 0.15 * difficultyMult)));
-  playerHpFill.style.width = `${playerHp}%`;
-  playerHpNum.textContent = `${Math.round(playerHp)}`;
-  audio.playBodyImpact(false, true);
-  triggerScreenFlash('hurt-flash');
-  cameraShake = 0.5;
-  const chest = new THREE.Vector3(playerPos.x, playerEyeHeight - 0.38, playerPos.z);
-  const dir = new THREE.Vector3(chest.x - from.x, 0, chest.z - from.z);
-  if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
-  dir.normalize();
-  blood.spawnSpray(chest, dir, 16, 3.0);
-  bleedingOnLens = Math.min(1, bleedingOnLens + 0.55);
-  arena.spawnBloodStain(playerPos.x, playerPos.z, 0.6);
-};
-
-crowd.onRout = (side) => {
-  if (side === 'foe') {
-    showClashBanner(t('⚑ 敌军溃散了 — 追杀！', '⚑ THE ENEMY LINE BREAKS — RUN THEM DOWN'), '#8fd7a0');
-    audio.playTelegraphCue(true);
-  } else {
-    showClashBanner(t('⚑ 你的人崩溃了', '⚑ YOUR LINE BREAKS'), '#e08a7c');
-  }
-};
-
-crowd.onBlood = (point, dir, power) => {
-  blood.spawnSpray(point, dir, Math.round(10 * power) + 4, 2.2 * power);
-};
-
-crowd.onKill = (_side, point) => {
-  arena.spawnBloodStain(point.x, point.z, 0.5);
-};
-
-// Campaign encounter → drop into the battlefield with both armies' strength.
-type MapBattleKind = 'encounter' | 'assault' | 'defence';
-let mapBattleKind: MapBattleKind = 'encounter';
-let routTimer = 0;
-
-function startMapBattle(foeTroops: number, banner: string): void {
-  if (mapBattleActive) return;
-  mapBattleEnemyTroops = foeTroops;
-  mapBattleActive = true;
-  mapMode = false;
-  document.body.classList.remove('campaign-mode');
-  worldMap.setActive(false);
-  campUI.setActive(false);
-  crowd.clear();
-  enterField();
-  const foes = Math.max(6, Math.min(16, Math.round(foeTroops / 4)));
-  const allies = Math.max(4, Math.min(11, Math.round(worldMap.player.troops / 5)));
-  crowd.spawnBattle(allies, foes, playerPos, field.playRadius);
-  crowd.setOrder('charge');
-  showClashBanner(banner, '#ffd88a');
-  requestSafePointerLock();
-}
-
-function beginEncounterBattle(enemyArmy: typeof worldMap.armies[number]): void {
-  mapBattleKind = 'encounter';
-  startMapBattle(
-    enemyArmy.troops,
-    t(
-      `⚔ 遭遇战 · 敌军 ${Math.round(enemyArmy.troops)} 人 · 你的部队 ${Math.round(worldMap.player.troops)} 人`,
-      `⚔ BATTLE · ${Math.round(enemyArmy.troops)} FOES · ${Math.round(worldMap.player.troops)} OF YOURS`
-    )
-  );
-}
-
-worldMap.onEncounter = (enemyArmy) => {
-  if (mapBattleActive) return;
-  const view = worldMap.armyView(enemyArmy.id);
-  if (!view) return;
-  campUI.showEncounter(
-    view,
-    () => {
-      campUI.closeSheet();
-      beginEncounterBattle(enemyArmy);
-    },
-    () => {
-      // parley bought a truce: both sides disengage and back off a step
-      enemyArmy.engagedWith = null;
-      worldMap.player.engagedWith = null;
-      campUI.closeSheet();
-    },
-    () => {
-      enemyArmy.engagedWith = null;
-      worldMap.player.engagedWith = null;
-      const dx = worldMap.player.pos.x - enemyArmy.pos.x;
-      const dz = worldMap.player.pos.z - enemyArmy.pos.z;
-      const len = Math.hypot(dx, dz) || 1;
-      worldMap.marchTo(
-        worldMap.player.pos.x + (dx / len) * 16,
-        worldMap.player.pos.z + (dz / len) * 16,
-        null
-      );
-      worldMap.supply = Math.max(0, worldMap.supply - 6);
-      campUI.closeSheet();
+    // Compute subtle objective direction arrow angle relative to player camera yaw
+    let objX = 0, objZ = this.battlefield.gateZ, objLabel = this.battlefield.gateNameZh;
+    if (this.siegeAct === 1 && outerBase && outerBase.owner !== 'ally') {
+      objX = outerBase.x; objZ = outerBase.z; objLabel = outerBase.nameZh;
+    } else if (!this.battlefield.gateOpen) {
+      objX = 0; objZ = this.battlefield.gateZ + 0.8; objLabel = `${this.battlefield.gateNameZh}(可劈/爆坛)`;
+    } else if (this.siegeAct === 3 && depAlive && this.foeHeroes[1]) {
+      objX = this.foeHeroes[1].pos.x; objZ = this.foeHeroes[1].pos.z; objLabel = `步将 ${this.foeHeroes[1].profile.nameZh}`;
+    } else if (!bossDead && this.foeHeroes[0]) {
+      objX = this.foeHeroes[0].pos.x; objZ = this.foeHeroes[0].pos.z; objLabel = `大将 ${this.foeHeroes[0].profile.nameZh}`;
+    } else if (citBase) {
+      objX = citBase.x; objZ = citBase.z; objLabel = citBase.nameZh;
     }
-  );
-};
+    const odx = objX - this.playerPos.x;
+    const odz = objZ - this.playerPos.z;
+    const objDistM = Math.hypot(odx, odz);
+    const worldAngle = Math.atan2(odx, -odz); // 0 = -Z (north)
+    const relAngle = worldAngle + this.playerYaw;
+    const showGatePrompt =
+      !this.battlefield.gateOpen &&
+      Math.abs(this.playerPos.x) < 7.5 &&
+      Math.abs(this.playerPos.z - this.battlefield.gateZ) < 10.5;
 
-worldMap.onDefence = (st, attacker) => {
-  if (mapBattleActive) return;
-  campUI.showDefence(
-    st,
-    Math.round(attacker.troops),
-    () => {
-      campUI.closeSheet();
-      mapBattleKind = 'defence';
-      startMapBattle(
-        attacker.troops,
-        t(`🛡 守城 · ${st.nameZh} 城下 ${Math.round(attacker.troops)} 敌军`, `🛡 DEFEND ${st.nameEn.toUpperCase()}`)
-      );
-    },
-    () => {
-      campUI.closeSheet();
+    const musouInfo = this.getPlayerMusouInfo();
+
+    this.hud.updateHUD(rawDt, {
+      battleId: this.battleId,
+      roleId: this.roleId,
+      weaponLabel: this.getEquippedWeaponLabel(),
+      army: this.army,
+      playerPos: this.playerPos,
+      playerYaw: this.playerYaw,
+      hp: this.hp,
+      maxHp: this.maxHp,
+      stamina: this.stamina,
+      bravery: this.bravery,
+      stratCds: this.stratCds,
+      kills: this.kills,
+      parries: this.parries,
+      stanceX: b.pos.x,
+      stanceY: b.pos.y,
+      targetX: b.target.x,
+      targetY: b.target.y,
+      tipSpeed,
+      kineticEnergy: b.kineticEnergy,
+      bladeDurRatio: b.durability / Math.max(1, spec.maxDurability),
+      bladeBroken: b.isBroken,
+      timeScale: this.currentTimeScale,
+      measureLabel,
+      measureColor,
+      parryStreak: this.parryStreak,
+      riposteActive: this.riposteBonusTimer > 0,
+      bucklerActive: this.bucklerParryWindow > 0,
+      powerGrip: this.isLmbDown && !this.isHoldingCrossbow(),
+      thrusting: this.isRmbDown && !this.isHoldingCrossbow(),
+      halfSwording: b.halfSwording,
+      duelLocked: Boolean(lockTarget),
+      chronosOn: this.chronosEnabled,
+      crouched: this.isCrouched,
+      isDueling: this.isDueling,
+      activeBoss,
+      allyHeroes: this.allyHeroes,
+      foeHeroes: this.foeHeroes,
+      bases: this.battlefield.bases,
+      gateZ: this.battlefield.gateZ,
+      gateHpPct: this.battlefield.gateHp / Math.max(1, this.battlefield.gateMaxHp),
+      gateOpen: this.battlefield.gateOpen,
+      gateNameZh: this.battlefield.gateNameZh,
+      showGatePrompt,
+      siegeActLabelZh: actLabels[this.siegeAct],
+      ougiReady: (() => {
+        const ft = this.findExecutionTarget();
+        return Boolean(ft.hero && (ft.isFreeExecute || (this.bravery >= 85 && this.ougiCooldown <= 0)));
+      })(),
+      ougiIsExecute: this.findExecutionTarget().isFreeExecute,
+      ougiTargetName: this.findExecutionTarget().hero?.profile.nameZh,
+      ougiNameZh: OUGI_CATALOG[resolveOugiStyle(this.ougiStylePref, this.weaponId, this.avatarHeroId, this.customSwordsmithId)].titleZh,
+      ougiCd: this.ougiCooldown,
+      horseState: {
+        mounted: this.isMounted,
+        nameZh: WARHORSE_SPECS[this.horseId].nameZh,
+        speed: Math.abs(this.horseSpeed),
+        chargeMult: this.isMounted
+          ? (this.isRmbDown && this.horseSpeed >= 9.8 ? 2.15 : 1.0 + Math.min(1.12, Math.max(0, this.horseSpeed) / 15.5))
+          : 1.0,
+        hpPct: this.horseHp / Math.max(1, this.horseMaxHp),
+        cdSec: this.horseCooldown,
+        charging: this.isMounted && (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && this.horseSpeed > 9.5,
+        couched: this.isMounted && this.isRmbDown && this.horseSpeed >= 9.8 && !this.isHoldingCrossbow(),
+        relYaw: (() => {
+          let d = this.horseYaw - this.playerYaw;
+          while (d > Math.PI) d -= Math.PI * 2;
+          while (d < -Math.PI) d += Math.PI * 2;
+          return d;
+        })(),
+      },
+      mapHalfW: this.battlefield?.mapHalfW ?? 86,
+      southLimit: this.battlefield?.southLimit ?? 104,
+      clashPct: this.clashStruggleTimer > 0 ? this.clashStrugglePower : null,
+      siegeObjectiveZh: siegeObjZh,
+      objCompass: { labelZh: objLabel, distM: objDistM, angleRad: relAngle },
+      musouNameZh: musouInfo.nameZh,
+      musouCd: this.musouCd,
+      camLabel: this.thirdPerson
+        ? (zh ? '第三人称无双视角 [P]' : '3RD PERSON [P]')
+        : lockTarget
+          ? (zh ? '锁定 · 100% 鼠标挥刃' : 'LOCKED · PURE BLADE')
+          : (zh ? '自由 · 第一人称物理刃' : 'FREE · 1ST PERSON'),
+    });
+  }
+
+  private onFortressGateBreached(): void {
+    if (this.gateBreachAnnounced || !this.battlefield) return;
+    this.gateBreachAnnounced = true;
+    this.gateBreachedCheckpoint = true;
+    this.siegeAct = 3;
+    if (this.army) {
+      this.army.gateOpen = true;
+      this.army.applyMoraleWave('ally', 18);
+      this.army.applyMoraleWave('foe', -14);
     }
-  );
-};
+    const gY = this.battlefield.heightAt(0, this.battlefield.gateZ) + 1.8;
+    this.siegeFx?.spawnDebrisBurst(0, gY, this.battlefield.gateZ, 0, -1, 28, 'gate', 11.2);
+    this.siegeFx?.spawnDebrisBurst(0, gY, this.battlefield.gateZ, 0, 1, 14, 'rock', 9.0);
+    this.siegeFx?.spawnSlamRing(new THREE.Vector3(0, 0, this.battlefield.gateZ), 9.2, 0xffaa44);
+    this.siegeFx?.spawnCrater(0, this.battlefield.gateZ + 0.5, 4.2, 0xff7722);
+    this.voice.onGateBreached(this.buildVoiceContext());
+    this.audio.playWarDrum(4, 0.65);
+    this.audio.playBattleHorn(148, 1.5);
+    this.audio.playArmorShatter();
+    this.shakeAmp = 0.55;
+    this.triggerImpactSlowMo(0.45, 0.25, 0.08);
+    this.hud.pushCallout(`【三幕 · 破城入瓮！】${this.battlefield.gateNameZh}已轰开 · 已保存复活检查点！`, '#ffe48a', 2.8);
+    // Act 3: Deputy General surges forward inside the courtyard; Supreme Boss watches coldly from atop the Command Dais!
+    const dep = this.foeHeroes[1];
+    if (dep && dep.alive) {
+      dep.holdAtPost = false;
+      this.hud.pushAlert(
+        `守城副将 ${dep.profile.nameZh} 率瓮城亲兵杀出！主将 ${this.foeHeroes[0]?.profile.nameZh ?? ''} 正坐镇高台观战！`,
+        `${dep.profile.nameEn} intercepts inside the courtyard!`,
+        'warn',
+        5.0
+      );
+      this.hud.pushCry(dep.profile.nameZh, dep.profile.battleCriesZh[0] ?? '敢闯内城？先过我这一关！', 4.2);
+    } else {
+      this.triggerAct4BossEntrance();
+    }
+  }
 
-worldMap.onAssault = (st) => {
-  if (mapBattleActive) return;
-  campUI.closeSheet();
-  mapBattleKind = 'assault';
-  startMapBattle(
-    st.garrison,
-    t(`🔥 强攻 · ${st.nameZh} · 守军 ${st.garrison} 人`, `🔥 ASSAULT ON ${st.nameEn.toUpperCase()}`)
-  );
-};
+  /** Act 4 Grand Finale: Supreme Boss leaps straight off the elevated stone Command Dais with 《裂地天坠》! */
+  private triggerAct4BossEntrance(): void {
+    if (this.bossDaisDropped || !this.battlefield) return;
+    this.bossDaisDropped = true;
+    this.bossReleased = true;
+    this.siegeAct = 4;
+    const boss = this.foeHeroes[0];
+    if (!boss || !boss.alive) return;
+    boss.holdAtPost = false;
+    boss.daisHoldY = null;
+    const landZ = this.battlefield.gateZ - 15.5;
+    const landPt = new THREE.Vector3(0, this.battlefield.heightAt(0, landZ), landZ);
+    this.audio.playWarDrum(4, 0.7);
+    this.audio.playBattleHorn(112, 1.65);
+    this.shakeAmp = Math.max(this.shakeAmp, 0.42);
+    this.hud.pushCallout(`【终幕 · 真将降临！】${boss.profile.nameZh} 自帅台凌空跃下！`, '#ff8052', 2.8);
+    this.hud.pushCry(boss.profile.nameZh, boss.profile.battleCriesZh[0] ?? '废物们退下！让本侯亲手结果你！', 4.8);
+    boss.startSignatureSkill(landPt, 'leap_slam');
+  }
 
-// Initialize title camera preview
-equipWeapon('longsword');
-applyLanguageUI();
-spawnWave(0, true);
-updateFirstPersonSwordTransform();
-requestAnimationFrame(animate);
+  private stepStrongholdBases(dt: number): boolean {
+    if (!this.battlefield || !this.army) return false;
+    let citadelAlly = false;
+    for (const base of this.battlefield.bases) {
+      const aSol = this.army.countSideInRadius('ally', base.x, base.z, base.radius);
+      const fSol = this.army.countSideInRadius('foe', base.x, base.z, base.radius);
+      const pIn = Math.hypot(this.playerPos.x - base.x, this.playerPos.z - base.z) <= base.radius ? 5 : 0;
+      const aHero = this.allyHeroes.filter((h) => h.alive && Math.hypot(h.pos.x - base.x, h.pos.z - base.z) <= base.radius).length * 4;
+      const fHero = this.foeHeroes.filter((h) => h.alive && Math.hypot(h.pos.x - base.x, h.pos.z - base.z) <= base.radius).length * 4;
+      const delta = (aSol + pIn + aHero) - (fSol + fHero);
+      if (delta !== 0) {
+        const prevOwner = base.owner;
+        base.control = THREE.MathUtils.clamp(base.control + THREE.MathUtils.clamp(delta, -10, 10) * 3.8 * dt, -100, 100);
+        if (base.control >= 60) base.owner = 'ally';
+        else if (base.control <= -60) base.owner = 'foe';
+        else base.owner = 'neutral';
+
+        if (prevOwner !== 'ally' && base.owner === 'ally') {
+          this.army.applyMoraleWave('ally', 14);
+          this.army.applyMoraleWave('foe', -10);
+          this.hp = Math.min(this.maxHp, this.hp + 25);
+          this.bravery = Math.min(100, this.bravery + 22);
+          this.audio.playWarDrum(2, 0.45);
+          this.hud.pushCallout(`【攻占据点】${base.nameZh} 归汉！全军士气大振！`, '#6ef5b2', 2.1);
+          this.siegeFx?.spawnSlamRing(new THREE.Vector3(base.x, 0, base.z), base.radius * 0.9, 0x45e89a);
+        } else if (prevOwner !== 'foe' && base.owner === 'foe') {
+          this.hud.pushAlert(`${base.nameZh} 被敌军夺回！`, `${base.nameEn} lost!`, 'warn', 3.0);
+        }
+      }
+      this.battlefield.updateBaseVisuals(base);
+      if (base.id === 'citadel' && base.owner === 'ally') citadelAlly = true;
+    }
+    return citadelAlly;
+  }
+
+  private getPlayerMusouInfo(): { nameZh: string; colorHex: number; style: 'wave' | 'cyclone' | 'dash' | 'dome' } {
+    if (this.weaponId === 'guandao' || this.weaponId === 'yanling_dao') {
+      return { nameZh: '青龙破阵', colorHex: 0x38e89a, style: 'wave' };
+    }
+    if (this.weaponId === 'fangtian' || this.weaponId === 'war_axe') {
+      return { nameZh: '赤焰旋斩', colorHex: 0xff4222, style: 'cyclone' };
+    }
+    if (this.weaponId === 'serpent_spear' || this.weaponId === 'silver_spear') {
+      return { nameZh: '游龙贯阵', colorHex: 0x7fd8ff, style: 'dash' };
+    }
+    return { nameZh: '霸王裂空', colorHex: 0xffc94d, style: 'dome' };
+  }
+
+  /** Player [Z] Weapon-Specific Destructive Musou Art — shatters props, blasts troops airborne, breaks boss red skills & batters gates! */
+  private castPlayerMusou(): void {
+    if (this.mode !== 'playing' || !this.battlefield || !this.army || !this.siegeFx) return;
+    if (this.musouCd > 0) {
+      this.hud.pushCallout(`无双冷却中（${Math.ceil(this.musouCd)}s）`, '#ffd09c', 0.8);
+      return;
+    }
+    if (this.bravery < 60) {
+      this.hud.pushCallout('斗气不足 60 · 斩敌或弹反积攒斗气！', '#ffaa88', 1.0);
+      return;
+    }
+    this.bravery = Math.max(0, this.bravery - 60);
+    this.musouCd = 8.5;
+
+    const info = this.getPlayerMusouInfo();
+    const fx = -Math.sin(this.playerYaw);
+    const fz = -Math.cos(this.playerYaw);
+    const origin = this.playerPos.clone().add(new THREE.Vector3(fx * 1.4, 0, fz * 1.4));
+
+    this.hud.showSkillBanner('无双奥义', info.nameZh, info.colorHex, true);
+    this.audio.playWarDrum(3, 0.6);
+    this.audio.playArmorShatter();
+    this.audio.playSteelClash(520, 1.35, true, 2);
+    this.voice.onPlayerMusou(this.buildVoiceContext());
+    this.shakeAmp = 0.52;
+    this.fovPunch = -6.5;
+    this.triggerImpactSlowMo(0.32, 0.22, 0.065);
+    this.blade.vel.x += 18;
+
+    // Massive physical ground crater + shockwaves + debris (offset 3.0m ahead so 1st-person lens stays crystal clear!)
+    const fxOrigin = this.playerPos.clone().add(new THREE.Vector3(fx * 3.0, 0, fz * 3.0));
+    this.siegeFx.spawnCrater(fxOrigin.x, fxOrigin.z, 3.8, info.colorHex);
+    this.siegeFx.spawnSlamRing(fxOrigin, 7.6, info.colorHex);
+    this.siegeFx.spawnDebrisBurst(fxOrigin.x, fxOrigin.y + 0.25, fxOrigin.z, fx, fz, 18, 'rock', 8.5);
+    this.siegeFx.damagePropsInRadius(origin.x, origin.z, 7.8, 160, 12.5);
+
+    if (info.style === 'wave') {
+      this.siegeFx.spawnShockwaveArc({
+        side: 'ally', sourceHeroId: 'player', origin, dirX: fx, dirZ: fz,
+        speed: 20, width: 4.4, range: 20, damage: 82, fortDamage: 48, colorHex: info.colorHex, unblockable: true,
+      });
+    } else if (info.style === 'cyclone') {
+      this.siegeFx.spawnCycloneVFX(this.playerPos, 6.2, info.colorHex);
+      this.siegeFx.spawnMusouDome(this.playerPos, 6.6, info.colorHex);
+    } else if (info.style === 'dash') {
+      const a0 = Math.atan2(fx, fz);
+      for (const off of [-0.22, 0, 0.22]) {
+        this.siegeFx.spawnShockwaveArc({
+          side: 'ally', sourceHeroId: 'player', origin, dirX: Math.sin(a0 + off), dirZ: Math.cos(a0 + off),
+          speed: 23, width: 2.8, range: 22, damage: 68, fortDamage: 38, colorHex: info.colorHex, unblockable: true,
+        });
+      }
+    } else {
+      this.siegeFx.spawnMusouDome(origin, 7.4, info.colorHex);
+      this.siegeFx.spawnShockwaveArc({
+        side: 'ally', sourceHeroId: 'player', origin, dirX: fx, dirZ: fz,
+        speed: 19, width: 3.8, range: 19, damage: 74, fortDamage: 44, colorHex: info.colorHex, unblockable: true,
+      });
+    }
+
+    const launched = this.army.launchSoldiersInRadius('ally', origin, 7.2, 92, 13.5, 8.8, true);
+    if (launched > 0) this.army.applyMoraleWave('foe', -Math.min(10, launched * 0.8), origin, 14);
+
+    // "发劲破招" — Interrupt enemy generals & smash their Outer Fortitude!
+    for (const h of this.foeHeroes) {
+      if (!h.alive) continue;
+      if (h.pos.distanceTo(origin) <= 6.8) {
+        const broke = h.applyMusouInterrupt(88, 78);
+        this.fx.spawnSteelSparks(h.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), new THREE.Vector3(0, 1, 0), 30, 1.35);
+        this.fx.spawnClashRing(h.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), true);
+        if (broke) {
+          this.riposteBonusTimer = 2.0;
+          this.hud.pushCallout(`【无双破招】${h.profile.nameZh} 外功尽碎 · 速斩处决！`, '#6ef5b2', 1.6);
+        }
+      }
+    }
+
+    // Heavy siege blow if unleashed right at the closed city gate!
+    if (
+      !this.battlefield.gateOpen &&
+      Math.abs(this.playerPos.x) < 6.5 &&
+      Math.abs(this.playerPos.z - this.battlefield.gateZ) < 6.8
+    ) {
+      const gRes = this.battlefield.damageGate(150);
+      this.siegeFx.spawnDebrisBurst(0, 2.0, this.battlefield.gateZ + 0.5, 0, -1, 18, 'gate', 9.5);
+      if (gRes.breached) this.onFortressGateBreached();
+    }
+  }
+
+  /** Execute legendary general signature skill physical destruction, craters, shockwaves & soldier launches! */
+  private handleHeroSkillEffect(ev: HeroSkillEvent): void {
+    if (!this.siegeFx || !this.army) return;
+    const { hero, skillId, origin, dirX, dirZ, radius, damage, colorHex, waveCount = 1, unblockable = true, isHigh = false } = ev;
+    const distP = origin.distanceTo(this.playerPos);
+
+    // Physical destruction of crates, wooden barricades, meat-bun jars, weapon racks, braziers & stone pillars!
+    this.siegeFx.damagePropsInRadius(origin.x, origin.z, radius, 135, 11.5);
+
+    if (skillId === 'leap_slam') {
+      this.siegeFx.spawnCrater(origin.x, origin.z, radius * 0.72, colorHex);
+      this.siegeFx.spawnSlamRing(origin, radius * 1.18, colorHex);
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.4, origin.z, 0, 0, 26, 'rock', 10.5);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius * 1.05, damage * 2.2, 13.5, 9.2, false);
+      if (distP < 34) {
+        this.audio.playWarDrum(2, 0.55);
+        this.audio.playArmorShatter();
+        this.shakeAmp = Math.max(this.shakeAmp, Math.max(0.14, 0.52 * (1 - distP / 34)));
+      }
+      if (hero.side === 'foe' && distP <= radius) {
+        this.damagePlayer(damage, origin, false, unblockable, hero);
+      }
+    } else if (skillId === 'cyclone') {
+      this.siegeFx.spawnCycloneVFX(origin, radius, colorHex);
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.9, origin.z, dirX, dirZ, 10, 'brazier', 7.2);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 1.5, 11.0, 5.5, false);
+      if (distP < 24) {
+        this.audio.playSteelClash(420, 0.85, false, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.22);
+      }
+      // Player can CROUCH-DUCK ([Shift]) underneath horizontal whirlwind arcs!
+      if (hero.side === 'foe' && distP <= radius * 0.92) {
+        if (isHigh && this.isCrouched) {
+          this.hud.pushCallout('【绝妙潜身】避开旋斩！', '#7efcd0', 0.9);
+          this.bravery = Math.min(100, this.bravery + 10);
+        } else {
+          this.damagePlayer(damage, origin, false, false, hero, undefined, true);
+        }
+      }
+    } else if (skillId === 'crescent_wave' || skillId === 'drag_slash' || skillId === 'dragon_dash') {
+      const baseAng = Math.atan2(dirX, dirZ);
+      const offsets = waveCount >= 3 ? [-0.34, 0, 0.34] : [0];
+      for (const off of offsets) {
+        this.siegeFx.spawnShockwaveArc({
+          side: hero.side,
+          sourceHeroId: hero.profile.id,
+          origin,
+          dirX: Math.sin(baseAng + off),
+          dirZ: Math.cos(baseAng + off),
+          speed: skillId === 'dragon_dash' ? 22 : 17.5,
+          width: hero.profile.id === 'lubu' ? 4.2 : 3.5,
+          range: 18,
+          damage,
+          colorHex,
+          vertical: skillId === 'drag_slash',
+          unblockable,
+        });
+      }
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.5, origin.z, dirX, dirZ, 10, 'rock', 6.4);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius * 0.85, damage * 1.4, 9.5, 5.5, false);
+      if (distP < 32) {
+        this.audio.playSteelClash(580, 1.0, true, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.24);
+      }
+    } else if (skillId === 'thunder_roar' || skillId === 'musou_awaken') {
+      this.siegeFx.spawnMusouDome(origin, radius, colorHex);
+      this.siegeFx.spawnSlamRing(origin, radius * 1.15, colorHex);
+      if (skillId === 'musou_awaken') {
+        this.siegeFx.spawnCrater(origin.x, origin.z, 4.4, colorHex);
+      }
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.6, origin.z, 0, 0, 22, 'rock', 9.5);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 1.8, 14.5, 8.2, false);
+      this.army.applyMoraleWave(hero.side === 'ally' ? 'foe' : 'ally', -8, origin, radius + 6);
+      if (distP < 42) {
+        this.audio.playWarDrum(3, 0.58);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.42);
+      }
+      if (hero.side === 'foe' && distP <= radius * 0.82) {
+        const push = this.playerPos.clone().sub(origin).setY(0).normalize();
+        this.playerVel.addScaledVector(push, 10.5);
+        this.damagePlayer(damage, origin, false, true, hero);
+      }
+    } else if (skillId === 'cavalry_charge') {
+      this.siegeFx.spawnSlamRing(origin, radius * 0.92, colorHex);
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.4, origin.z, dirX, dirZ, 12, 'rock', 9.5);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius * 1.08, damage * 2.1, 14.2, 6.8, false);
+      if (distP < 34) {
+        this.audio.playWarDrum(1, 0.42);
+        this.audio.playSteelClash(480, 0.9, false, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, Math.max(0.12, 0.34 * (1 - distP / 34)));
+      }
+      if (hero.side === 'foe' && distP <= radius * 0.96) {
+        this.damagePlayer(damage, origin, false, false, hero, undefined, true);
+      }
+    } else if (skillId === 'horse_rear_slam' || skillId === 'earth_triple') {
+      this.siegeFx.spawnCrater(origin.x, origin.z, radius * 0.68, colorHex);
+      this.siegeFx.spawnSlamRing(origin, radius * 1.15, colorHex);
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.35, origin.z, 0, 0, 22, 'rock', 10.2);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 2.0, 12.8, 8.4, false);
+      if (distP < 36) {
+        this.audio.playWarDrum(2, 0.58);
+        this.audio.playArmorShatter();
+        this.shakeAmp = Math.max(this.shakeAmp, Math.max(0.14, 0.44 * (1 - distP / 36)));
+      }
+      if (hero.side === 'foe' && distP <= radius) {
+        this.damagePlayer(damage, origin, false, unblockable, hero);
+      }
+    } else if (skillId === 'sky_breaker') {
+      const baseAng = Math.atan2(dirX, dirZ);
+      const offs = waveCount >= 3 ? [-0.36, 0, 0.36] : [-0.20, 0.20];
+      offs.forEach((off, idx) => {
+        this.siegeFx?.spawnShockwaveArc({
+          side: hero.side,
+          sourceHeroId: hero.profile.id,
+          origin,
+          dirX: Math.sin(baseAng + off),
+          dirZ: Math.cos(baseAng + off),
+          speed: 22.5,
+          width: hero.profile.id === 'lubu' ? 4.8 : 4.0,
+          range: 24,
+          damage,
+          colorHex,
+          vertical: idx % 2 === 1,
+          unblockable: true,
+        });
+      });
+      this.siegeFx.spawnSlamRing(origin, radius, colorHex);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 1.7, 11.5, 6.2, false);
+      if (distP < 42) {
+        this.audio.playSteelClash(640, 1.0, true, 0);
+        this.audio.playWarDrum(2, 0.5);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.36);
+      }
+    } else if (skillId === 'flurry_thrust' || skillId === 'flash_blink') {
+      this.fx.spawnSteelSparks(origin.clone().add(new THREE.Vector3(0, 0.4, 0)), new THREE.Vector3(dirX, 0.2, dirZ), 16, 1.15);
+      this.siegeFx.spawnSlamRing(origin, radius * 0.72, colorHex);
+      if (waveCount >= 1) {
+        this.siegeFx.spawnShockwaveArc({
+          side: hero.side,
+          sourceHeroId: hero.profile.id,
+          origin,
+          dirX,
+          dirZ,
+          speed: 24,
+          width: 3.1,
+          range: 16,
+          damage: Math.round(damage * 1.15),
+          colorHex,
+          vertical: false,
+          unblockable: false,
+        });
+      }
+      this.army.launchSoldiersInRadius(hero.side, origin, radius * 0.9, damage * 1.5, 8.8, 4.0, false);
+      if (distP < 26) {
+        this.audio.playSteelClash(720, 0.72, false, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.14);
+      }
+      if (hero.side === 'foe' && distP <= radius * 0.95) {
+        this.damagePlayer(damage, origin, false, false, hero);
+      }
+    }
+  }
+
+  private updateNonPlayCamera(dt: number): void {
+    this.hideDuelOverlays();
+    if (this.qaCamOverride) {
+      this.camera.position.copy(this.qaCamOverride.pos);
+      this.camera.lookAt(this.qaCamOverride.look);
+    } else if (this.mode === 'title') {
+      // Sweeping heroic rule-of-thirds framing: left side holds crisp calligraphy, right-center frames Guan Yu & Lu Bu under towering Hulao Gate!
+      const sway = Math.sin(this.simTime * 0.22) * 1.1;
+      this.camera.position.set(-2.35 + sway, 2.28, -8.4);
+      this.camera.lookAt(-1.45, 2.05, -24.0);
+    } else if (this.mode === 'council') {
+      // Sculptural 3/4 portrait of lead allied general (Guan Yu / Zhao Yun / etc.) with fortress backdrop!
+      const orbit = Math.sin(this.simTime * 0.35) * 0.32;
+      const hero = this.allyHeroes[0] ?? this.foeHeroes[0];
+      const hx = hero ? hero.pos.x : -1.55;
+      const hz = hero ? hero.pos.z : -14.5;
+      const hy = hero ? hero.pos.y : 0;
+      this.camera.position.set(hx + Math.sin(orbit + 0.35) * 3.85, hy + 1.62, hz + Math.cos(orbit + 0.35) * 3.85);
+      this.camera.lookAt(hx + 0.05, hy + 1.25, hz - 0.3);
+    } else if (this.mode === 'planning') {
+      const panSpd = 28 * dt;
+      if (this.keys.has('KeyQ')) this.planCamYaw -= 1.2 * dt;
+      if (this.keys.has('KeyE')) this.planCamYaw += 1.2 * dt;
+      const fwd = new THREE.Vector3(-Math.sin(this.planCamYaw), 0, -Math.cos(this.planCamYaw));
+      const right = new THREE.Vector3(Math.cos(this.planCamYaw), 0, -Math.sin(this.planCamYaw));
+      if (this.keys.has('KeyW')) this.planCamTarget.addScaledVector(fwd, panSpd);
+      if (this.keys.has('KeyS')) this.planCamTarget.addScaledVector(fwd, -panSpd);
+      if (this.keys.has('KeyD')) this.planCamTarget.addScaledVector(right, panSpd);
+      if (this.keys.has('KeyA')) this.planCamTarget.addScaledVector(right, -panSpd);
+      const pW = (this.battlefield?.mapHalfW ?? 86) - 6;
+      const pMinZ = (this.battlefield?.gateZ ?? -98) - 24;
+      const pMaxZ = (this.battlefield?.southLimit ?? 104) - 8;
+      this.planCamTarget.x = THREE.MathUtils.clamp(this.planCamTarget.x, -pW, pW);
+      this.planCamTarget.z = THREE.MathUtils.clamp(this.planCamTarget.z, pMinZ, pMaxZ);
+
+      const cx = this.planCamTarget.x + Math.sin(this.planCamYaw) * Math.cos(this.planCamPitch) * this.planCamDist;
+      const cy = Math.sin(this.planCamPitch) * this.planCamDist;
+      const cz = this.planCamTarget.z + Math.cos(this.planCamYaw) * Math.cos(this.planCamPitch) * this.planCamDist;
+      this.camera.position.set(cx, cy, cz);
+      this.camera.lookAt(this.planCamTarget);
+    }
+
+    const dummyObs = { pos: this.playerPos, stanceX: 0, stanceY: 0, speed: 0, isThrusting: false, isSwingingHorizontal: false };
+    for (const h of [...this.allyHeroes, ...this.foeHeroes]) {
+      h.update(this.simTime, dt, dummyObs, null, null, false, false);
+    }
+  }
+
+  private loop = (): void => {
+    requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const rawDt = Math.min(0.05, (now - this.lastNow) / 1000);
+    this.lastNow = now;
+    this.simTime += rawDt;
+
+    // ═══ AAA 100% TIME-FREEZE 3D EXECUTION CINEMATIC PATH ═══
+    if (this.execDirector?.active) {
+      if (this.qaFreezeRaf) return;
+      this.execDirector.update(rawDt);
+      this.audio.stepBattleMusic(rawDt, this.siegeAct, this.mode === 'playing', true);
+      this.postfx.render(rawDt);
+      return;
+    }
+
+    this.battlefield?.update(this.simTime, rawDt);
+    this.fx.update(rawDt);
+    this.blood.update(rawDt);
+
+    if (this.mode === 'playing') {
+      this.stepGameplay(rawDt);
+      this.audio.stepBattleMusic(rawDt, this.siegeAct, true, false);
+      if (this.qaCamOverride) {
+        this.camera.position.copy(this.qaCamOverride.pos);
+        this.camera.lookAt(this.qaCamOverride.look);
+      }
+    } else {
+      if (this.mode === 'outcome') this.voice.tickPlayback(rawDt);
+      this.updateNonPlayCamera(rawDt);
+    }
+
+    if (this.showcaseGroup.visible && this.showcaseWeapon) {
+      this.showcaseWeapon.root.rotation.y += rawDt * 1.15;
+      this.showcaseWeapon.update(this.simTime, rawDt, 4.0);
+    }
+
+    // Always allow QA to pause idle RAF rendering during instant single-frame screenshot inspection
+    if (this.qaFreezeRaf) return;
+    this.postfx.render(rawDt);
+  };
+
+  /** Clean deterministic QA inspection hook for automated multi-angle screenshot verification */
+  private exposeQAHook(): void {
+    (window as unknown as Record<string, unknown>).__TK_QA__ = {
+      setBattle: (id: BattleId) => {
+        this.battleId = id;
+        this.battleStarted = false;
+        this.rebuildBattle(id);
+        this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+      },
+      setRole: (id: RoleId) => {
+        this.applyRole(id);
+        this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+      },
+      setWeapon: (id: WeaponId, customSw?: string) => {
+        this.weaponId = id;
+        this.customSwordsmithId = customSw;
+        this.equipPlayerWeapon(id, customSw);
+      },
+      setScreen: (m: ScreenMode) => {
+        this.qaCamOverride = null;
+        document.querySelectorAll<HTMLElement>('.screen').forEach((s) => { s.style.visibility = ''; });
+        if (m === 'title') {
+          this.mode = 'title';
+          this.fpRoot.visible = false;
+          if (this.fpShield) this.fpShield.visible = false;
+          if (this.army) this.army.sandTableGroup.visible = false;
+          this.hud.setScreen('title');
+        } else if (m === 'council') {
+          this.mode = 'council';
+          this.fpRoot.visible = false;
+          if (this.fpShield) this.fpShield.visible = false;
+          if (this.army) this.army.sandTableGroup.visible = false;
+          this.hud.setScreen('council');
+          this.hud.renderCouncil(this.battleId, this.roleId, this.weaponId, this.customSwordsmithId);
+        } else if (m === 'planning') {
+          this.enterPlanning(this.battleStarted);
+        } else if (m === 'playing') {
+          this.enterPlaying(!this.battleStarted);
+        }
+      },
+      setArmory: (open: boolean) => this.hud.setArmoryOpen(open),
+      setCamera: (px: number, py: number, pz: number, lx: number, ly: number, lz: number, hideUI = false) => {
+        this.qaCamOverride = { pos: new THREE.Vector3(px, py, pz), look: new THREE.Vector3(lx, ly, lz) };
+        this.fpRoot.visible = false;
+        if (this.fpShield) this.fpShield.visible = false;
+        document.querySelectorAll<HTMLElement>('.screen').forEach((s) => {
+          s.style.visibility = hideUI ? 'hidden' : '';
+        });
+      },
+      clearCamera: () => {
+        this.qaCamOverride = null;
+        document.querySelectorAll<HTMLElement>('.screen').forEach((s) => { s.style.visibility = ''; });
+      },
+      stepSim: (seconds: number) => {
+        const steps = Math.max(1, Math.round(seconds / 0.033));
+        for (let i = 0; i < steps; i++) {
+          this.simTime += 0.033;
+          this.battlefield?.update(this.simTime, 0.033);
+          this.stepGameplay(0.033);
+        }
+      },
+      startDuel: () => this.toggleOfficerDuel(),
+      breachGate: () => {
+        if (this.battlefield && !this.battlefield.gateOpen) {
+          this.battlefield.openGateNow();
+          this.onFortressGateBreached();
+        }
+      },
+      teleportTo: (x: number, z: number, yaw = 0) => {
+        this.playerPos.set(x, this.battlefield?.heightAt(x, z) ?? 0, z);
+        this.playerYaw = yaw;
+      },
+      triggerHeroSkill: (side: 'ally' | 'foe', idx: number, skillId: HeroSkillId) => {
+        const arr = side === 'ally' ? this.allyHeroes : this.foeHeroes;
+        const h = arr[idx];
+        if (!h || !h.alive) return;
+        h.holdAtPost = false;
+        h.deployDelay = 0;
+        const tgt = side === 'foe'
+          ? this.playerPos.clone()
+          : new THREE.Vector3(h.pos.x, h.pos.y, h.pos.z - 5);
+        h.startSignatureSkill(tgt, skillId);
+      },
+      castMusou: () => {
+        this.bravery = 100;
+        this.musouCd = 0;
+        this.castPlayerMusou();
+      },
+      duelBoss: () => {
+        const b = this.foeHeroes[0];
+        if (!b || !b.alive || !this.battlefield) return;
+        b.holdAtPost = false;
+        b.daisHoldY = null;
+        b.deployDelay = 0;
+        this.bossDaisDropped = true;
+        this.bossReleased = true;
+        this.siegeAct = 4;
+        this.isDueling = true;
+        this.duelTarget = b;
+        this.duelLockEnabled = true;
+        const fx = -Math.sin(this.playerYaw);
+        const fz = -Math.cos(this.playerYaw);
+        const duelDist = b.isMounted ? 6.2 : 3.8;
+        const tmp = { x: this.playerPos.x + fx * duelDist, z: this.playerPos.z + fz * duelDist };
+        this.battlefield.clampEntityPos(tmp, 0.85);
+        b.pos.set(tmp.x, this.battlefield.heightAt(tmp.x, tmp.z), tmp.z);
+        b.facing = Math.atan2(this.playerPos.x - tmp.x, this.playerPos.z - tmp.z);
+        b.rig.root.position.copy(b.pos);
+        b.rig.root.rotation.y = b.facing;
+      },
+      setArmyScale: (scaleId: ArmyScaleId) => {
+        if (scaleId in ARMY_SCALE_SPECS) {
+          this.armyScaleId = scaleId;
+          this.rebuildBattle(this.battleId);
+        }
+      },
+      setDifficulty: (diffId: DifficultyId) => {
+        this.setDifficulty(diffId, false);
+      },
+      getDifficulty: () => ({
+        difficultyId: this.difficultyId,
+        spec: DIFFICULTY_SPECS[this.difficultyId],
+        chronosEnabled: this.chronosEnabled,
+        lastStandReady: this.lastStandReady,
+      }),
+      getPlayerVitals: () => ({
+        hp: this.hp,
+        maxHp: this.maxHp,
+        stamina: this.stamina,
+        horseHp: this.horseHp,
+        isMounted: this.isMounted,
+        clashCooldown: this.clashCooldown,
+        playerHitInvuln: this.playerHitInvuln,
+        lastStandReady: this.lastStandReady,
+      }),
+      testDamagePlayer: (dmg: number, unblockable = false, fromBoss = true, isMultiHit = false) => {
+        const b = this.foeHeroes[0];
+        const fp = this.playerPos.clone().add(new THREE.Vector3(0, 0, -2.5));
+        this.damagePlayer(dmg, fp, false, unblockable, fromBoss ? b : undefined, 'high_right', isMultiHit);
+      },
+      getHeightAt: (x: number, z: number) => this.battlefield?.heightAt(x, z) ?? 0,
+      getDaisInfo: () => ({
+        gateZ: this.battlefield?.gateZ ?? 0,
+        daisPos: this.battlefield?.daisPos ?? null,
+        playerPos: { x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z },
+      }),
+      getBladeFeel: () => ({
+        weaponId: this.weaponId,
+        edgeRoll: this.blade.edgeRoll,
+        settledRoll: this.blade.settledRoll,
+        edgeAlignment: this.blade.edgeAlignment,
+        hitDragTimer: this.blade.hitDragTimer,
+        impaleTimer: this.blade.impaleTimer,
+        handVibAmp: this.blade.handVibAmp,
+        hitstopTimer: this.hitstopTimer,
+        dismemberCount: this.dismemberCount,
+        tipSpeed: this.blade.tipSpeed,
+      }),
+      testWallHit: (x: number, y: number, z: number) => this.battlefield?.testBladeWallHit({ x, y, z }) ?? false,
+      openGate: () => this.battlefield?.openGateNow(),
+      equipWeapon: (wid: WeaponId) => {
+        if (wid in WEAPON_SPECS) {
+          this.weaponId = wid;
+          this.equipPlayerWeapon(wid, undefined);
+        }
+      },
+      spawnTestDismember: (mode: 'decap' | 'limb' | 'cleave' = 'decap') => {
+        const p = this.playerPos.clone().add(new THREE.Vector3(0, 1.25, -2.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.playerYaw));
+        this.siegeFx?.spawnDismemberBurst(p.x, p.y, p.z, 1, -0.3, mode);
+        this.siegeFx?.spawnFlyingArmorPiece(p.x - 0.4, p.y + 0.4, p.z, -0.8, -0.5, 'helm');
+        this.blood.spawnSpray(p, new THREE.Vector3(1, 0.35, -0.2), 28, 5.2);
+      },
+      getGrassInfo: () => {
+        const g = this.battlefield?.group.getObjectByName('layered-interactive-grass');
+        const counts = g
+          ? g.children.map((ch) => (ch as THREE.InstancedMesh).count ?? 0)
+          : [];
+        const tr = GRASS_INTERACT_UNIFORM.uTramplers.value;
+        return {
+          turfCount: counts[0] ?? 0,
+          reedCount: counts[1] ?? 0,
+          activeTramplers: tr.filter((v) => v.w > 0.01).length,
+          playerTrampler: { x: Number(tr[0].x.toFixed(2)), z: Number(tr[0].y.toFixed(2)), r: tr[0].z, s: tr[0].w },
+          wakeStrengths: [1, 2, 3].map((i) => Number(tr[i].w.toFixed(3))),
+        };
+      },
+      getBattleStats: () => {
+        const c = this.army?.getCounts() ?? { allyAlive: 0, foeAlive: 0, allyInit: 0, foeInit: 0 };
+        const sp = ARMY_SCALE_SPECS[this.armyScaleId];
+        return {
+          scaleId: this.armyScaleId,
+          scaleName: sp.labelZh,
+          allyAlive: c.allyAlive,
+          foeAlive: c.foeAlive,
+          totalActive: c.allyAlive + c.foeAlive,
+          totalInit: c.allyInit + c.foeInit,
+          allyReserves: this.army?.allyReserves ?? 0,
+          foeReserves: this.army?.foeReserves ?? 0,
+          horizonCount: sp.horizonCount,
+          grandTotalVisual: c.allyAlive + c.foeAlive + sp.horizonCount,
+          lastSimMs: this.army?.lastSimMs ?? 0,
+          mapHalfW: this.battlefield?.mapHalfW ?? 0,
+          gateZ: this.battlefield?.gateZ ?? 0,
+          southLimit: this.battlefield?.southLimit ?? 0,
+          drawCalls: this.renderer.info.render.calls,
+          triangles: this.renderer.info.render.triangles,
+          allyHeroes: this.allyHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: Math.round(h.hp), mounted: h.isMounted, horse: h.mountRig?.nameZh ?? null })),
+          foeHeroes: this.foeHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: Math.round(h.hp), mounted: h.isMounted, horse: h.mountRig?.nameZh ?? null, dais: h.daisHoldY !== null })),
+        };
+      },
+      toggleCinemaHud: () => this.hud.toggleCinemaHud(),
+      toggleKeyLegend: () => this.hud.toggleKeyLegend(),
+      setThirdPerson: (on: boolean) => {
+        if (this.thirdPerson !== on) this.toggleThirdPerson();
+      },
+      setAvatar: (heroId: string) => {
+        if ((HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[heroId]) {
+          this.avatarHeroId = heroId;
+          this.rebuildPlayerArmAndAvatar();
+          this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson);
+        }
+      },
+      setShield: (style: ShieldStyleId) => {
+        this.shieldStyle = style;
+        this.rebuildShieldMesh();
+        this.rebuildPlayerAvatarShield();
+      },
+      spawnRam: () => {
+        this.siegeAct = 2;
+        this.battlefield?.activateRam();
+      },
+      triggerAct4: () => this.triggerAct4BossEntrance(),
+      getAllSwordsmithIds: () => getArmorySwordsmithCatalog().map((x) => x.id),
+      getLoadout: () => ({
+        weaponId: this.weaponId,
+        customSwordsmithId: this.customSwordsmithId,
+        label: this.getEquippedWeaponLabel(),
+        category: this.fpWeapon?.spec.category,
+        avatarHeroId: this.avatarHeroId,
+        shieldStyle: this.shieldStyle,
+        thirdPerson: this.thirdPerson,
+        siegeAct: this.siegeAct,
+        ramActive: this.battlefield?.ramActive ?? false,
+        checkpoint: this.gateBreachedCheckpoint,
+        horseId: this.horseId,
+        isMounted: this.isMounted,
+        horseSpeed: this.horseSpeed,
+        ougiStylePref: this.ougiStylePref,
+      }),
+      playExecution: (style: OugiStyleId = 'dragon', jumpToSec?: number) => {
+        this.startExecutionCinematic(style, this.foeHeroes[0] ?? null, true, true);
+        if (typeof jumpToSec === 'number') {
+          this.execDirector.scrubTo(jumpToSec);
+          this.postfx.render(0.016);
+        }
+      },
+      scrubExecution: (tSec: number) => {
+        if (this.execDirector.active) {
+          this.execDirector.scrubTo(tSec);
+          this.postfx.render(0.016);
+        }
+      },
+      stopExecution: () => {
+        if (this.execDirector.active) this.execDirector.skip();
+      },
+      setMounted: (mounted: boolean, horseId?: HorseId, speed = 0) => {
+        if (horseId && horseId in WARHORSE_SPECS) {
+          this.horseId = horseId;
+          this.rebuildHorseRig();
+        }
+        this.horseCooldown = 0;
+        this.toggleMountHorse(mounted);
+        if (mounted) {
+          this.horseYaw = this.playerYaw;
+          this.horseSpeed = speed;
+          if (this.horseRig) {
+            this.horseRig.root.position.set(
+              this.playerPos.x,
+              this.playerPos.y + this.playerEyeHeight + 0.72,
+              this.playerPos.z
+            );
+            this.horseRig.root.rotation.set(0, this.horseYaw, 0);
+            this.horseRig.update(this.simTime, 0.016, speed, 0, speed > 10);
+          }
+        }
+      },
+      getMountAndExecState: () => {
+        const res = this.findExecutionTarget();
+        return {
+          isMounted: this.isMounted,
+          playerYaw: this.playerYaw,
+          horseYaw: this.horseYaw,
+          horseSpeed: this.horseSpeed,
+          playerPos: { x: this.playerPos.x, z: this.playerPos.z },
+          lockTarget: this.getActiveLockTarget()?.profile.nameZh ?? null,
+          bravery: this.bravery,
+          kills: this.kills,
+          ougiActive: this.execDirector.active,
+          ougiCooldown: this.ougiCooldown,
+          execTarget: res.hero?.profile.nameZh ?? null,
+          isFreeExecute: res.isFreeExecute,
+          foes: this.foeHeroes.map((h) => ({
+            id: h.profile.id,
+            name: h.profile.nameZh,
+            alive: h.alive,
+            state: h.state,
+            hp: Math.round(h.hp),
+            maxHp: h.maxHp,
+            isBoss: h.isBoss,
+            visible: h.rig.root.visible,
+            corpseCleared: h.corpseCleared,
+            pos: { x: h.pos.x, z: h.pos.z },
+          })),
+        };
+      },
+      qaTestPrepFoe: (idx: number, hpRatio: number, state?: 'staggered' | 'broken') => {
+        const h = this.foeHeroes[idx];
+        if (!h) return null;
+        h.hp = Math.max(1, Math.round(h.maxHp * hpRatio));
+        if (state) {
+          h.state = state;
+          h.stateTimer = 4.0;
+          if (state === 'broken') h.fortitude = 0;
+        }
+        return { name: h.profile.nameZh, hp: h.hp, maxHp: h.maxHp, state: h.state };
+      },
+      setBravery: (v: number) => {
+        this.bravery = v;
+        this.ougiCooldown = 0;
+      },
+      triggerOugi: () => this.triggerOugiExecution(),
+      toggleLock: () => {
+        this.toggleDuelLock();
+      },
+      stepUpdate: (dt: number, steps = 1, keys?: string[]) => {
+        if (keys) {
+          this.keys.clear();
+          for (const k of keys) this.keys.add(k);
+        }
+        for (let i = 0; i < steps; i++) {
+          this.stepGameplay(dt);
+        }
+        if (keys) this.keys.clear();
+      },
+      spawnTestFireSea: () => {
+        if (this.siegeFx) {
+          this.siegeFx.spawnFirePatch(this.playerPos.x - 3.6, this.playerPos.z - 12.0, 4.8, 12.0);
+          this.siegeFx.spawnFirePatch(this.playerPos.x + 3.8, this.playerPos.z - 13.5, 4.4, 12.0);
+        }
+      },
+      setFreezeRaf: (v: boolean) => {
+        this.qaFreezeRaf = v;
+      },
+      renderOnce: () => {
+        if (this.mode === 'playing' && !this.execDirector.active) {
+          this.stepGameplay(0.016);
+        }
+        this.postfx.render(0.016);
+      },
+      swingDemo: (dx: number, dy: number) => {
+        if (this.blade) {
+          feedMouseSwingInput(this.blade, dx, dy, this.feel, 0.016);
+          this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) / 28);
+        }
+      },
+      triggerBuckler: () => this.triggerBucklerAction(),
+      toggleFeelLab: () => document.getElementById('feel-lab')?.classList.toggle('hidden'),
+      getCombatState: () => ({
+        tipSpeed: this.blade?.tipSpeed ?? 0,
+        ke: this.blade?.kineticEnergy ?? 0,
+        posX: this.blade?.pos.x ?? 0,
+        posY: this.blade?.pos.y ?? 0,
+        targetX: this.blade?.target.x ?? 0,
+        targetY: this.blade?.target.y ?? 0,
+        timeScale: this.currentTimeScale,
+        duelLocked: Boolean(this.getActiveLockTarget()),
+        parries: this.parries,
+        parryStreak: this.parryStreak,
+        riposteBonusTimer: this.riposteBonusTimer,
+        hp: this.hp,
+        stamina: this.stamina,
+        bossState: (this.duelTarget ?? this.foeHeroes[0])?.state,
+        bossHp: (this.duelTarget ?? this.foeHeroes[0])?.hp,
+        bossMaxHp: (this.duelTarget ?? this.foeHeroes[0])?.maxHp,
+        bossPhase: (this.duelTarget ?? this.foeHeroes[0])?.bossPhase,
+        bossFortitude: (this.duelTarget ?? this.foeHeroes[0])?.fortitude,
+        bossSkill: (this.duelTarget ?? this.foeHeroes[0])?.activeSkill,
+        bossTelegraph: (this.duelTarget ?? this.foeHeroes[0])?.getTelegraph(),
+        bossDist: (this.duelTarget ?? this.foeHeroes[0])?.pos.distanceTo(this.playerPos) ?? -1,
+        gateOpen: this.battlefield?.gateOpen ?? false,
+        gateHp: this.battlefield?.gateHp ?? 0,
+        playerZ: this.playerPos.z,
+        bases: this.battlefield?.bases.map((x) => ({ id: x.id, owner: x.owner, control: Math.round(x.control) })) ?? [],
+        allyOrders: this.army?.getAllySquads().map((s) => ({ name: s.nameZh, order: s.order, cz: Math.round(s.cz * 10) / 10 })) ?? [],
+      }),
+      castStrat: (slot: 0 | 1) => this.castStratagem(slot),
+      applyPreset: (id: string) => {
+        const pr = TACTIC_PRESETS.find((x) => x.id === id);
+        if (pr && this.army) {
+          this.army.applyPreset(pr.apply(this.army.getAllySquads().length), !this.battleStarted);
+          this.army.refreshSandTableOverlay(this.hasForesight());
+        }
+      },
+      getStats: () => ({
+        mode: this.mode,
+        battleId: this.battleId,
+        roleId: this.roleId,
+        weapon: this.getEquippedWeaponLabel(),
+        counts: this.army?.getCounts(),
+        allyMorale: this.army?.allyMorale,
+        foeMorale: this.army?.foeMorale,
+        aiPosture: this.army?.aiPosture,
+        kills: this.kills,
+        parries: this.parries,
+        allyHeroPos: this.allyHeroes[0]?.pos.toArray() ?? null,
+        allyHeroIds: this.allyHeroes.map((h) => h.profile.id),
+        foeHeroPos: this.foeHeroes[0]?.pos.toArray() ?? null,
+        deployMode: this.deployMode,
+        isMounted: this.isMounted,
+        outnumberedMode: Boolean(this.army?.outnumberedMode),
+      }),
+      setDeployMode: (mode: DeployModeId) => {
+        this.setDeployMode(mode, false);
+        this.hud.renderDeployModeChips(this.deployMode, this.battleId);
+        return {
+          deployMode: this.deployMode,
+          counts: this.army?.getCounts(),
+          allyHeroIds: this.allyHeroes.map((h) => h.profile.id),
+          allySquadCount: this.army?.getAllySquads().length ?? 0,
+        };
+      },
+      getDeployMode: () => this.deployMode,
+      getVoiceState: () => this.voice.getDebugState(),
+      triggerVoiceDialogue: (arcKey: string) => this.voice.debugPlayDialogue(arcKey),
+      testBossParryVoice: (heroId: string, streak = 2) => {
+        this.voice.onPlayerParry(heroId, streak, this.buildVoiceContext());
+        return this.voice.getDebugState();
+      },
+      getFoeHeroStats: () =>
+        this.foeHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: h.hp, maxHp: h.maxHp, fort: h.fortitude, alive: h.alive })),
+      renderNow: () => {
+        this.postfx.render(0.016);
+      },
+    };
+  }
+}
+
+async function boot(): Promise<void> {
+  // Preload bundled Noto Serif SC 900-weight glyphs used on 3D fluttering banners & gate plaques
+  // so <canvas> textures paint crisp Chinese calligraphy instead of fallback tofu boxes!
+  try {
+    const bannerChars = '汉刘关张赵曹董吕袁孙马魏蜀吴华夏侯颜良诸葛虎牢关长坂坡官渡乌巢盾戟弩锐铁血誓';
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('900 120px "Noto Serif SC"', bannerChars),
+        document.fonts.load('700 48px "Noto Serif SC"', bannerChars),
+        document.fonts.ready,
+      ]),
+      new Promise((r) => setTimeout(r, 4000)),
+    ]);
+  } catch {
+    // Proceed even if font API is restricted
+  }
+  new ThreeKingdomsGame();
+}
+
+void boot();
