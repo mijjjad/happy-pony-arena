@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>三国 · 铁血誓 | THREE KINGDOMS: IRON VOW</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Subtle vignette & blood damage pulse -->
+      <div id="damage-flash" aria-hidden="true"></div>
+      <div id="parry-flash" aria-hidden="true"></div>
+
+      <!-- ═══════════════════════════════════════════════
+           1. TITLE OVERLAY (Live 3D Guan Yu vs Lu Bu before Hulao Gate)
+           ═══════════════════════════════════════════════ -->
+      <section id="screen-title" class="screen active">
+        <div class="title-topbar">
+          <div class="seal-tag">
+            <span class="cinnabar-seal">汉</span>
+            <span data-i18n="eraTag">东汉末年 · 物理刀剑 × 兵法沙盘</span>
+          </div>
+          <div class="topbar-actions">
+            <button id="btn-lang-title" class="tk-btn ghost sm">中文 / EN</button>
+          </div>
+        </div>
+
+        <div class="title-hero">
+          <div class="title-eyebrow" data-i18n="eyebrow">建安铁誓 · THREE KINGDOMS: IRON VOW</div>
+          <h1 class="title-main" data-i18n="gameTitle">三国 · 铁血誓</h1>
+          <p class="title-lead" data-i18n="titleLead">
+            240Hz 物理挥刃格挡 · 立体沙盘排兵布阵 · 高智商名将单挑与军团攻伐
+          </p>
+          <div class="title-cta-row">
+            <button id="btn-enter-council" class="tk-btn primary lg" data-i18n="enterCouncil">
+              点将布阵 · 出征
+            </button>
+            <button id="btn-quick-battle" class="tk-btn secondary lg" data-i18n="quickBattle">
+              虎牢关即刻开战
+            </button>
+            <button id="btn-open-armory-title" class="tk-btn ghost lg" data-i18n="openArmory">
+              神兵宝库 (53)
+            </button>
+          </div>
+          <div class="title-pills">
+            <span data-i18n="pill1">三大战役：虎牢关 / 长坂坡 / 官渡</span>
+            <span data-i18n="pill2">五大职业 · 六道兵法奇谋</span>
+            <span data-i18n="pill3">百人甲阵 · 破甲断刃</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════
+           2. WAR COUNCIL (Campaign + Class + Weapon Setup over 3D Preview)
+           ═══════════════════════════════════════════════ -->
+      <section id="screen-council" class="screen">
+        <header class="council-header">
+          <button id="btn-council-back" class="tk-btn ghost sm" data-i18n="backTitle">← 返回封面</button>
+          <div class="council-title-block">
+            <span class="cinnabar-seal sm">帅</span>
+            <h2 data-i18n="councilTitle">中军大帐 · 点将议兵</h2>
+          </div>
+          <button id="btn-lang-council" class="tk-btn ghost sm">中文 / EN</button>
+        </header>
+
+        <div class="council-body">
+          <!-- Left Rail: Campaign & Role -->
+          <aside class="lacquer-panel council-left">
+            <div class="panel-sec">
+              <div class="sec-label" data-i18n="selectCampaign">一 · 择选战役（六大史诗）</div>
+              <div id="campaign-list" class="card-stack"></div>
+            </div>
+            <div class="panel-sec">
+              <div class="sec-label" data-i18n="selectRole">二 · 择选职业</div>
+              <div id="role-list" class="role-grid"></div>
+            </div>
+          </aside>
+
+          <!-- Center Stage Window (shows live 3D Guan Yu / battlefield showcase!) -->
+          <div class="council-stage-label">
+            <div id="stage-battle-badge" class="stage-badge">虎牢关之战 · 初平元年</div>
+            <div id="stage-hero-caption" class="stage-caption">关羽 · 汉寿亭侯 率联军列阵关前</div>
+          </div>
+
+          <!-- Right Rail: Loadout Details & Launch -->
+          <aside class="lacquer-panel council-right">
+            <div class="panel-sec">
+              <div class="sec-label" data-i18n="roleDetail">三 · 武将履历与兵械</div>
+              <div id="role-detail-box" class="role-detail-box"></div>
+            </div>
+            <div class="panel-sec">
+              <div class="sec-label-row">
+                <span class="sec-label" data-i18n="selectWeapon">佩兵择选</span>
+                <button id="btn-council-armory" class="tk-link" data-i18n="browseAll53">
+                  浏览 53 柄锻造兵器 →
+                </button>
+              </div>
+              <div id="weapon-quick-list" class="weapon-chips"></div>
+            </div>
+            <div class="panel-sec">
+              <div class="sec-label" data-i18n="stratagemsLabel">随身兵法奇谋 [Q / C]</div>
+              <div id="role-stratagems" class="strat-preview-list"></div>
+            </div>
+            <div class="panel-sec compact-row-sec">
+              <div class="sec-label">四 · 战局难度（推荐铁血）</div>
+              <div id="difficulty-chips" class="scale-chips diff-chips"></div>
+            </div>
+            <div class="panel-sec compact-row-sec">
+              <div class="sec-label-row">
+                <span class="sec-label">五 · 兵力规模</span>
+                <div id="deploy-mode-chips" class="deploy-toggle" title="切换标准/史实阵型 或 纯单骑独闯（0友军 · 1 vs 千军）"></div>
+              </div>
+              <div id="army-scale-chips" class="scale-chips"></div>
+            </div>
+            <div class="council-launch">
+              <button id="btn-go-plan" class="tk-btn primary lg full" data-i18n="goPlan">
+                进入 3D 沙盘布阵
+              </button>
+              <button id="btn-go-fight" class="tk-btn secondary full" data-i18n="goFight">
+                按默认阵型鸣鼓开战
+              </button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════
+           3. 3D SAND-TABLE TACTICAL PLANNING / [TAB] PAUSE
+           ═══════════════════════════════════════════════ -->
+      <section id="screen-planning" class="screen">
+        <div class="plan-top lacquer-bar">
+          <div class="plan-title">
+            <span class="cinnabar-seal sm">阵</span>
+            <div>
+              <div id="plan-heading" class="plan-h">战前沙盘布阵</div>
+              <div id="plan-sub" class="plan-s">
+                点击下方军阵编号 · 左键点选地形下达目标位 · Q/E 可调动视角 · 滚轮缩放
+              </div>
+            </div>
+          </div>
+          <div class="plan-presets" id="plan-preset-btns"></div>
+          <div id="plan-foresight-pill" class="foresight-pill hidden">
+            军师洞察：已标示敌军 AI 迂回路线（红箭）
+          </div>
+        </div>
+
+        <div class="plan-bottom lacquer-bar">
+          <div class="plan-squads" id="plan-squad-strip"></div>
+          <div class="plan-controls">
+            <div class="ctrl-group">
+              <span class="ctrl-tag" data-i18n="orderTag">军令</span>
+              <div id="plan-order-btns" class="btn-row"></div>
+            </div>
+            <div class="ctrl-group">
+              <span class="ctrl-tag" data-i18n="formTag">阵型</span>
+              <div id="plan-form-btns" class="btn-row"></div>
+            </div>
+          </div>
+          <button id="btn-plan-start" class="tk-btn primary lg" data-i18n="soundDrums">
+            鸣鼓开战 [TAB]
+          </button>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════
+           4. IN-BATTLE AAA HUD (Ultra-clean edge telemetry)
+           ═══════════════════════════════════════════════ -->
+      <section id="screen-hud" class="screen">
+        <!-- Top Balance & Dual Morale -->
+        <div class="hud-top">
+          <div class="hud-battle-bar lacquer-bar">
+            <div class="side-block ally">
+              <span class="side-flag ally" id="hud-ally-name">联军</span>
+              <strong id="hud-ally-count">60</strong>
+              <div class="morale-mini">
+                <div id="hud-ally-morale-fill" class="morale-fill ally" style="width: 84%"></div>
+              </div>
+              <span id="hud-ally-morale-txt" class="morale-num">84</span>
+            </div>
+
+            <div class="tug-wrap">
+              <div id="hud-battle-label" class="battle-mini-title">虎牢关之战</div>
+              <div class="tug-track">
+                <div id="hud-tug-ally" class="tug-ally" style="width: 50%"></div>
+                <div id="hud-tug-foe" class="tug-foe" style="width: 50%"></div>
+              </div>
+              <div id="hud-ai-posture" class="posture-tag">敌帅阵势：推进试探</div>
+            </div>
+
+            <div class="side-block foe">
+              <span id="hud-foe-morale-txt" class="morale-num">84</span>
+              <div class="morale-mini">
+                <div id="hud-foe-morale-fill" class="morale-fill foe" style="width: 84%"></div>
+              </div>
+              <strong id="hud-foe-count">60</strong>
+              <span class="side-flag foe" id="hud-foe-name">西凉军</span>
+            </div>
+          </div>
+
+          <!-- Named Enemy General Boss Strip (auto-focuses nearest live boss/officer) -->
+          <!-- Compact Siege Objective & 3 Stronghold Base Indicators (外 / 门 / 城) -->
+          <div id="hud-siege-strip" class="siege-strip">
+            <span id="hud-diff-badge" class="diff-badge iron">铁血</span>
+            <span id="siege-act-badge" class="siege-act-badge">一幕·关前</span>
+            <div class="siege-bases">
+              <span id="base-dot-outer" class="base-dot foe" title="前锋据点">外</span>
+              <span class="base-link"></span>
+              <span id="base-dot-gate" class="base-dot foe" title="关门要隘">门</span>
+              <span class="base-link"></span>
+              <span id="base-dot-citadel" class="base-dot foe" title="内城帅旗">城</span>
+            </div>
+            <span id="siege-obj-text" class="siege-obj-text">夺取前锋据点 · 步卒先登</span>
+            <span id="siege-gate-badge" class="siege-gate-badge">城门 100%</span>
+          </div>
+          <!-- Subtle Han Direction Guide Arrow + Distance -->
+          <div id="hud-obj-compass" class="obj-compass hidden">
+            <span id="obj-compass-arrow" class="obj-arrow">▲</span>
+            <span id="obj-compass-txt">前锋据点 · 24m</span>
+          </div>
+
+          <div id="hud-boss-card" class="boss-card hidden">
+            <div class="boss-head">
+              <div class="boss-name-wrap">
+                <span class="cinnabar-seal xs">敌将</span>
+                <span id="boss-name">吕布</span>
+                <span id="boss-phase-tag" class="boss-phase-tag">一阶</span>
+                <span id="boss-mount-tag" class="boss-mount-tag hidden">骑乘·赤兔</span>
+                <span id="boss-epithet" class="boss-epithet">飞将 · 温侯</span>
+              </div>
+              <div class="armor-diamonds" title="可破坏护甲部位：头盔 / 胸甲 / 左肩 / 右肩">
+                <span id="az-helm" class="az-pip intact" data-tip="盔">盔</span>
+                <span id="az-cuirass" class="az-pip intact" data-tip="胸">胸</span>
+                <span id="az-lPauldron" class="az-pip intact" data-tip="左">左</span>
+                <span id="az-rPauldron" class="az-pip intact" data-tip="右">右</span>
+              </div>
+              <span id="boss-dist" class="boss-dist">12m</span>
+            </div>
+            <div class="boss-hp-track">
+              <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
+            </div>
+            <div class="boss-fort-track" title="外功护体 — 弹反/盾撞/无双击碎后可重斩处决">
+              <div id="boss-fort-fill" class="boss-fort-fill" style="width: 100%"></div>
+            </div>
+            <div id="boss-horse-track" class="boss-horse-track hidden" title="坐骑架势 — 完美盾反或冲锋骑枪击碎可【斩马落鞍】！">
+              <div id="boss-horse-fill" class="boss-horse-fill" style="width: 100%"></div>
+            </div>
+            <div id="boss-intent" class="boss-intent">沉着试探 · 伺机出刃</div>
+          </div>
+
+          <!-- Legendary General Signature Art Callout Banner -->
+          <div id="hud-skill-banner" class="hud-skill-banner hidden"></div>
+
+          <!-- Tactical Alert Feed (non-blocking thin banner) -->
+          <div id="hud-alert" class="hud-alert hidden"></div>
+        </div>
+
+        <!-- Top-Right Compact Controls (Clean HUD by default — press [K] for key legend, [U] for cinema mode!) -->
+        <div class="hud-topright">
+          <div id="hud-key-pill" class="key-pill hidden">
+            <span><b>LMB</b> 重挥</span>
+            <span><b>RMB</b> 突刺/骑枪</span>
+            <span><b>E</b> 格挡/盾反</span>
+            <span><b>Z</b> 无双技</span>
+            <span><b>R</b> 水墨奥义</span>
+            <span><b>H</b> 唤马/下马</span>
+            <span><b>G</b> 视角回正/振血</span>
+            <span><b>[ ]</b> 换兵</span>
+            <span><b>F</b> 锁定</span>
+            <span><b>SPACE</b> 垫步</span>
+            <span><b>SHIFT</b> 冲刺/下蹲</span>
+            <span><b>X</b> 半剑</span>
+            <span><b>T</b> 慢镜</span>
+            <span><b>U</b> 映画净屏</span>
+            <span><b>TAB</b> 沙盘</span>
+          </div>
+          <div class="hud-icon-row">
+            <button id="btn-hud-plan" class="tk-btn ghost xs">沙盘</button>
+            <button id="btn-hud-horse" class="tk-btn ghost xs" title="吹哨召唤名驹骑战 / 下马 [H]">唤马 [H]</button>
+            <button id="btn-hud-duel" class="tk-btn ghost xs">单挑 [V]</button>
+            <button id="btn-hud-armory" class="tk-btn ghost xs">换装 [B]</button>
+            <button id="btn-hud-keys" class="tk-btn ghost xs" title="显示 / 隐藏操作键位说明 [K]">键位 [K]</button>
+            <button id="btn-hud-feel" class="tk-btn ghost xs">手感 [L]</button>
+            <button id="btn-hud-mute" class="tk-btn ghost xs">音效</button>
+            <button id="btn-hud-menu" class="tk-btn ghost xs">大帐</button>
+          </div>
+          <div id="hud-perf-tag" class="perf-tag">千军模拟 0.0ms · 备军 0/0</div>
+        </div>
+
+        <!-- Center Dynamic Feedback: Lock Diamond, Collapsing Parry Ring, Streak, Callout, Battle Cry -->
+        <div id="hud-lock-diamond" class="lock-diamond hidden" aria-hidden="true"></div>
+        <div id="hud-parry-cue" class="parry-cue" style="opacity:0" aria-hidden="true">
+          <div id="hud-parry-cue-text" class="parry-cue-text">迎刃弹反</div>
+        </div>
+        <div id="hud-streak-badge" class="streak-badge hidden"></div>
+        <div id="hud-callout" class="hud-callout hidden"></div>
+        <div id="hud-cry" class="hud-cry hidden"></div>
+        <div id="hud-lock-hint" class="lock-hint hidden">
+          移动鼠标即可物理挥刃与迎刃弹反 · 点击锁定鼠标 · <b>LMB</b> 重挥 · <b>RMB</b> 突刺 · <b>[E]</b> 盾反 · <b>[F]</b> 锁定 · <b>[TAB]</b> 沙盘
+        </div>
+        <div id="hud-crosshair" class="crosshair" aria-hidden="true">
+          <span class="ch-dot"></span>
+        </div>
+
+        <!-- Optional Feel Tuning Lab Drawer [L] -->
+        <aside id="feel-lab" class="feel-lab lacquer-panel hidden">
+          <div class="fl-head">
+            <span>物理手感微调 [L]</span>
+            <button id="btn-close-feel" class="tk-btn ghost xs">关闭</button>
+          </div>
+          <label class="fl-row"><span>肌肉扭矩</span><input id="sl-torque" type="range" min="0.6" max="1.6" step="0.05" value="1.0"><b id="val-torque">1.00</b></label>
+          <label class="fl-row"><span>兵刃惯量</span><input id="sl-inertia" type="range" min="0.5" max="1.7" step="0.05" value="1.0"><b id="val-inertia">1.00</b></label>
+          <label class="fl-row"><span>收刀制动</span><input id="sl-brake" type="range" min="0.6" max="0.95" step="0.01" value="0.80"><b id="val-brake">0.80</b></label>
+          <label class="fl-row"><span>随挥惯性</span><input id="sl-carry" type="range" min="0.0" max="1.8" step="0.05" value="1.0"><b id="val-carry">1.00</b></label>
+          <label class="fl-row"><span>鼠标灵敏</span><input id="sl-sens" type="range" min="0.5" max="2.0" step="0.05" value="1.0"><b id="val-sens">1.00</b></label>
+          <label class="fl-row"><span>战术慢镜</span><input id="sl-chronos" type="range" min="0.15" max="0.85" step="0.05" value="0.34"><b id="val-chronos">0.34x</b></label>
+          <label class="fl-row"><span>弹反慢镜</span><input id="sl-slowmo" type="range" min="0.06" max="0.45" step="0.02" value="0.10"><b id="val-slowmo">0.10x</b></label>
+          <button id="btn-reset-feel" class="tk-btn ghost xs" style="width:100%;margin-top:4px">重置默认手感</button>
+        </aside>
+
+        <!-- Bottom-Left Minimap -->
+        <div class="hud-minimap-wrap lacquer-panel">
+          <canvas id="minimap-canvas" width="164" height="164"></canvas>
+          <div class="minimap-foot">
+            <span id="mm-cam-label">第一人称</span>
+            <span class="mm-compass">北 · 关隘</span>
+          </div>
+        </div>
+
+        <!-- Subtle 1-line cinema voice subtitle (no card/portrait; hides automatically with [U]) -->
+        <div id="voice-subtitle" class="voice-subtitle" aria-live="polite"></div>
+
+        <!-- Bottom-Center Player Vitals + Stratagems + Compact Squad Strip -->
+        <div class="hud-bottom-center">
+          <!-- Close-range interactive closed gate bar prompt -->
+          <div id="hud-gate-prompt" class="gate-prompt hidden">
+            <div class="gp-top"><span id="gp-title">虎牢关城门</span><span id="gp-pct">100%</span></div>
+            <div class="gp-track"><div id="gp-fill" class="gp-fill" style="width:100%"></div></div>
+            <div class="gp-hint">挥刃直劈门板 · 斩爆红色火油坛 · 或按 [Z] 无双轰门</div>
+          </div>
+          <div id="hud-squad-strip" class="hud-squad-strip"></div>
+          <div class="hud-vitals lacquer-bar">
+            <div class="strat-slot" id="strat-q-btn">
+              <span class="strat-key">Q</span>
+              <span class="strat-glyph" id="strat-q-glyph">矢</span>
+              <span class="strat-name" id="strat-q-name">火矢齐射</span>
+              <span class="strat-cd" id="strat-q-cd"></span>
+            </div>
+
+            <div class="vitals-bars">
+              <div class="vital-row">
+                <span class="vl">气血</span>
+                <div class="vtrack"><div id="hp-fill" class="vfill hp" style="width: 100%"></div></div>
+                <span id="hp-val" class="vv">180</span>
+              </div>
+              <div class="vital-row">
+                <span class="vl">体力</span>
+                <div class="vtrack"><div id="stam-fill" class="vfill stam" style="width: 100%"></div></div>
+                <span id="stam-val" class="vv">100</span>
+              </div>
+              <div class="vital-row">
+                <span class="vl">斗气</span>
+                <div class="vtrack"><div id="brave-fill" class="vfill brave" style="width: 45%"></div></div>
+                <span id="brave-val" class="vv">45</span>
+              </div>
+            </div>
+
+            <div class="strat-slot" id="strat-e-btn">
+              <span class="strat-key">C</span>
+              <span class="strat-glyph" id="strat-e-glyph">鼓</span>
+              <span class="strat-name" id="strat-e-name">擂鼓振军</span>
+              <span class="strat-cd" id="strat-e-cd"></span>
+            </div>
+
+            <div class="strat-slot musou-slot" id="strat-z-btn" title="消耗60斗气释放武器专属无双技（可破除敌将红光霸体与城门！）">
+              <span class="strat-key">Z</span>
+              <span class="strat-glyph">双</span>
+              <span class="strat-name" id="strat-z-name">无双斩</span>
+              <span class="strat-cd" id="strat-z-cd"></span>
+            </div>
+
+            <div class="strat-slot ougi-slot" id="strat-r-btn" title="敌将真正残血(≤32%/主将≤28%)免费必杀处决；非残血时满85斗气可重创敌将！">
+              <span class="strat-key">R</span>
+              <span class="strat-glyph">斩</span>
+              <span class="strat-name" id="strat-r-name">水墨奥义</span>
+              <span class="strat-cd" id="strat-r-cd"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cavalry charge radial wind speed lines + mounted status pill -->
+        <div id="hud-speed-lines" class="speed-lines"></div>
+        <div id="hud-horse-pill" class="horse-pill hidden">
+          <div class="hpill-top">
+            <span id="horse-name-zh" class="hpill-name">赤兔 ↑顺向</span>
+            <span id="horse-speed-val" class="hpill-spd">0.0 m/s · 1.0x</span>
+          </div>
+          <div class="hpill-track"><div id="horse-hp-fill" class="hpill-fill" style="width:100%"></div></div>
+          <div id="horse-sub-txt" class="hpill-sub">WASD 控马 · 按住 RMB 骑枪冲锋 · [G] 回正 · [H] 下马</div>
+        </div>
+
+        <!-- Pulsing [R] Execution Deathblow Prompt (Sekiro / CoD style!) -->
+        <div id="hud-exec-prompt" class="exec-prompt hidden">
+          <span class="ep-key">R</span>
+          <div class="ep-text">
+            <strong id="ep-title">水墨奥义 · 残血必杀！</strong>
+            <span id="ep-sub">免费时停斩首 · 必杀敌将 · 触发专属 3D 终结演出</span>
+          </div>
+        </div>
+
+        <!-- Blade Clash (锷迫り合い) Slow-Mo Struggle Meter -->
+        <div id="hud-clash-meter" class="clash-meter hidden">
+          <div class="cm-label">拼刀角力 · 狂甩鼠标压崩敌将！</div>
+          <div class="cm-track">
+            <div id="cm-fill" class="cm-fill" style="width:50%"></div>
+            <div class="cm-center"></div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Physical Blade Stance Compass + Telemetry -->
+        <div class="hud-blade-wrap lacquer-panel">
+          <canvas id="stance-canvas" width="96" height="96"></canvas>
+          <div class="blade-meta">
+            <div id="hud-weapon-name" class="bw-name">青龙偃月刀</div>
+            <div class="bw-stats">
+              <span>斩 <b id="hud-kills">0</b></span>
+              <span>反 <b id="hud-parries">0</b></span>
+              <span id="hud-measure" class="bw-measure">—</span>
+            </div>
+            <div class="bw-telem">
+              <span><b id="hud-tip-spd">0.0</b>m/s</span>
+              <span><b id="hud-ke">0</b>J</span>
+              <span id="hud-timescale">1.00x</span>
+            </div>
+            <div class="bw-dur-track"><div id="hud-blade-dur-fill" class="bw-dur-fill" style="width:100%"></div></div>
+            <div id="hud-parry-state" class="bw-state">自由挥刃</div>
+            <div id="hud-mode-tags" class="bw-tags">锁定 · 慢镜</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════════════════════════════════════
+           5. 53-WEAPON FORGE ARMORY DRAWER
+           ═══════════════════════════════════════════════ -->
+      <aside id="armory-drawer" class="armory-drawer hidden">
+        <div class="armory-head">
+          <div>
+            <h3>神兵武库 · 换装与名录</h3>
+            <p class="armory-sub">9 柄三国名兵 + 53 柄锻造神兵 + 14 位名将甲胄 + 4 款盾牌，点击即刻实装并 3D 展示</p>
+          </div>
+          <button id="btn-armory-close" class="tk-btn ghost sm">关闭 [B]</button>
+        </div>
+        <div id="armory-current-bar" class="armory-current-bar"></div>
+        <div class="armory-tabs" id="armory-tabs"></div>
+        <div class="armory-grid" id="armory-grid"></div>
+      </aside>
+
+      <!-- ═══════════════════════════════════════════════
+           6. VICTORY / DEFEAT OUTCOME MODAL
+           ═══════════════════════════════════════════════ -->
+      <section id="screen-outcome" class="screen">
+        <div class="outcome-card lacquer-panel">
+          <div id="outcome-seal" class="cinnabar-seal xl">胜</div>
+          <h2 id="outcome-title" class="outcome-title">大获全胜 · 威震华夏</h2>
+          <p id="outcome-sub" class="outcome-sub">虎牢关敌阵溃散，主将伏诛</p>
+          <div id="outcome-stats" class="outcome-stats"></div>
+          <div class="outcome-actions">
+            <button id="btn-out-checkpoint" class="tk-btn primary lg hidden">从关门据点重整再战</button>
+            <button id="btn-out-replay" class="tk-btn primary lg">再战此关</button>
+            <button id="btn-out-next" class="tk-btn secondary lg">下一战役</button>
+            <button id="btn-out-council" class="tk-btn ghost lg">返回中军大帐</button>
+          </div>
+        </div>
+      </section>
+      <!-- ═══════════════════════════════════════════════
+           7. AAA 3D EXECUTION CINEMATIC & INK-WASH OUGI CARD OVERLAY
+           ═══════════════════════════════════════════════ -->
+      <div id="ougi-overlay" class="ougi-overlay hidden">
+        <!-- Kurosawa / Sin-City high-contrast monochrome black-crimson impact grade -->
+        <div id="ougi-mono-grade" class="ougi-mono-grade"></div>
+
+        <!-- 2.35:1 Cinema Widescreen Letterbox Bars -->
+        <div class="ougi-bar top"></div>
+        <div class="ougi-bar bottom"></div>
+
+        <!-- Subtle classical chapter stamp during the 3D execution shots -->
+        <div id="ougi-shot-caption" class="ougi-shot-caption"></div>
+
+        <!-- Full-bleed Naruto-Mobile style bespoke Chinese Sumi-e Ougi Finisher Card! -->
+        <div id="ougi-card-wrap" class="ougi-card-wrap">
+          <img id="ougi-card-img" class="ougi-card-img" alt="水墨奥义终结图" />
+          <div class="ougi-paper-vignette"></div>
+          <div class="ougi-callig-panel">
+            <div id="ougi-sub" class="ougi-sub">水墨绝杀 · 偃月断魂</div>
+            <div class="ougi-title-row">
+              <h1 id="ougi-title" class="ougi-title">青龙破阵</h1>
+              <div id="ougi-seal" class="ougi-seal">武圣</div>
+            </div>
+          </div>
+          <!-- Classic Naruto-Mobile style quote ribbon along bottom -->
+          <div class="ougi-quote-bar">
+            <span id="ougi-quote-speaker" class="ougi-q-speaker">关羽</span>
+            <span id="ougi-quote-text" class="ougi-q-text">「插标卖首之徒，也敢在关某面前放肆！」</span>
+          </div>
+        </div>
+
+        <!-- Real-time HTML5 Canvas for splashing crimson blood, wet sumi-e ink strokes & floating gold leaf -->
+        <canvas id="ougi-ink-canvas" class="ougi-ink-canvas"></canvas>
+
+        <button id="btn-ougi-skip" class="ougi-skip-btn">跳过 [SPACE]</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

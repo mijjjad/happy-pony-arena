@@ -1,0 +1,560 @@
+import * as THREE from 'three';
+import { buildWeapon, getWeapon, allWeapons } from '@swordsmith/index.js';
+import type { SwordsmithSpec, BuiltSwordsmithWeapon } from '@swordsmith/index.js';
+import { WEAPON_SPECS } from './specs.ts';
+import type { WeaponId, WeaponSpec } from './specs.ts';
+import type { TKMaterialBank } from '../scene/tkMaterials.ts';
+
+/**
+ * Bridges `sword-arena`'s 240Hz physics blade system directly to the 53-weapon
+ * `swordsmith` forged cold-weapon library (`../swordsmith/src/index.js`), plus
+ * bespoke hero-grade models for iconic Three Kingdoms weapons absent from the
+ * generic list (Sky Piercer 方天画戟, Serpent Spear 丈八蛇矛, Han Repeating
+ * Crossbow 诸葛连弩, and Han Lacquered War Shield 玄铁漆盾).
+ *
+ * Coordinate convention expected by `main.ts` & `heroDuelAI.ts`:
+ *   - root origin = main hand grip point
+ *   - +Y = toward weapon blade tip
+ *   - +Z = cutting edge forward
+ *   - `bladeBaseMarker` & `bladeTipMarker` give exact world-space segment endpoints for
+ *     3D closest-segment blade-clash detection and swept hit tests!
+ */
+
+export interface TKWeaponRig {
+  root: THREE.Group;
+  bladeBaseMarker: THREE.Object3D;
+  bladeTipMarker: THREE.Object3D;
+  sweetSpotMarker: THREE.Object3D;
+  spec: WeaponSpec;
+  swordsmithRef: BuiltSwordsmithWeapon | null;
+  shieldGroup: THREE.Group | null;
+  setBloodLevel(level: number): void;
+  update(t: number, dt: number, swingSpeed: number): void;
+  dispose(): void;
+}
+
+/** Build authentic Han Dynasty double-crescent Sky Piercer halberd (方天画戟) */
+function buildFangtianHalberd(mats: TKMaterialBank): THREE.Group {
+  const g = new THREE.Group();
+
+  // Dark lacquered ironwood octagonal shaft (grip pivot at y=0, total length ~2.25m)
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.019, 2.05, 8), mats.lacquerTimber);
+  shaft.position.y = 0.56;
+  shaft.castShadow = true;
+  g.add(shaft);
+
+  // Leather spiral grip wrap bands
+  for (let i = 0; i < 8; i++) {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.020, 0.004, 6, 12), mats.darkLeather);
+    band.rotation.x = Math.PI * 0.5 + 0.14;
+    band.position.y = -0.18 + i * 0.055;
+    g.add(band);
+  }
+
+  // Heavy bronze butt spike (鐏)
+  const butt = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.13, 8), mats.agedBronze);
+  butt.rotation.x = Math.PI;
+  butt.position.y = -0.52;
+  g.add(butt);
+
+  // Sculpted dragon-collar socket at base of head
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.024, 0.16, 10), mats.agedBronze);
+  collar.position.y = 1.48;
+  g.add(collar);
+  const ringTop = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.009, 8, 14), mats.brightGold);
+  ringTop.rotation.x = Math.PI * 0.5;
+  ringTop.position.y = 1.54;
+  g.add(ringTop);
+
+  // Flowing crimson horsehair tassel collar
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const lock = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.22, 5), mats.crimsonSilk);
+    lock.position.set(Math.cos(a) * 0.032, 1.32, Math.sin(a) * 0.032);
+    lock.rotation.set(Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22);
+    lock.rotation.x += Math.PI;
+    g.add(lock);
+  }
+
+  // Central diamond-section piercing spearhead
+  const spearShape = new THREE.Shape();
+  spearShape.moveTo(0, 0);
+  spearShape.lineTo(0.044, 0.09);
+  spearShape.lineTo(0.032, 0.26);
+  spearShape.lineTo(0, 0.52);
+  spearShape.lineTo(-0.032, 0.26);
+  spearShape.lineTo(-0.044, 0.09);
+  spearShape.closePath();
+  const spearGeo = new THREE.ExtrudeGeometry(spearShape, {
+    depth: 0.012,
+    bevelEnabled: true,
+    bevelThickness: 0.007,
+    bevelSize: 0.006,
+    bevelSegments: 2,
+  });
+  spearGeo.translate(0, 0, -0.006);
+  const spear = new THREE.Mesh(spearGeo, mats.forgedSteel);
+  spear.rotation.y = Math.PI * 0.5;
+  spear.position.y = 1.55;
+  spear.castShadow = true;
+  g.add(spear);
+
+  // Twin sweeping crescent axe-blades (双月牙刃) on +Z and -Z!
+  const crescentShape = new THREE.Shape();
+  crescentShape.moveTo(0.025, 0.02);
+  crescentShape.lineTo(0.09, 0.04);
+  crescentShape.quadraticCurveTo(0.18, 0.16, 0.11, 0.28); // sharp upper horn
+  crescentShape.quadraticCurveTo(0.24, 0.08, 0.22, -0.10); // sweeping belly cutting edge
+  crescentShape.quadraticCurveTo(0.18, -0.24, 0.09, -0.32); // lower hooking horn
+  crescentShape.quadraticCurveTo(0.12, -0.14, 0.025, -0.06);
+  crescentShape.closePath();
+  const cresGeo = new THREE.ExtrudeGeometry(crescentShape, {
+    depth: 0.006,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  cresGeo.translate(0, 0, -0.003);
+
+  for (const side of [1, -1]) {
+    const blade = new THREE.Mesh(cresGeo, mats.forgedSteel);
+    blade.rotation.y = side === 1 ? -Math.PI * 0.5 : Math.PI * 0.5;
+    blade.position.y = 1.62;
+    blade.castShadow = true;
+    g.add(blade);
+
+    // Ornate bronze mounting bridge + rivets
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.12, 0.085), mats.agedBronze);
+    strut.position.set(0, 1.61, side * 0.05);
+    g.add(strut);
+    const gemDot = new THREE.Mesh(new THREE.OctahedronGeometry(0.015, 0), mats.brightGold);
+    gemDot.position.set(0, 1.61, side * 0.088);
+    g.add(gemDot);
+  }
+
+  return g;
+}
+
+/** Build Zhang Fei's iconic undulating Serpent Spear (丈八蛇矛) */
+function buildSerpentSpear(mats: TKMaterialBank): THREE.Group {
+  const g = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 2.02, 8), mats.hanTimber);
+  shaft.position.y = 0.52;
+  shaft.castShadow = true;
+  g.add(shaft);
+
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.023, 0.44, 10), mats.darkLeather);
+  grip.position.y = 0.04;
+  g.add(grip);
+
+  const butt = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.12, 8), mats.ironLamellar);
+  butt.rotation.x = Math.PI;
+  butt.position.y = -0.54;
+  g.add(butt);
+
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.024, 0.14, 10), mats.agedBronze);
+  collar.position.y = 1.46;
+  g.add(collar);
+
+  // Undulating sinuous flame-shaped blade (蛇形曲刃)
+  const sh = new THREE.Shape();
+  const segs = 24;
+  const blen = 0.56;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const w = Math.sin((1 - t * 0.85) * Math.PI * 0.5) * 0.040 * (1 - t * 0.88);
+    const wave = Math.sin(t * Math.PI * 4.5) * 0.026 * (1 - t * 0.65);
+    const y = t * blen;
+    if (i === 0) sh.moveTo(wave + w, y);
+    else sh.lineTo(wave + w, y);
+  }
+  for (let i = segs; i >= 0; i--) {
+    const t = i / segs;
+    const w = Math.sin((1 - t * 0.85) * Math.PI * 0.5) * 0.040 * (1 - t * 0.88);
+    const wave = Math.sin(t * Math.PI * 4.5) * 0.026 * (1 - t * 0.65);
+    sh.lineTo(wave - w, t * blen);
+  }
+  sh.closePath();
+
+  const bGeo = new THREE.ExtrudeGeometry(sh, {
+    depth: 0.010,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  bGeo.translate(0, 0, -0.005);
+  const blade = new THREE.Mesh(bGeo, mats.forgedSteel);
+  blade.rotation.y = Math.PI * 0.5;
+  blade.position.y = 1.52;
+  blade.castShadow = true;
+  g.add(blade);
+
+  // Red silk war tassel
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const t = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.20, 5), mats.crimsonSilk);
+    t.position.set(Math.cos(a) * 0.03, 1.32, Math.sin(a) * 0.03);
+    t.rotation.x = Math.PI;
+    g.add(t);
+  }
+  return g;
+}
+
+/** Build authentic Han Dynasty Zhuge Repeating Crossbow (诸葛连弩) */
+function buildHanCrossbow(mats: TKMaterialBank): THREE.Group {
+  const g = new THREE.Group();
+  // Oriented with +Y pointing forward along barrel so it aligns with weapon grip convention
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.72, 0.068), mats.lacquerTimber);
+  stock.position.set(0, 0.28, 0);
+  stock.castShadow = true;
+  g.add(stock);
+
+  // Top sliding wooden bolt magazine (箭匣)
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.34, 0.095), mats.hanTimber);
+  mag.position.set(0, 0.22, 0.072);
+  g.add(mag);
+
+  // Bronze lock & Han trigger housing (青铜弩机)
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.11, 0.088), mats.agedBronze);
+  lock.position.set(0, 0.04, 0.015);
+  g.add(lock);
+
+  // Curved composite horn-and-wood bow prod (弩臂)
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.44, 0.44, 0.02),
+    new THREE.Vector3(-0.22, 0.57, 0.02),
+    new THREE.Vector3(0, 0.61, 0.02),
+    new THREE.Vector3(0.22, 0.57, 0.02),
+    new THREE.Vector3(0.44, 0.44, 0.02),
+  ]);
+  const prod = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.018, 6, false), mats.darkLeather);
+  prod.castShadow = true;
+  g.add(prod);
+
+  // Bowstring drawn back to bronze nut
+  const strPts = [
+    new THREE.Vector3(-0.43, 0.44, 0.02),
+    new THREE.Vector3(0, 0.14, 0.03),
+    new THREE.Vector3(0.43, 0.44, 0.02),
+  ];
+  const strGeo = new THREE.BufferGeometry().setFromPoints(strPts);
+  g.add(new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xd9cdb2 })));
+
+  // Loaded steel-tipped bolt peeking out
+  const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.46, 5), mats.hanTimber);
+  bolt.position.set(0, 0.45, 0.045);
+  g.add(bolt);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.065, 4), mats.forgedSteel);
+  head.position.set(0, 0.69, 0.045);
+  g.add(head);
+
+  return g;
+}
+
+/** Build authentic Han hexagonal / double-curved lacquered war shield (汉代玄铁漆盾) */
+export function buildHanWarShield(mats: TKMaterialBank, colorHex = '#244b3c'): THREE.Group {
+  const g = new THREE.Group();
+  const sh = new THREE.Shape();
+  sh.moveTo(0, 0.42);
+  sh.lineTo(0.24, 0.34);
+  sh.lineTo(0.27, 0);
+  sh.lineTo(0.24, -0.34);
+  sh.lineTo(0, -0.42);
+  sh.lineTo(-0.24, -0.34);
+  sh.lineTo(-0.27, 0);
+  sh.lineTo(-0.24, 0.34);
+  sh.closePath();
+
+  const bodyGeo = new THREE.ExtrudeGeometry(sh, {
+    depth: 0.026,
+    bevelEnabled: true,
+    bevelThickness: 0.010,
+    bevelSize: 0.010,
+    bevelSegments: 2,
+  });
+  bodyGeo.translate(0, 0, -0.013);
+  const faceMat = mats.makeBrocade(colorHex, '#c8a052', 313).clone();
+  faceMat.roughness = 0.56;
+  faceMat.metalness = 0.22;
+  const body = new THREE.Mesh(bodyGeo, faceMat);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  // Bronze rim trim bars & central spine ridge (盾脊)
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.78, 0.052), mats.agedBronze);
+  g.add(spine);
+  const boss = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 8), mats.agedBronze);
+  boss.scale.set(1, 1.15, 0.48);
+  boss.position.z = 0.022;
+  g.add(boss);
+  const bossRing = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.012, 8, 16), mats.brightGold);
+  bossRing.position.z = 0.022;
+  g.add(bossRing);
+
+  return g;
+}
+
+export type ShieldStyleId = 'buckler' | 'han_lacquer' | 'bronze_tower' | 'none';
+
+export const SHIELD_STYLES: Array<{ id: ShieldStyleId; nameZh: string; nameEn: string; descZh: string }> = [
+  { id: 'buckler', nameZh: '玄铁腕盾', nameEn: 'Iron Wrist Buckler', descZh: '轻巧灵动 · [E] 盾反极快、视野最广' },
+  { id: 'han_lacquer', nameZh: '汉军彩漆盾', nameEn: 'Han Lacquer Shield', descZh: '汉制步战六角盾 · 按住 [E] 稳健格挡箭矢' },
+  { id: 'bronze_tower', nameZh: '鎏金青铜大盾', nameEn: 'Gilded Bronze Shield', descZh: '重甲虎贲御盾 · 霸气金边兽吞盾徽' },
+  { id: 'none', nameZh: '双手无盾', nameEn: 'No Shield (2H)', descZh: '纯净双手持兵 · 仍可 [E] 刀柄弹反震退' },
+];
+
+export function getTierLabelZh(tier: string): string {
+  const map: Record<string, string> = {
+    iron: '百炼玄铁',
+    forged: '名匠锻造',
+    legacy: '传世冷兵',
+    crafted: '精工百炼',
+    arcane: '秘法流光',
+    legend: '传说神兵',
+    chaos: '混沌奇刃',
+    apocalypse: '末世重械',
+  };
+  return map[tier.toLowerCase()] ?? tier;
+}
+
+/** Builds a customizable player offhand shield mesh */
+export function buildShieldByStyle(
+  style: ShieldStyleId,
+  mats: TKMaterialBank,
+  factionColor: string
+): THREE.Group | null {
+  if (style === 'none') return null;
+  if (style === 'han_lacquer') {
+    const sh = buildHanWarShield(mats, factionColor);
+    sh.scale.setScalar(0.56);
+    return sh;
+  }
+  if (style === 'bronze_tower') {
+    const sh = buildHanWarShield(mats, '#4e1a12');
+    const goldRim = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.88, 0.025), mats.brightGold);
+    goldRim.position.z = -0.018;
+    sh.add(goldRim);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 8, 20), mats.brightGold);
+    ring.position.z = 0.032;
+    sh.add(ring);
+    sh.scale.setScalar(0.62);
+    return sh;
+  }
+  // Compact forged iron-and-bronze wrist buckler (玄铁腕盾)
+  const g = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 20), mats.agedBronze);
+  g.add(rim);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.026, 20), mats.ironLamellar);
+  disc.rotation.x = Math.PI * 0.5;
+  g.add(disc);
+  const boss = new THREE.Mesh(
+    new THREE.SphereGeometry(0.068, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    mats.brightGold
+  );
+  boss.rotation.x = -Math.PI * 0.5;
+  boss.position.z = -0.012;
+  g.add(boss);
+  return g;
+}
+
+/** Cache list of historical-friendly extra swordsmith weapons for the Armory browser */
+export function getArmorySwordsmithCatalog(): SwordsmithSpec[] {
+  const preferred = [
+    'dragon-guandao',
+    'guandao',
+    'huan-shou-dao',
+    'jian-moyu',
+    'tang-hengdao',
+    'yanlingdao',
+    'yari',
+    'halberd',
+    'viking-bearded-axe',
+    'twin-hooks',
+    'gunbai-tessen',
+    'twin-gold-blades',
+    'damascus-scimitar',
+    'odachi',
+    'iron-longsword',
+    'claymore',
+    'zweihander',
+    'blood-moon',
+    'ember-greatsword',
+    'thunder-fang',
+  ];
+  const all = allWeapons();
+  const seen = new Set<string>();
+  const out: SwordsmithSpec[] = [];
+  for (const id of preferred) {
+    const f = all.find((w) => w.id === id);
+    if (f && !seen.has(f.id)) {
+      seen.add(f.id);
+      out.push(f);
+    }
+  }
+  for (const w of all) {
+    if (!seen.has(w.id)) {
+      seen.add(w.id);
+      out.push(w);
+    }
+  }
+  return out;
+}
+
+/**
+ * Instantiates a high-craft weapon rig by Three Kingdoms `WeaponId` OR direct `swordsmithId` override!
+ */
+export function createTKWeaponRig(
+  weaponId: WeaponId,
+  mats: TKMaterialBank,
+  opts?: { swordsmithOverrideId?: string; shieldColor?: string; forHero?: boolean }
+): TKWeaponRig {
+  const baseSpec = WEAPON_SPECS[weaponId];
+  const root = new THREE.Group();
+  root.name = `weapon-${weaponId}`;
+
+  let swordsmithRef: BuiltSwordsmithWeapon | null = null;
+  let modelGroup: THREE.Group;
+  let actualBladeLen = baseSpec.bladeLength;
+  const spec: WeaponSpec = { ...baseSpec };
+
+  const ssId = opts?.swordsmithOverrideId ?? baseSpec.swordsmithId;
+  const ssSpec = ssId ? getWeapon(ssId) : undefined;
+
+  if (ssSpec) {
+    // Enable glowing rune/lightning/flame/sakura shader FX on exotic forged Armory weapons!
+    const isFancyTier =
+      Boolean(opts?.swordsmithOverrideId) &&
+      ['arcane', 'legend', 'chaos', 'apocalypse'].includes(String(ssSpec.tier || '').toLowerCase());
+    try {
+      swordsmithRef = buildWeapon(ssSpec, { fx: isFancyTier, textures: true });
+    } catch {
+      try {
+        swordsmithRef = buildWeapon(ssSpec, { fx: false, textures: false });
+      } catch {
+        swordsmithRef = null;
+      }
+    }
+  }
+
+  if (ssSpec && swordsmithRef) {
+    // `raw` coordinate system in swordsmith is ALREADY +Y = blade tip, +Z = cutting edge, origin = pommel!
+    const raw = swordsmithRef.raw;
+    const gripMid = Array.isArray(ssSpec.grip) ? (ssSpec.grip[0] + ssSpec.grip[1]) * 0.5 : 0.16;
+    const rawLen = Math.max(0.42, Number.isFinite(swordsmithRef.length) ? swordsmithRef.length : 1.15);
+    const holder = new THREE.Group();
+    const sc = opts?.swordsmithOverrideId
+      ? THREE.MathUtils.clamp(rawLen < 0.65 ? 1.25 : rawLen > 2.25 ? 2.15 / rawLen : 1.0, 0.72, 1.32)
+      : baseSpec.displayScale;
+    raw.position.set(0, -gripMid, 0);
+    // Boost metal reflectance & castShadow on every mesh
+    raw.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = false;
+        const m = mesh.material as THREE.MeshStandardMaterial;
+        if (m && m.isMeshStandardMaterial && m.metalness > 0.5) {
+          m.envMapIntensity = Math.max(m.envMapIntensity || 1.2, 2.0);
+        }
+      }
+    });
+    holder.add(raw);
+    holder.scale.setScalar(sc);
+    modelGroup = holder;
+
+    if (opts?.swordsmithOverrideId) {
+      const tLow = `${ssSpec.type || ''} ${ssSpec.id || ''}`.toLowerCase();
+      const inferredPole =
+        rawLen >= 1.62 ||
+        /polearm|spear|halberd|glaive|guandao|naginata|yari|trident|scythe|lance|guisarme|gun/.test(tLow);
+      const inferredAxe = /axe|hammer|mace|chopper|saw/.test(tLow);
+      const inferredBlade = /dao|katana|tachi|wakizashi|odachi|scimitar|shashka|seax|hook|chakram|chainsaw/.test(tLow);
+      spec.category = inferredPole ? 'polearm' : inferredAxe ? 'axe' : inferredBlade ? 'blade' : 'sword';
+      spec.isRanged = false;
+      spec.withShield = !inferredPole && ssSpec.mass < 2.1;
+      spec.nameZh = ssSpec.name;
+      spec.nameEn = ssSpec.nameEn || ssSpec.id.toUpperCase();
+      spec.massKg = Math.max(0.65, Number.isFinite(ssSpec.mass) ? ssSpec.mass : 1.4);
+      actualBladeLen = THREE.MathUtils.clamp((rawLen - gripMid) * sc, 0.52, 2.05);
+      spec.bladeLength = actualBladeLen;
+      spec.cleaveMultiplier = inferredPole ? 1.32 : inferredAxe ? 1.38 : Math.min(1.35, 0.96 + spec.massKg * 0.11);
+      spec.armorPiercing = inferredAxe ? 0.64 : inferredPole ? 0.54 : 0.44;
+      spec.sweetSpot = inferredPole ? 0.84 : 0.72;
+      spec.inertia = THREE.MathUtils.clamp(spec.massKg * actualBladeLen * actualBladeLen * 0.22, 0.22, 1.45);
+      spec.maxTorque = THREE.MathUtils.clamp(34 + spec.massKg * 7.6, 36, 66);
+      spec.displayScale = sc;
+    }
+  } else if (weaponId === 'fangtian') {
+    modelGroup = buildFangtianHalberd(mats);
+    // v7.0 ergonomics: choke hand grip 0.42m forward toward twin crescent balance point (no longer unwieldy long!)
+    modelGroup.position.y = -0.42;
+    actualBladeLen = 1.56;
+  } else if (weaponId === 'serpent_spear') {
+    modelGroup = buildSerpentSpear(mats);
+    modelGroup.position.y = -0.22;
+    actualBladeLen = Math.min(actualBladeLen, 1.58);
+  } else if (weaponId === 'crossbow') {
+    modelGroup = buildHanCrossbow(mats);
+  } else {
+    modelGroup = buildFangtianHalberd(mats);
+  }
+
+  root.add(modelGroup);
+
+  // Subtle crimson blood-coat tint strip along the cutting edge
+  const bloodMat = new THREE.MeshStandardMaterial({
+    color: 0x5c060a,
+    roughness: 0.16,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const bloodStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.008, actualBladeLen * 0.42, 0.042),
+    bloodMat
+  );
+  bloodStrip.position.set(0, actualBladeLen * 0.72, 0.012);
+  bloodStrip.visible = !spec.isRanged;
+  root.add(bloodStrip);
+
+  const bladeBaseMarker = new THREE.Object3D();
+  bladeBaseMarker.position.set(0, spec.category === 'polearm' ? actualBladeLen * 0.48 : 0.12, 0);
+  root.add(bladeBaseMarker);
+
+  const bladeTipMarker = new THREE.Object3D();
+  bladeTipMarker.position.set(0, actualBladeLen, 0);
+  root.add(bladeTipMarker);
+
+  const sweetSpotMarker = new THREE.Object3D();
+  sweetSpotMarker.position.set(0, actualBladeLen * spec.sweetSpot, 0);
+  root.add(sweetSpotMarker);
+
+  const shieldGroup = spec.withShield ? buildHanWarShield(mats, opts?.shieldColor ?? '#244b3c') : null;
+
+  return {
+    root,
+    bladeBaseMarker,
+    bladeTipMarker,
+    sweetSpotMarker,
+    spec,
+    swordsmithRef,
+    shieldGroup,
+    setBloodLevel(level: number) {
+      bloodMat.opacity = THREE.MathUtils.clamp(level * 0.62, 0, 0.62);
+    },
+    update(t: number, dt: number, swingSpeed: number) {
+      if (swordsmithRef) {
+        swordsmithRef.update(t, dt, THREE.MathUtils.clamp(swingSpeed / 12, 0, 1));
+      }
+    },
+    dispose() {
+      if (swordsmithRef) swordsmithRef.dispose();
+      bloodStrip.geometry.dispose();
+      bloodMat.dispose();
+    },
+  };
+}

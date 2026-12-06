@@ -1,0 +1,1573 @@
+import {
+  ARMY_SCALE_SPECS,
+  BATTLE_DEFS,
+  DIFFICULTY_SPECS,
+  FORMATION_DEFS,
+  HERO_PROFILES,
+  ORDER_DEFS,
+  ROLE_DEFS,
+  STRATAGEM_DEFS,
+  TACTIC_PRESETS,
+  TROOP_DEFS,
+} from '../data/threeKingdoms.ts';
+import type {
+  ArmyScaleId,
+  BattleId,
+  DeployModeId,
+  DifficultyId,
+  FormationId,
+  OrderId,
+  RoleId,
+  StratagemId,
+} from '../data/threeKingdoms.ts';
+import { WEAPON_SPECS } from '../weapons/specs.ts';
+import type { WeaponId } from '../weapons/specs.ts';
+import {
+  getArmorySwordsmithCatalog,
+  getTierLabelZh,
+  SHIELD_STYLES,
+} from '../weapons/threeKingdomsWeapons.ts';
+import type { ShieldStyleId } from '../weapons/threeKingdomsWeapons.ts';
+import type { ArmySystem } from '../battle/armySystem.ts';
+import type { HeroController } from '../combat/heroDuelAI.ts';
+import type { StrongholdBase } from '../scene/tkBattlefield.ts';
+import type { CommanderPlan } from '../battle/tacticalAI.ts';
+import { WARHORSE_LIST, WARHORSE_SPECS } from '../models/tkWarhorse.ts';
+import type { HorseId } from '../models/tkWarhorse.ts';
+import { OUGI_CATALOG } from '../fx/executionCinematic.ts';
+import type { OugiStyleId, OugiStylePref } from '../fx/executionCinematic.ts';
+
+export type ScreenMode = 'title' | 'council' | 'planning' | 'playing' | 'outcome';
+export type Lang = 'zh' | 'en';
+
+export interface HudCallbacks {
+  onSelectBattle: (id: BattleId) => void;
+  onSelectRole: (id: RoleId) => void;
+  onSelectWeapon: (id: WeaponId, customSwordsmithId?: string) => void;
+  onSelectAvatar?: (heroId: string) => void;
+  onSelectShield?: (style: ShieldStyleId) => void;
+  onSelectHorse?: (horseId: HorseId) => void;
+  onSelectArmyScale?: (scaleId: ArmyScaleId) => void;
+  onSelectDeployMode?: (mode: DeployModeId) => void;
+  onSelectDifficulty?: (diffId: DifficultyId) => void;
+  onSelectOugiStyle?: (pref: OugiStylePref) => void;
+  onPreviewOugi?: (style: OugiStyleId) => void;
+  onToggleHorse?: () => void;
+  onTriggerExecution?: () => void;
+  onToggleCameraMode?: () => void;
+  onRespawnCheckpoint?: () => void;
+  onEnterCouncil: () => void;
+  onQuickBattle: () => void;
+  onBackToTitle: () => void;
+  onStartPlanning: () => void;
+  onStartBattle: () => void;
+  onTogglePlanning: () => void;
+  onSelectSquad: (idxOrAll: number | 'all') => void;
+  onIssueOrder: (o: OrderId) => void;
+  onIssueFormation: (f: FormationId) => void;
+  onApplyPreset: (presetId: string) => void;
+  onCastStratagem: (slot: 0 | 1) => void;
+  onCastMusou?: () => void;
+  onChallengeDuel: () => void;
+  onToggleMute: () => void;
+  onReplay: () => void;
+  onNextBattle: () => void;
+  onArmoryToggled: (open: boolean) => void;
+}
+
+const ROLE_BADGE: Record<RoleId, string> = {
+  vanguard: '锋',
+  lancer: '骑',
+  sentinel: '盾',
+  strategist: '谋',
+  archer: '弩',
+};
+
+const STRAT_GLYPH: Record<StratagemId, string> = {
+  war_roar: '啸',
+  breakthrough: '突',
+  iron_wall: '壁',
+  fire_volley: '火',
+  arrow_storm: '矢',
+  drum_rally: '鼓',
+};
+
+export const STRAT_COST: Record<StratagemId, number> = {
+  war_roar: 28,
+  breakthrough: 25,
+  iron_wall: 26,
+  fire_volley: 32,
+  arrow_storm: 30,
+  drum_rally: 20,
+};
+
+const I18N: Record<Lang, Record<string, string>> = {
+  zh: {
+    eraTag: '东汉末年 · 物理刀剑 × 兵法沙盘',
+    eyebrow: '建安铁誓 · THREE KINGDOMS: IRON VOW',
+    gameTitle: '三国 · 铁血誓',
+    titleLead: '240Hz 物理挥刃格挡 · 立体沙盘排兵布阵 · 高智商名将单挑与军团攻伐',
+    enterCouncil: '点将布阵 · 出征',
+    quickBattle: '虎牢关即刻开战',
+    openArmory: '神兵宝库 (53)',
+    pill1: '三大战役：虎牢关 / 长坂坡 / 官渡',
+    pill2: '五大职业 · 六道兵法奇谋',
+    pill3: '百人甲阵 · 破甲断刃',
+    backTitle: '← 返回封面',
+    councilTitle: '中军大帐 · 点将议兵',
+    selectCampaign: '一 · 择选战役',
+    selectRole: '二 · 择选职业',
+    roleDetail: '三 · 武将履历与兵械',
+    selectWeapon: '佩兵择选',
+    browseAll53: '浏览 53 柄锻造兵器 →',
+    stratagemsLabel: '随身兵法奇谋 [Q / C]',
+    goPlan: '进入 3D 沙盘布阵',
+    goFight: '按默认阵型鸣鼓开战',
+    orderTag: '军令',
+    formTag: '阵型',
+    soundDrums: '鸣鼓开战 [TAB]',
+    resumeFight: '恢复激战 [TAB]',
+  },
+  en: {
+    eraTag: 'LATE HAN DYNASTY · PHYSICS MELEE × TACTICAL SANDBOX',
+    eyebrow: 'JIAN’AN OATH · 三国铁血誓',
+    gameTitle: 'IRON VOW',
+    titleLead: '240Hz Physical Blade Combat · 3D Sand-Table Tactics · High-IQ Officer Duels',
+    enterCouncil: 'War Council',
+    quickBattle: 'Quick Battle: Hulao',
+    openArmory: 'Armory (53)',
+    pill1: '3 Battles: Hulao / Changban / Guandu',
+    pill2: '5 Classes · 6 Stratagems',
+    pill3: '120-Soldier Armies · Armor Break',
+    backTitle: '← Title',
+    councilTitle: 'WAR COUNCIL · DEPLOYMENT',
+    selectCampaign: 'I · SELECT BATTLE',
+    selectRole: 'II · SELECT CLASS',
+    roleDetail: 'III · OFFICER DOSSIER',
+    selectWeapon: 'PRIMARY WEAPON',
+    browseAll53: 'Browse all 53 forged arms →',
+    stratagemsLabel: 'STRATAGEMS [Q / C]',
+    goPlan: 'Enter 3D Sand-Table',
+    goFight: 'Sound Drums — Charge!',
+    orderTag: 'ORDER',
+    formTag: 'FORM',
+    soundDrums: 'BEGIN BATTLE [TAB]',
+    resumeFight: 'RESUME [TAB]',
+  },
+};
+
+const POSTURE_LABEL: Record<CommanderPlan['posture'], { zh: string; en: string }> = {
+  hold_pass: { zh: '敌帅阵势：据关固守', en: 'AI: HOLDING PASS' },
+  advance_line: { zh: '敌帅阵势：推进试探', en: 'AI: ADVANCING LINE' },
+  double_envelop: { zh: '敌帅阵势：两翼包抄', en: 'AI: DOUBLE ENVELOP' },
+  all_out_charge: { zh: '敌帅阵势：全军猛攻', en: 'AI: ALL-OUT CHARGE' },
+  rally_defense: { zh: '敌帅阵势：收缩重整', en: 'AI: RALLYING CENTER' },
+};
+
+function el<T extends HTMLElement = HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+export class ThreeKingdomsHUD {
+  lang: Lang = 'zh';
+  mode: ScreenMode = 'title';
+  armoryOpen = false;
+  private armoryTab = 'tk';
+  private currentAvatarHero = 'guanyu';
+  private currentShieldStyle: ShieldStyleId = 'buckler';
+  private currentHorseId: HorseId = 'chitu';
+  private currentOugiPref: OugiStylePref = 'auto';
+  private cb: HudCallbacks;
+
+  private alertTimer = 0;
+  private calloutTimer = 0;
+  private skillBannerTimer = 0;
+  private cryTimer = 0;
+  private dmgFlashTimer = 0;
+  private parryFlashTimer = 0;
+
+  private mmCanvas = el<HTMLCanvasElement>('minimap-canvas');
+  private mmCtx = this.mmCanvas.getContext('2d')!;
+  private stCanvas = el<HTMLCanvasElement>('stance-canvas');
+  private stCtx = this.stCanvas.getContext('2d')!;
+
+  private currentBattle: BattleId = 'hulao';
+  private currentRole: RoleId = 'vanguard';
+  private currentWeapon: WeaponId = 'guandao';
+  private currentCustomSw: string | undefined;
+
+  constructor(cb: HudCallbacks) {
+    this.cb = cb;
+    this.bindStaticButtons();
+    this.applyI18n();
+  }
+
+  private bindStaticButtons(): void {
+    el('btn-lang-title').addEventListener('click', () => this.toggleLang());
+    el('btn-lang-council').addEventListener('click', () => this.toggleLang());
+
+    el('btn-enter-council').addEventListener('click', () => this.cb.onEnterCouncil());
+    el('btn-quick-battle').addEventListener('click', () => this.cb.onQuickBattle());
+    el('btn-open-armory-title').addEventListener('click', () => this.setArmoryOpen(true));
+
+    el('btn-council-back').addEventListener('click', () => this.cb.onBackToTitle());
+    el('btn-council-armory').addEventListener('click', () => this.setArmoryOpen(true));
+    el('btn-go-plan').addEventListener('click', () => this.cb.onStartPlanning());
+    el('btn-go-fight').addEventListener('click', () => this.cb.onStartBattle());
+
+    el('btn-plan-start').addEventListener('click', () => this.cb.onStartBattle());
+
+    el('btn-hud-plan').addEventListener('click', () => this.cb.onTogglePlanning());
+    el('btn-hud-horse')?.addEventListener('click', () => this.cb.onToggleHorse?.());
+    el('btn-hud-duel').addEventListener('click', () => this.cb.onChallengeDuel());
+    el('btn-hud-armory').addEventListener('click', () => this.setArmoryOpen(!this.armoryOpen));
+    document.getElementById('btn-hud-keys')?.addEventListener('click', () => this.toggleKeyLegend());
+    el('btn-hud-mute').addEventListener('click', () => this.cb.onToggleMute());
+    el('btn-hud-menu').addEventListener('click', () => this.cb.onEnterCouncil());
+
+    el('strat-q-btn').addEventListener('click', () => this.cb.onCastStratagem(0));
+    el('strat-e-btn').addEventListener('click', () => this.cb.onCastStratagem(1));
+    el('strat-z-btn')?.addEventListener('click', () => this.cb.onCastMusou?.());
+    el('strat-r-btn')?.addEventListener('click', () => this.cb.onTriggerExecution?.());
+
+    el('btn-armory-close').addEventListener('click', () => this.setArmoryOpen(false));
+    el('armory-drawer').addEventListener('mousedown', (e) => e.stopPropagation());
+    el('armory-drawer').addEventListener('click', (e) => e.stopPropagation());
+
+    el('btn-out-checkpoint')?.addEventListener('click', () => this.cb.onRespawnCheckpoint?.());
+    el('btn-out-replay').addEventListener('click', () => this.cb.onReplay());
+    el('btn-out-next').addEventListener('click', () => this.cb.onNextBattle());
+    el('btn-out-council').addEventListener('click', () => this.cb.onEnterCouncil());
+  }
+
+  toggleKeyLegend(): boolean {
+    const pill = document.getElementById('hud-key-pill');
+    if (!pill) return false;
+    const nowHidden = pill.classList.toggle('hidden');
+    return !nowHidden;
+  }
+
+  toggleCinemaHud(): boolean {
+    const scr = document.getElementById('screen-hud');
+    if (!scr) return false;
+    return scr.classList.toggle('cinema-hud');
+  }
+
+  renderDeployModeChips(activeMode: DeployModeId, battleId: BattleId = this.currentBattle): void {
+    const wrap = document.getElementById('deploy-mode-chips');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const isHist = Boolean(BATTLE_DEFS[battleId]?.historicalHardest);
+    const opts: Array<{ id: DeployModeId; label: string; tip: string; cls: string }> = [
+      {
+        id: 'normal',
+        label: isHist ? '史实·20骑' : '全军合战',
+        tip: isHist
+          ? '史实残阵：你孤身北冲，身后仅留张飞与二十骑断后，无后备援军'
+          : '标准军团合战：率领友军诸营与敌军正面交锋',
+        cls: 'normal',
+      },
+      {
+        id: 'solo',
+        label: '单骑 1v千',
+        tip: '纯孤胆模式：0 友军、0 友将、开局骑马，1 人独闯千军万马！',
+        cls: 'solo',
+      },
+    ];
+    for (const o of opts) {
+      const b = document.createElement('button');
+      b.className = `deploy-pill ${o.cls}${o.id === activeMode ? ' active' : ''}`;
+      b.dataset.deploy = o.id;
+      b.textContent = o.label;
+      b.title = o.tip;
+      b.addEventListener('click', () => {
+        this.renderDeployModeChips(o.id, this.currentBattle);
+        this.cb.onSelectDeployMode?.(o.id);
+      });
+      wrap.appendChild(b);
+    }
+  }
+
+  renderArmyScaleChips(activeScale: ArmyScaleId): void {
+    const wrap = document.getElementById('army-scale-chips');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const order: ArmyScaleId[] = ['smooth', 'grand', 'epic'];
+    for (const id of order) {
+      const sp = ARMY_SCALE_SPECS[id];
+      const b = document.createElement('button');
+      b.className = `scale-chip ${id === activeScale ? 'active' : ''}`;
+      b.dataset.scale = id;
+      b.innerHTML = `<strong>${sp.labelZh}</strong><span>总阵 ${sp.approxTotalZh}</span>`;
+      b.title = sp.descZh;
+      b.addEventListener('click', () => {
+        this.renderArmyScaleChips(id);
+        this.cb.onSelectArmyScale?.(id);
+      });
+      wrap.appendChild(b);
+    }
+  }
+
+  renderDifficultyChips(activeDiff: DifficultyId): void {
+    const wrap = document.getElementById('difficulty-chips');
+    if (wrap) {
+      wrap.innerHTML = '';
+      const order: DifficultyId[] = ['musou', 'iron', 'shura'];
+      const subMap: Record<DifficultyId, string> = {
+        musou: '慢镜·宽松',
+        iron: '真流速·推荐',
+        shura: '无保底·死斗',
+      };
+      for (const id of order) {
+        const sp = DIFFICULTY_SPECS[id];
+        const b = document.createElement('button');
+        b.className = `scale-chip diff-chip diff-${id} ${id === activeDiff ? 'active' : ''}`;
+        b.dataset.diff = id;
+        b.innerHTML = `<strong>${sp.tagZh}</strong><span>${subMap[id]}</span>`;
+        b.title = sp.descZh;
+        b.addEventListener('click', () => {
+          this.renderDifficultyChips(id);
+          this.cb.onSelectDifficulty?.(id);
+        });
+        wrap.appendChild(b);
+      }
+    }
+    const badge = document.getElementById('hud-diff-badge');
+    if (badge) {
+      badge.textContent = DIFFICULTY_SPECS[activeDiff].tagZh;
+      badge.className = `diff-badge ${activeDiff}`;
+    }
+  }
+
+  toggleLang(): void {
+    this.lang = this.lang === 'zh' ? 'en' : 'zh';
+    this.applyI18n();
+    this.renderCouncil(this.currentBattle, this.currentRole, this.currentWeapon, this.currentCustomSw);
+    if (this.armoryOpen) this.renderArmory();
+  }
+
+  private applyI18n(): void {
+    const dict = I18N[this.lang];
+    document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((node) => {
+      const k = node.dataset.i18n!;
+      if (dict[k]) node.textContent = dict[k];
+    });
+  }
+
+  setScreen(mode: ScreenMode, isMidBattlePause = false): void {
+    this.mode = mode;
+    (['title', 'council', 'planning', 'hud', 'outcome'] as const).forEach((s) => {
+      const id = s === 'hud' ? 'screen-hud' : `screen-${s}`;
+      el(id).classList.toggle('active', (s === 'hud' && mode === 'playing') || s === mode);
+    });
+    if (mode === 'planning') {
+      el('plan-heading').textContent = isMidBattlePause
+        ? this.lang === 'zh'
+          ? '战术暂停 · 临阵调兵'
+          : 'TACTICAL PAUSE · RE-DEPLOY'
+        : this.lang === 'zh'
+          ? '战前沙盘布阵'
+          : 'PRE-BATTLE 3D SAND-TABLE';
+      el('btn-plan-start').textContent = isMidBattlePause
+        ? I18N[this.lang].resumeFight
+        : I18N[this.lang].soundDrums;
+    }
+  }
+
+  setArmoryOpen(open: boolean): void {
+    this.armoryOpen = open;
+    el('armory-drawer').classList.toggle('hidden', !open);
+    if (open) this.renderArmory();
+    this.cb.onArmoryToggled(open);
+  }
+
+  setMuteLabel(muted: boolean): void {
+    el('btn-hud-mute').textContent = muted
+      ? this.lang === 'zh' ? '静音' : 'MUTED'
+      : this.lang === 'zh' ? '音效' : 'SFX';
+  }
+
+  setPointerLockHint(show: boolean): void {
+    el('hud-lock-hint').classList.toggle('hidden', !show);
+  }
+
+  renderCouncil(
+    battleId: BattleId,
+    roleId: RoleId,
+    weaponId: WeaponId,
+    customSwordsmithId?: string
+  ): void {
+    this.currentBattle = battleId;
+    this.currentRole = roleId;
+    this.currentWeapon = weaponId;
+    this.currentCustomSw = customSwordsmithId;
+    const zh = this.lang === 'zh';
+
+    // 1. Campaigns
+    const cList = el('campaign-list');
+    cList.innerHTML = '';
+    for (const b of Object.values(BATTLE_DEFS)) {
+      const btn = document.createElement('button');
+      btn.className = `camp-card${b.id === battleId ? ' selected' : ''}`;
+      btn.dataset.battle = b.id;
+      const shortYear = b.yearZh.replace(/^.*公元/, '').replace(/年$/, '');
+      const hardTag = b.historicalHardest
+        ? `<span class="camp-hard-tag">${zh ? '极难' : 'HARD'}</span>`
+        : '';
+      btn.innerHTML = `
+        <div class="camp-top">
+          <span>${zh ? b.nameZh : b.nameEn}${hardTag}</span>
+          <span class="camp-year">${shortYear}</span>
+        </div>
+        <div class="camp-desc">${zh ? (b.historicalHardest ? '孤骑+20骑 vs 虎豹骑' : b.allyFactionZh + ' vs ' + b.foeFactionZh) : b.subtitleEn}</div>
+      `;
+      btn.title = `${b.nameZh} (${b.yearZh}) — ${b.subtitleZh}`;
+      btn.addEventListener('click', () => this.cb.onSelectBattle(b.id));
+      cList.appendChild(btn);
+    }
+
+    // 2. Roles
+    const rList = el('role-list');
+    rList.innerHTML = '';
+    for (const r of Object.values(ROLE_DEFS)) {
+      const btn = document.createElement('button');
+      btn.className = `role-card${r.id === roleId ? ' selected' : ''}`;
+      btn.innerHTML = `
+        <span class="role-badge" style="border-color:${r.accentHex}">${ROLE_BADGE[r.id]}</span>
+        <div>
+          <div class="role-name">${zh ? r.nameZh : r.nameEn}</div>
+          <div class="role-sub">${zh ? r.titleZh : r.titleEn} · HP ${r.maxHp}</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => this.cb.onSelectRole(r.id));
+      rList.appendChild(btn);
+    }
+
+    // 3. Stage captions
+    const bDef = BATTLE_DEFS[battleId];
+    const allyHero = HERO_PROFILES[bDef.allyHero];
+    const foeBoss = HERO_PROFILES[bDef.foeBoss];
+    el('stage-battle-badge').textContent = zh
+      ? `${bDef.nameZh} · ${bDef.yearZh}`
+      : `${bDef.nameEn} · ${bDef.yearZh}`;
+    el('stage-hero-caption').textContent = zh
+      ? `友军名将：${allyHero.nameZh}（${allyHero.titleZh}）  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
+      : `Ally: ${allyHero.nameEn}  VS  Enemy: ${foeBoss.nameEn}`;
+
+    // 4. Role dossier
+    const role = ROLE_DEFS[roleId];
+    el('role-detail-box').innerHTML = `
+      <div class="rd-head">
+        <span class="rd-title">${zh ? role.nameZh : role.nameEn}</span>
+        <span style="color:var(--bronze);font-size:11px">${zh ? role.titleZh : role.titleEn}</span>
+      </div>
+      <div style="color:var(--ink-muted);font-size:11px">${zh ? role.descZh : role.descEn}</div>
+      <div class="rd-passive">${zh ? role.passiveZh : role.passiveEn}</div>
+      <div class="stat-mini-grid">
+        <div class="sm-item">${zh ? '气血' : 'HP'} ${role.maxHp}<div class="sm-bar"><div class="sm-fill" style="width:${(role.maxHp / 185) * 100}%"></div></div></div>
+        <div class="sm-item">${zh ? '护甲' : 'ARMOR'} ${Math.round(role.armorReduction * 100)}%<div class="sm-bar"><div class="sm-fill" style="width:${(role.armorReduction / 0.5) * 100}%"></div></div></div>
+        <div class="sm-item">${zh ? '武勇' : 'MIGHT'} ${Math.round(role.damageMult * 100)}%<div class="sm-bar"><div class="sm-fill" style="width:${(role.damageMult / 1.35) * 100}%"></div></div></div>
+        <div class="sm-item">${zh ? '统御' : 'CMD'} ${role.commandBonusRadius}m<div class="sm-bar"><div class="sm-fill" style="width:${(role.commandBonusRadius / 44) * 100}%"></div></div></div>
+      </div>
+    `;
+
+    // 5. Quick weapons (+ show equipped custom swordsmith weapon badge if active!)
+    const wBox = el('weapon-quick-list');
+    wBox.innerHTML = '';
+    if (customSwordsmithId) {
+      const sw = getArmorySwordsmithCatalog().find((x) => x.id === customSwordsmithId);
+      const badge = document.createElement('button');
+      badge.className = 'w-chip selected custom-sw';
+      badge.textContent = `【神兵】${sw ? sw.name : customSwordsmithId}`;
+      badge.addEventListener('click', () => this.setArmoryOpen(true));
+      wBox.appendChild(badge);
+    }
+    for (const w of Object.values(WEAPON_SPECS)) {
+      const chip = document.createElement('button');
+      const sel = !customSwordsmithId && w.id === weaponId;
+      chip.className = `w-chip${sel ? ' selected' : ''}`;
+      chip.textContent = zh ? w.nameZh : w.nameEn;
+      chip.addEventListener('click', () => this.cb.onSelectWeapon(w.id));
+      wBox.appendChild(chip);
+    }
+
+    // 6. Stratagems preview
+    const sBox = el('role-stratagems');
+    sBox.innerHTML = '';
+    const pair: [StratagemId, StratagemId] = [role.stratagem, role.secondaryStratagem];
+    pair.forEach((sid, idx) => {
+      const st = STRATAGEM_DEFS[sid];
+      const cd = idx === 0 ? role.stratagemCooldown : Math.round(role.stratagemCooldown * 1.15);
+      const div = document.createElement('div');
+      div.className = 'sp-card';
+      div.innerHTML = `
+        <span class="sp-glyph">${STRAT_GLYPH[sid]}</span>
+        <div>
+          <div style="font-weight:700">[${idx === 0 ? 'Q' : 'C'}] ${zh ? st.nameZh : st.nameEn} · <span style="color:var(--bronze)">${STRAT_COST[sid]}${zh ? '斗气' : 'BRV'} / ${cd}s</span></div>
+          <div class="sp-desc">${zh ? st.descZh : st.descEn}</div>
+        </div>
+      `;
+      sBox.appendChild(div);
+    });
+  }
+
+  renderPlanningControls(army: ArmySystem, hasForesight: boolean): void {
+    const zh = this.lang === 'zh';
+    el('plan-foresight-pill').classList.toggle('hidden', !hasForesight);
+
+    // Presets
+    const pRow = el('plan-preset-btns');
+    pRow.innerHTML = '';
+    for (const pr of TACTIC_PRESETS) {
+      const b = document.createElement('button');
+      b.className = 'tk-btn ghost xs';
+      b.textContent = zh ? pr.nameZh : pr.nameEn;
+      b.title = pr.descZh;
+      b.addEventListener('click', () => this.cb.onApplyPreset(pr.id));
+      pRow.appendChild(b);
+    }
+
+    // Squad buttons
+    const sRow = el('plan-squad-strip');
+    sRow.innerHTML = '';
+    const allies = army.getAllySquads();
+    const allSel = allies.length > 0 && allies.every((s) => army.selectedSquadIds.has(s.id));
+    const allBtn = document.createElement('button');
+    allBtn.className = `sq-btn${allSel ? ' selected' : ''}`;
+    allBtn.innerHTML = `<div class="sq-t"><span>[0] ${zh ? '全军' : 'ALL'}</span><span>${allies.reduce((a, s) => a + s.aliveCount, 0)}</span></div><div class="sq-m">${zh ? '统一调度' : 'Select All'}</div>`;
+    allBtn.addEventListener('click', () => this.cb.onSelectSquad('all'));
+    sRow.appendChild(allBtn);
+
+    allies.forEach((sq, idx) => {
+      const sel = army.selectedSquadIds.has(sq.id) && !allSel;
+      const b = document.createElement('button');
+      b.className = `sq-btn${sel ? ' selected' : ''}`;
+      b.innerHTML = `
+        <div class="sq-t"><span>[${idx + 1}] ${zh ? sq.nameZh : sq.nameEn}</span><span>${sq.aliveCount}/${sq.initialCount}</span></div>
+        <div class="sq-m">${zh ? FORMATION_DEFS[sq.formation].shortZh : FORMATION_DEFS[sq.formation].nameEn} · ${zh ? ORDER_DEFS[sq.order].nameZh : ORDER_DEFS[sq.order].nameEn}</div>
+      `;
+      b.addEventListener('click', () => this.cb.onSelectSquad(idx));
+      sRow.appendChild(b);
+    });
+
+    const firstSel = allies.find((s) => army.selectedSquadIds.has(s.id));
+
+    const oRow = el('plan-order-btns');
+    oRow.innerHTML = '';
+    for (const o of Object.values(ORDER_DEFS)) {
+      const b = document.createElement('button');
+      b.className = `tk-btn ghost xs${firstSel?.order === o.id ? ' active' : ''}`;
+      b.textContent = `${o.hotkey} ${zh ? o.nameZh : o.nameEn}`;
+      b.addEventListener('click', () => this.cb.onIssueOrder(o.id));
+      oRow.appendChild(b);
+    }
+
+    const fRow = el('plan-form-btns');
+    fRow.innerHTML = '';
+    for (const f of Object.values(FORMATION_DEFS)) {
+      const b = document.createElement('button');
+      b.className = `tk-btn ghost xs${firstSel?.formation === f.id ? ' active' : ''}`;
+      b.textContent = zh ? f.shortZh : f.nameEn;
+      b.title = f.descZh;
+      b.addEventListener('click', () => this.cb.onIssueFormation(f.id));
+      fRow.appendChild(b);
+    }
+  }
+
+  syncLoadoutState(
+    weaponId: WeaponId,
+    customSw: string | undefined,
+    avatarHero: string,
+    shield: ShieldStyleId,
+    _thirdPerson = false,
+    horseId: HorseId = this.currentHorseId,
+    ougiPref: OugiStylePref = this.currentOugiPref
+  ): void {
+    this.currentWeapon = weaponId;
+    this.currentCustomSw = customSw;
+    this.currentAvatarHero = avatarHero;
+    this.currentShieldStyle = shield;
+    this.currentHorseId = horseId;
+    this.currentOugiPref = ougiPref;
+    if (this.armoryOpen) this.renderArmory();
+  }
+
+  renderArmory(): void {
+    const zh = this.lang === 'zh';
+    const allSw = getArmorySwordsmithCatalog();
+    const rawTiers = Array.from(new Set(allSw.map((x) => x.tier || 'legacy')));
+    const types = ['tk', 'all', 'armor', 'shield', 'horse', 'ougi', ...rawTiers];
+
+    const curBar = document.getElementById('armory-current-bar');
+    if (curBar) {
+      const swObj = this.currentCustomSw ? allSw.find((x) => x.id === this.currentCustomSw) : null;
+      const wLabel = swObj ? swObj.name : WEAPON_SPECS[this.currentWeapon].nameZh;
+      const hObj = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[this.currentAvatarHero];
+      const shObj = SHIELD_STYLES.find((s) => s.id === this.currentShieldStyle) ?? SHIELD_STYLES[0];
+      const hrObj = WARHORSE_SPECS[this.currentHorseId] ?? WARHORSE_SPECS.chitu;
+      curBar.innerHTML = `
+        <span>兵器：<b>${wLabel}</b></span>
+        <span>甲胄：<b>${hObj ? hObj.nameZh : this.currentAvatarHero}</b></span>
+        <span>盾牌：<b>${shObj.nameZh}</b></span>
+        <span>名驹：<b>${hrObj.nameZh}</b></span>
+      `;
+    }
+
+    const tBox = el('armory-tabs');
+    tBox.innerHTML = '';
+    for (const c of types) {
+      const b = document.createElement('button');
+      b.className = `tk-btn ghost xs${this.armoryTab === c ? ' active' : ''}`;
+      b.textContent =
+        c === 'tk'
+          ? zh ? '三国名兵 (9)' : '3K Signature (9)'
+          : c === 'all'
+            ? zh ? `全部神兵 (${allSw.length})` : `All Forged (${allSw.length})`
+            : c === 'armor'
+              ? zh ? `武将甲胄 (${Object.keys(HERO_PROFILES).length})` : `Armor (${Object.keys(HERO_PROFILES).length})`
+              : c === 'shield'
+                ? zh ? '副手盾牌 (4)' : 'Shields (4)'
+                : c === 'horse'
+                  ? zh ? '名驹坐骑 (4)' : 'Warhorses (4)'
+                  : c === 'ougi'
+                    ? zh ? '水墨奥义 (4)' : 'Ougi CG (4)'
+                    : zh ? getTierLabelZh(c) : c;
+      b.addEventListener('click', () => {
+        this.armoryTab = c;
+        this.renderArmory();
+      });
+      tBox.appendChild(b);
+    }
+
+    const grid = el('armory-grid');
+    grid.innerHTML = '';
+    if (this.armoryTab === 'tk') {
+      for (const w of Object.values(WEAPON_SPECS)) {
+        const eq = !this.currentCustomSw && this.currentWeapon === w.id;
+        const item = document.createElement('button');
+        item.className = `arm-item${eq ? ' equipped' : ''}`;
+        item.innerHTML = `
+          <div class="arm-name"><span>${eq ? '【已装】' : ''}${zh ? w.nameZh : w.nameEn}</span><span class="arm-cat">${w.massKg}kg</span></div>
+          <div class="arm-meta">${w.signatureHeroZh} · 刃长 ${w.bladeLength}m · 破甲 ${Math.round(w.armorPiercing * 100)}%</div>
+        `;
+        item.addEventListener('click', () => {
+          this.currentWeapon = w.id;
+          this.currentCustomSw = undefined;
+          this.cb.onSelectWeapon(w.id);
+          this.renderArmory();
+        });
+        grid.appendChild(item);
+      }
+    } else if (this.armoryTab === 'armor') {
+      for (const h of Object.values(HERO_PROFILES)) {
+        const eq = this.currentAvatarHero === h.id;
+        const item = document.createElement('button');
+        item.className = `arm-item${eq ? ' equipped' : ''}`;
+        item.innerHTML = `
+          <div class="arm-name"><span>${eq ? '【已装】' : ''}${h.nameZh} · 战甲</span><span class="arm-cat">${h.titleZh}</span></div>
+          <div class="arm-meta">第一人称战袍袖甲 + [P] 第三人称完整名将 3D 模型</div>
+        `;
+        item.addEventListener('click', () => {
+          this.currentAvatarHero = h.id;
+          this.cb.onSelectAvatar?.(h.id);
+          this.renderArmory();
+        });
+        grid.appendChild(item);
+      }
+    } else if (this.armoryTab === 'shield') {
+      for (const sh of SHIELD_STYLES) {
+        const eq = this.currentShieldStyle === sh.id;
+        const item = document.createElement('button');
+        item.className = `arm-item${eq ? ' equipped' : ''}`;
+        item.innerHTML = `
+          <div class="arm-name"><span>${eq ? '【已装】' : ''}${zh ? sh.nameZh : sh.nameEn}</span><span class="arm-cat">${sh.id === 'none' ? '双手' : '副手'}</span></div>
+          <div class="arm-meta">${sh.descZh}</div>
+        `;
+        item.addEventListener('click', () => {
+          this.currentShieldStyle = sh.id;
+          this.cb.onSelectShield?.(sh.id);
+          this.renderArmory();
+        });
+        grid.appendChild(item);
+      }
+    } else if (this.armoryTab === 'horse') {
+      for (const hr of WARHORSE_LIST) {
+        const eq = this.currentHorseId === hr.id;
+        const item = document.createElement('button');
+        item.className = `arm-item${eq ? ' equipped' : ''}`;
+        item.innerHTML = `
+          <div class="arm-name"><span>${eq ? '【已装】' : ''}${hr.nameZh}</span><span class="arm-cat">${hr.chargeSpeed.toFixed(1)} m/s</span></div>
+          <div class="arm-meta">${hr.titleZh} · 马力 ${hr.maxHp} · ${hr.descZh}（战中按 [H] 唤马）</div>
+        `;
+        item.addEventListener('click', () => {
+          this.currentHorseId = hr.id;
+          this.cb.onSelectHorse?.(hr.id);
+          this.renderArmory();
+        });
+        grid.appendChild(item);
+      }
+    } else if (this.armoryTab === 'ougi') {
+      const autoEq = this.currentOugiPref === 'auto';
+      const autoBtn = document.createElement('button');
+      autoBtn.className = `arm-item${autoEq ? ' equipped' : ''}`;
+      autoBtn.innerHTML = `
+        <div class="arm-name"><span>${autoEq ? '【已装】' : ''}自动匹配专属奥义</span><span class="arm-cat">推荐</span></div>
+        <div class="arm-meta">随当前兵器/甲胄自动演出：偃月刀→青龙破阵 · 亮银枪→游龙贯阵 · 画戟→赤焰旋斩 · 神兵→霸王裂空</div>
+      `;
+      autoBtn.addEventListener('click', () => {
+        this.currentOugiPref = 'auto';
+        this.cb.onSelectOugiStyle?.('auto');
+        this.renderArmory();
+      });
+      grid.appendChild(autoBtn);
+
+      const styleIds: OugiStyleId[] = ['dragon', 'spear', 'crimson', 'overlord'];
+      const descMap: Record<OugiStyleId, string> = {
+        dragon: '铁面抚须 → 拖刀蓄势 → 一刀绝斩 → 黑白血渍断首定格 → 踏步再抚须 → 水墨奥义图',
+        spear: '敌背过肩止步 → 龙胆枪尖特写 → 疾电贯胸 → 血墨定格 → 穿身振枪甩血 → 水墨奥义图',
+        crimson: '魔神俯瞰 → 腾空旋戟 → 裂地天诛 → 黑红雷墨断魂 → 戟指苍穹 → 水墨奥义图',
+        overlord: '执刃对峙 → 剑脊映眸 → 居合裂空（展示当前自选神兵！） → 血墨定格 → 振刃归势',
+      };
+      for (const sid of styleIds) {
+        const m = OUGI_CATALOG[sid];
+        const eq = this.currentOugiPref === sid;
+        const item = document.createElement('div');
+        item.className = `arm-item${eq ? ' equipped' : ''}`;
+        item.style.cursor = 'pointer';
+        item.innerHTML = `
+          <div class="arm-name">
+            <span>${eq ? '【已装】' : ''}${m.titleZh} · ${m.speakerZh}</span>
+            <button class="tk-btn ghost xs ougi-prev-btn" style="padding:1px 8px;font-size:10px;border-color:${m.accentHex};color:${m.accentHex}">试看 CG</button>
+          </div>
+          <div class="arm-meta">${descMap[sid]}</div>
+        `;
+        item.addEventListener('click', (ev) => {
+          if ((ev.target as HTMLElement)?.closest('.ougi-prev-btn')) {
+            ev.stopPropagation();
+            this.setArmoryOpen(false);
+            this.cb.onPreviewOugi?.(sid);
+            return;
+          }
+          this.currentOugiPref = sid;
+          this.cb.onSelectOugiStyle?.(sid);
+          this.renderArmory();
+        });
+        grid.appendChild(item);
+      }
+    } else {
+      const list =
+        this.armoryTab === 'all'
+          ? allSw
+          : allSw.filter((x) => (x.tier || 'legacy') === this.armoryTab);
+      for (const sw of list) {
+        const eq = this.currentCustomSw === sw.id;
+        const item = document.createElement('button');
+        const fancy = ['arcane', 'legend', 'chaos', 'apocalypse'].includes(sw.tier || '');
+        item.className = `arm-item${eq ? ' equipped' : ''}${fancy ? ' fancy-tier' : ''}`;
+        item.innerHTML = `
+          <div class="arm-name"><span>${eq ? '【已装】' : ''}${zh ? sw.name : sw.nameEn || sw.name}</span><span class="arm-cat">${getTierLabelZh(sw.tier || 'legacy')}</span></div>
+          <div class="arm-meta">${sw.type} · ${(sw.mass || 1.4).toFixed(1)}kg${fancy ? ' · 含流光特效' : ''}</div>
+        `;
+        item.addEventListener('click', () => {
+          this.currentCustomSw = sw.id;
+          this.cb.onSelectWeapon(this.currentWeapon, sw.id);
+          this.renderArmory();
+        });
+        grid.appendChild(item);
+      }
+    }
+  }
+
+  pushAlert(zhText: string, enText: string, tone: 'info' | 'warn' | 'good' = 'info', duration = 3.8): void {
+    // Anti-stacking HUD rule: don't pile low-priority alert banners directly underneath an active climax callout!
+    if (this.calloutTimer > 0.8 && tone === 'info') return;
+    const box = el('hud-alert');
+    box.textContent = this.lang === 'zh' ? zhText : enText;
+    box.className = `hud-alert ${tone}`;
+    this.alertTimer = Math.min(duration, 3.8);
+  }
+
+  pushCallout(text: string, color = '#ffe8a8', duration = 1.25): void {
+    // Clear overlapping stale alert / skill banner so enemy faces stay 100% readable!
+    if (this.alertTimer > 0) {
+      this.alertTimer = 0;
+      el('hud-alert').classList.add('hidden');
+    }
+    const box = el('hud-callout');
+    box.textContent = text;
+    box.style.color = color;
+    box.classList.remove('hidden');
+    this.calloutTimer = Math.min(duration, 2.2);
+  }
+
+  pushCry(speaker: string, line: string, duration = 3.2): void {
+    const box = el('hud-cry');
+    box.textContent = `${speaker}：「${line}」`;
+    box.classList.remove('hidden');
+    this.cryTimer = duration;
+  }
+
+  flashDamage(): void {
+    this.dmgFlashTimer = 0.34;
+    el('damage-flash').style.opacity = '1';
+  }
+
+  flashParry(): void {
+    this.parryFlashTimer = 0.24;
+    el('parry-flash').style.opacity = '1';
+  }
+
+  showOutcome(opts: {
+    victory: boolean;
+    battleId: BattleId;
+    kills: number;
+    parries: number;
+    armorBreaks: number;
+    allySurvived: number;
+    foeDefeated: number;
+    elapsedSec: number;
+    hasCheckpoint?: boolean;
+  }): void {
+    const zh = this.lang === 'zh';
+    const cpBtn = document.getElementById('btn-out-checkpoint');
+    if (cpBtn) cpBtn.classList.toggle('hidden', opts.victory || !opts.hasCheckpoint);
+    const b = BATTLE_DEFS[opts.battleId];
+    el('outcome-seal').textContent = opts.victory ? '胜' : '败';
+    el('outcome-seal').style.background = opts.victory ? '#9e261c' : '#3a342e';
+    el('outcome-title').textContent = opts.victory
+      ? zh ? '大获全胜 · 威震华夏' : 'GLORIOUS VICTORY'
+      : zh ? '重伤退守 · 来日再战' : 'DEFEATED — REGROUP';
+    el('outcome-sub').textContent = opts.victory
+      ? zh ? `${b.nameZh}大捷！敌军主将伏诛，余部溃逃。` : `${b.nameEn} won! Enemy forces routed.`
+      : zh ? `${b.nameZh}失利，调整阵型与兵法奇谋再战。` : `${b.nameEn} lost. Adjust tactics and try again.`;
+    const mins = Math.floor(opts.elapsedSec / 60);
+    const secs = Math.floor(opts.elapsedSec % 60);
+    el('outcome-stats').innerHTML = `
+      <div class="os-box"><div class="os-val">${opts.kills}</div><div class="os-lbl">${zh ? '亲手斩敌' : 'Kills'}</div></div>
+      <div class="os-box"><div class="os-val">${opts.parries}</div><div class="os-lbl">${zh ? '完美弹反' : 'Parries'}</div></div>
+      <div class="os-box"><div class="os-val">${opts.armorBreaks}</div><div class="os-lbl">${zh ? '破甲次数' : 'Armor Breaks'}</div></div>
+      <div class="os-box"><div class="os-val">${opts.allySurvived}</div><div class="os-lbl">${zh ? '友军存兵' : 'Allies Alive'}</div></div>
+      <div class="os-box"><div class="os-val">${opts.foeDefeated}</div><div class="os-lbl">${zh ? '歼灭敌军' : 'Foes Down'}</div></div>
+      <div class="os-box"><div class="os-val">${mins}:${secs.toString().padStart(2, '0')}</div><div class="os-lbl">${zh ? '耗时' : 'Duration'}</div></div>
+    `;
+    this.setScreen('outcome');
+  }
+
+  setVoiceSubtitle(speaker: string, zh: string, visible: boolean): void {
+    const box = document.getElementById('voice-subtitle');
+    if (!box) return;
+    if (!visible || !zh) {
+      box.classList.remove('show');
+      return;
+    }
+    // Suppress overlapping silent war-cry toast while real voiced subtitle is on screen!
+    document.getElementById('hud-cry')?.classList.remove('show');
+    const isFoe = speaker !== '赵云';
+    box.classList.toggle('spk-foe', isFoe);
+    box.textContent = '';
+    const sp = document.createElement('span');
+    sp.className = 'vs-spk';
+    sp.textContent = `${speaker}：`;
+    box.appendChild(sp);
+    box.appendChild(document.createTextNode(zh));
+    box.classList.add('show');
+  }
+
+  showSkillBanner(actorZh: string, skillZh: string, colorHex: number, isAwaken = false): void {
+    const b = el('hud-skill-banner');
+    const hexStr = `#${colorHex.toString(16).padStart(6, '0')}`;
+    b.style.setProperty('--skill-accent', hexStr);
+    b.innerHTML = `<span class="skb-actor">${actorZh}</span><span class="skb-sep">·</span><span class="skb-name">${skillZh}</span>`;
+    b.classList.toggle('awaken', isAwaken);
+    b.classList.remove('hidden');
+    this.skillBannerTimer = isAwaken ? 2.6 : 1.75;
+  }
+
+  updateHUD(
+    dt: number,
+    data: {
+      battleId: BattleId;
+      roleId: RoleId;
+      weaponLabel: string;
+      army: ArmySystem;
+      playerPos: { x: number; z: number };
+      playerYaw: number;
+      hp: number;
+      maxHp: number;
+      stamina: number;
+      bravery: number;
+      stratCds: [number, number];
+      kills: number;
+      parries: number;
+      stanceX: number;
+      stanceY: number;
+      targetX: number;
+      targetY: number;
+      tipSpeed: number;
+      kineticEnergy: number;
+      bladeDurRatio: number;
+      bladeBroken: boolean;
+      timeScale: number;
+      measureLabel: string;
+      measureColor: string;
+      parryStreak: number;
+      riposteActive: boolean;
+      bucklerActive: boolean;
+      powerGrip: boolean;
+      thrusting: boolean;
+      halfSwording: boolean;
+      duelLocked: boolean;
+      chronosOn: boolean;
+      crouched: boolean;
+      isDueling: boolean;
+      activeBoss: HeroController | null;
+      allyHeroes: HeroController[];
+      foeHeroes: HeroController[];
+      camLabel: string;
+      bases?: StrongholdBase[];
+      gateZ?: number;
+      gateHpPct?: number;
+      gateOpen?: boolean;
+      gateNameZh?: string;
+      showGatePrompt?: boolean;
+      siegeActLabelZh?: string;
+      siegeObjectiveZh?: string;
+      objCompass?: { labelZh: string; distM: number; angleRad: number } | null;
+      musouNameZh?: string;
+      musouCd?: number;
+      ougiReady?: boolean;
+      ougiIsExecute?: boolean;
+      ougiTargetName?: string;
+      ougiNameZh?: string;
+      ougiCd?: number;
+      horseState?: {
+        mounted: boolean;
+        nameZh: string;
+        speed: number;
+        chargeMult: number;
+        hpPct: number;
+        cdSec: number;
+        charging: boolean;
+        couched?: boolean;
+        relYaw?: number;
+      };
+      mapHalfW?: number;
+      southLimit?: number;
+      clashPct?: number | null;
+    }
+  ): void {
+    if (this.alertTimer > 0) {
+      this.alertTimer -= dt;
+      if (this.alertTimer <= 0) el('hud-alert').classList.add('hidden');
+    }
+    if (this.calloutTimer > 0) {
+      this.calloutTimer -= dt;
+      if (this.calloutTimer <= 0) el('hud-callout').classList.add('hidden');
+    }
+    if (this.skillBannerTimer > 0) {
+      this.skillBannerTimer -= dt;
+      if (this.skillBannerTimer <= 0) el('hud-skill-banner').classList.add('hidden');
+    }
+    if (this.cryTimer > 0) {
+      this.cryTimer -= dt;
+      if (this.cryTimer <= 0) el('hud-cry').classList.add('hidden');
+    }
+    if (this.dmgFlashTimer > 0) {
+      this.dmgFlashTimer -= dt;
+      el('damage-flash').style.opacity = String(Math.max(0, this.dmgFlashTimer / 0.34));
+    }
+    if (this.parryFlashTimer > 0) {
+      this.parryFlashTimer -= dt;
+      el('parry-flash').style.opacity = String(Math.max(0, this.parryFlashTimer / 0.24));
+    }
+
+    const zh = this.lang === 'zh';
+    const b = BATTLE_DEFS[data.battleId];
+    const cnt = data.army.getCounts();
+    const isSolo = data.army.soloMode;
+    el('hud-ally-name').textContent = isSolo
+      ? zh ? '单骑孤胆' : 'LONE RIDER'
+      : zh ? b.allyFactionZh : 'ALLIES';
+    el('hud-foe-name').textContent = zh ? b.foeFactionZh : 'ENEMY';
+    el('hud-ally-count').textContent = isSolo
+      ? '1'
+      : b.noAllyReserves
+        ? (cnt.allyAlive > 0 ? `1+${cnt.allyAlive}` : '1')
+        : String(cnt.allyAlive);
+    el('hud-foe-count').textContent = String(cnt.foeAlive);
+    el('hud-ally-morale-fill').style.width = `${Math.round(data.army.allyMorale)}%`;
+    el('hud-foe-morale-fill').style.width = `${Math.round(data.army.foeMorale)}%`;
+    el('hud-ally-morale-txt').textContent = isSolo ? '孤胆' : String(Math.round(data.army.allyMorale));
+    el('hud-foe-morale-txt').textContent = String(Math.round(data.army.foeMorale));
+    el('hud-battle-label').textContent = data.isDueling
+      ? zh ? '【武将单挑中】' : 'OFFICER DUEL'
+      : isSolo
+        ? zh ? `${b.nameZh} · 单骑` : `${b.nameEn} · SOLO`
+        : zh ? b.nameZh : b.nameEn;
+
+    const effAlly = isSolo ? 1 : b.noAllyReserves ? cnt.allyAlive + 1 : cnt.allyAlive;
+    const total = Math.max(1, effAlly + cnt.foeAlive);
+    const allyPct = isSolo ? Math.max(2.2, (effAlly / total) * 100) : (effAlly / total) * 100;
+    el('hud-tug-ally').style.width = `${allyPct.toFixed(1)}%`;
+    el('hud-tug-foe').style.width = `${(100 - allyPct).toFixed(1)}%`;
+    el('hud-ai-posture').textContent = zh
+      ? POSTURE_LABEL[data.army.aiPosture].zh
+      : POSTURE_LABEL[data.army.aiPosture].en;
+
+    // Siege Stronghold Bases & Gate Status Strip
+    if (data.bases) {
+      for (const base of data.bases) {
+        const dot = document.getElementById(`base-dot-${base.id}`);
+        if (!dot) continue;
+        dot.classList.toggle('ally', base.owner === 'ally');
+        dot.classList.toggle('foe', base.owner === 'foe');
+        dot.classList.toggle('neutral', base.owner === 'neutral');
+      }
+    }
+    if (data.siegeActLabelZh) {
+      el('siege-act-badge').textContent = data.siegeActLabelZh;
+    }
+    if (data.siegeObjectiveZh) {
+      el('siege-obj-text').textContent = data.siegeObjectiveZh;
+    }
+    const gPrompt = document.getElementById('hud-gate-prompt');
+    if (gPrompt) {
+      if (data.showGatePrompt && !data.gateOpen) {
+        const pct = Math.max(0, Math.round((data.gateHpPct ?? 1) * 100));
+        el('gp-title').textContent = data.gateNameZh || '城门';
+        el('gp-pct').textContent = `${pct}%`;
+        el('gp-fill').style.width = `${pct}%`;
+        gPrompt.classList.remove('hidden');
+      } else {
+        gPrompt.classList.add('hidden');
+      }
+    }
+    const comp = document.getElementById('hud-obj-compass');
+    if (comp) {
+      if (data.objCompass && data.objCompass.distM > 5) {
+        comp.classList.remove('hidden');
+        el('obj-compass-arrow').style.transform = `rotate(${(data.objCompass.angleRad * 180 / Math.PI).toFixed(1)}deg)`;
+        el('obj-compass-txt').textContent = `${data.objCompass.labelZh} · ${Math.round(data.objCompass.distM)}m`;
+      } else {
+        comp.classList.add('hidden');
+      }
+    }
+    const gateBadge = el('siege-gate-badge');
+    if (data.gateOpen) {
+      gateBadge.textContent = '城门已破 · 可直入';
+      gateBadge.classList.add('breached');
+    } else {
+      const pct = Math.max(0, Math.round((data.gateHpPct ?? 1) * 100));
+      gateBadge.textContent = `城门 ${pct}%`;
+      gateBadge.classList.remove('breached');
+    }
+
+    // Boss duel strip
+    const bossCard = el('hud-boss-card');
+    if (data.activeBoss && data.activeBoss.alive) {
+      const dist = Math.hypot(data.activeBoss.pos.x - data.playerPos.x, data.activeBoss.pos.z - data.playerPos.z);
+      if (dist < 38 || data.isDueling) {
+        bossCard.classList.remove('hidden');
+        el('boss-name').textContent = zh ? data.activeBoss.profile.nameZh : data.activeBoss.profile.nameEn;
+        el('boss-epithet').textContent = zh ? data.activeBoss.profile.titleZh : data.activeBoss.profile.titleEn;
+        const pTag = el('boss-phase-tag');
+        pTag.textContent =
+          data.activeBoss.bossPhase === 3
+            ? '三阶·鬼神'
+            : data.activeBoss.bossPhase === 2
+              ? '二阶·觉醒'
+              : '一阶';
+        pTag.className = `boss-phase-tag p${data.activeBoss.bossPhase}`;
+        const mTag = document.getElementById('boss-mount-tag');
+        const mTrack = document.getElementById('boss-horse-track');
+        const mFill = document.getElementById('boss-horse-fill');
+        const bossMounted = data.activeBoss.isMounted && data.activeBoss.daisHoldY === null;
+        if (mTag) {
+          mTag.classList.toggle('hidden', !bossMounted);
+          if (bossMounted) mTag.textContent = `骑乘·${data.activeBoss.mountRig?.nameZh ?? '战马'}`;
+        }
+        if (mTrack && mFill) {
+          mTrack.classList.toggle('hidden', !bossMounted);
+          if (bossMounted && data.activeBoss.horseMaxHp > 0) {
+            mFill.style.width = `${Math.round((data.activeBoss.horseHp / data.activeBoss.horseMaxHp) * 100)}%`;
+          }
+        }
+        el('boss-dist').textContent = `${Math.round(dist)}m`;
+        el('boss-hp-fill').style.width = `${(data.activeBoss.hp / data.activeBoss.maxHp) * 100}%`;
+        el('boss-fort-fill').style.width = `${(data.activeBoss.fortitude / data.activeBoss.maxFortitude) * 100}%`;
+        el('boss-intent').textContent = zh ? data.activeBoss.intentZh : data.activeBoss.intentEn;
+        el('boss-intent').style.color = data.activeBoss.unblockable ? '#ff694e' : data.activeBoss.state === 'broken' ? '#62f2ab' : '#f7d996';
+        (['helm', 'cuirass', 'lPauldron', 'rPauldron'] as const).forEach((z) => {
+          el(`az-${z}`).classList.toggle('broken', data.activeBoss!.armorBroken[z]);
+        });
+      } else {
+        bossCard.classList.add('hidden');
+      }
+    } else {
+      bossCard.classList.add('hidden');
+    }
+
+    // Player vitals
+    el('hp-fill').style.width = `${(data.hp / data.maxHp) * 100}%`;
+    el('hp-val').textContent = String(Math.ceil(data.hp));
+    el('stam-fill').style.width = `${data.stamina}%`;
+    el('stam-val').textContent = String(Math.round(data.stamina));
+    el('brave-fill').style.width = `${data.bravery}%`;
+    el('brave-val').textContent = String(Math.round(data.bravery));
+
+    // Stratagem slots
+    const role = ROLE_DEFS[data.roleId];
+    const pair: [StratagemId, StratagemId] = [role.stratagem, role.secondaryStratagem];
+    ([0, 1] as const).forEach((i) => {
+      const k = i === 0 ? 'q' : 'e';
+      const sid = pair[i];
+      const st = STRATAGEM_DEFS[sid];
+      const cd = data.stratCds[i];
+      const slot = el(`strat-${k}-btn`);
+      el(`strat-${k}-glyph`).textContent = STRAT_GLYPH[sid];
+      el(`strat-${k}-name`).textContent = zh ? st.nameZh : st.nameEn;
+      slot.classList.toggle('cooling', cd > 0);
+      slot.classList.toggle('ready', cd <= 0 && data.bravery >= STRAT_COST[sid]);
+      el(`strat-${k}-cd`).textContent = cd > 0 ? `${Math.ceil(cd)}s` : '';
+    });
+
+    // Player [Z] Weapon-Specific Musou Art slot!
+    const zSlot = el('strat-z-btn');
+    const mCd = data.musouCd ?? 0;
+    if (data.musouNameZh) el('strat-z-name').textContent = data.musouNameZh;
+    zSlot.classList.toggle('cooling', mCd > 0);
+    zSlot.classList.toggle('ready', mCd <= 0 && data.bravery >= 60);
+    el('strat-z-cd').textContent = mCd > 0 ? `${Math.ceil(mCd)}s` : '';
+
+    // Player [R] 3D Ink-Wash Ougi Execution slot + pulsing Deathblow Prompt!
+    const rSlot = document.getElementById('strat-r-btn');
+    if (rSlot) {
+      const rCd = data.ougiCd ?? 0;
+      const rName = document.getElementById('strat-r-name');
+      if (rName) rName.textContent = data.ougiIsExecute ? '残血必杀!' : (data.ougiNameZh ?? '奥义重创');
+      rSlot.classList.toggle('cooling', rCd > 0 && !data.ougiIsExecute);
+      rSlot.classList.toggle('ready', Boolean(data.ougiReady));
+      const rCdEl = document.getElementById('strat-r-cd');
+      if (rCdEl) rCdEl.textContent = rCd > 0 && !data.ougiIsExecute ? `${Math.ceil(rCd)}s` : '';
+    }
+    const execEl = document.getElementById('hud-exec-prompt');
+    if (execEl) {
+      const showPrompt = Boolean(data.ougiIsExecute && data.ougiTargetName);
+      execEl.classList.toggle('hidden', !showPrompt);
+      if (showPrompt) {
+        const et = document.getElementById('ep-title');
+        if (et) et.textContent = `水墨奥义 · 残血必杀 ${data.ougiTargetName}！`;
+      }
+    }
+
+    // Mounted Warhorse Pill + Cavalry Charge Radial Wind Speed Lines!
+    const hs = data.horseState;
+    const hBtn = document.getElementById('btn-hud-horse');
+    const hPill = document.getElementById('hud-horse-pill');
+    const sLines = document.getElementById('hud-speed-lines');
+    if (hs) {
+      if (hBtn) {
+        hBtn.textContent = hs.mounted
+          ? `下马 [H]`
+          : hs.cdSec > 0
+            ? `马匹 ${Math.ceil(hs.cdSec)}s`
+            : `唤马 [H]`;
+      }
+      if (hPill) {
+        hPill.classList.toggle('hidden', !hs.mounted);
+        if (hs.mounted) {
+          const hn = document.getElementById('horse-name-zh');
+          const hv = document.getElementById('horse-speed-val');
+          const hf = document.getElementById('horse-hp-fill');
+          const ry = hs.relYaw ?? 0;
+          const dirTag =
+            Math.abs(ry) < 0.42
+              ? '↑顺向'
+              : Math.abs(ry) > 2.62
+                ? '↓回望'
+                : ry > 0
+                  ? '←马左'
+                  : '→马右';
+          if (hn) {
+            hn.textContent = hs.couched
+              ? `${hs.nameZh} · 骑枪架势 ${dirTag}`
+              : `${hs.nameZh}${hs.charging ? ' · 疾驰' : ''} ${dirTag}`;
+          }
+          if (hv) hv.textContent = `${hs.speed.toFixed(1)} m/s · ${hs.chargeMult.toFixed(2)}x`;
+          if (hf) hf.style.width = `${Math.round(hs.hpPct * 100)}%`;
+          hPill.classList.toggle('couched', Boolean(hs.couched));
+          const hSub = document.getElementById('horse-sub-txt');
+          if (hSub) {
+            hSub.textContent = hs.couched
+              ? '【冲锋骑枪/拖刀】+115%破防 · 撞击敌将可斩马落鞍！'
+              : 'WASD 控马 · 按住 RMB 骑枪冲锋 · [G] 回正 · [H] 下马';
+          }
+        }
+      }
+      if (sLines) {
+        const lineOp = hs.mounted && hs.speed > 9.5 ? Math.min(0.85, (hs.speed - 9.5) / 7.5) : 0;
+        sLines.style.opacity = String(lineOp);
+      }
+    }
+
+    const perfEl = document.getElementById('hud-perf-tag');
+    if (perfEl) {
+      perfEl.textContent = `千军 ${data.army.lastSimMs.toFixed(1)}ms · 备军 ${data.army.allyReserves}/${data.army.foeReserves}`;
+    }
+
+    // Blade Clash (锷迫り合い) Slow-Mo Struggle Meter!
+    const clashEl = document.getElementById('hud-clash-meter');
+    if (clashEl) {
+      const active = data.clashPct !== null && data.clashPct !== undefined;
+      clashEl.classList.toggle('hidden', !active);
+      if (active) {
+        const cf = document.getElementById('cm-fill');
+        if (cf) cf.style.width = `${Math.round(Math.max(0, Math.min(100, data.clashPct! * 100)))}%`;
+      }
+    }
+
+    // Squad quick-strip (hidden cleanly in pure solo 1v1000 mode!)
+    const strip = el('hud-squad-strip');
+    const allies = data.army.getAllySquads();
+    strip.style.display = allies.length === 0 ? 'none' : '';
+    if (strip.childElementCount !== allies.length) {
+      strip.innerHTML = '';
+      allies.forEach((_sq, idx) => {
+        const bEl = document.createElement('button');
+        bEl.className = 'hs-chip';
+        bEl.addEventListener('click', () => this.cb.onSelectSquad(idx));
+        strip.appendChild(bEl);
+      });
+    }
+    allies.forEach((sq, idx) => {
+      const chip = strip.children[idx] as HTMLElement;
+      chip.className = `hs-chip${data.army.selectedSquadIds.has(sq.id) ? ' selected' : ''}${sq.routing ? ' routing' : ''}`;
+      const pct = (sq.aliveCount / Math.max(1, sq.initialCount)) * 100;
+      chip.innerHTML = `
+        <div style="display:flex;justify-content:space-between"><span>${idx + 1}.${TROOP_DEFS[sq.type].glyph}</span><span>${sq.aliveCount}</span></div>
+        <div class="hs-bar"><div class="hs-fill" style="width:${pct}%"></div></div>
+      `;
+    });
+
+    // Blade meta + original IRON VOW physical telemetry
+    el('hud-weapon-name').textContent = data.weaponLabel;
+    el('hud-kills').textContent = String(data.kills);
+    el('hud-parries').textContent = String(data.parries);
+    const mEl = el('hud-measure');
+    mEl.textContent = data.measureLabel;
+    mEl.style.color = data.measureColor;
+    el('hud-tip-spd').textContent = data.tipSpeed.toFixed(1);
+    el('hud-ke').textContent = String(Math.round(data.kineticEnergy));
+    el('hud-timescale').textContent = `${data.timeScale.toFixed(2)}x`;
+    const durFill = el('hud-blade-dur-fill');
+    const durPct = data.bladeBroken ? 0 : Math.max(0, Math.min(100, data.bladeDurRatio * 100));
+    durFill.style.width = `${durPct.toFixed(0)}%`;
+    durFill.style.background = data.bladeBroken
+      ? '#e04838'
+      : durPct < 30
+        ? 'linear-gradient(90deg,#d94c30,#f09848)'
+        : 'linear-gradient(90deg,#c59b52,#f3d999)';
+
+    const psEl = el('hud-parry-state');
+    if (data.bladeBroken) {
+      psEl.textContent = zh ? '【断刃】按 [R] 重铸' : 'BROKEN! [R] REFORGE';
+      psEl.style.color = '#ff725e';
+    } else if (data.riposteActive) {
+      psEl.textContent = zh ? '【处决】红光暴击 x1.52' : 'RIPOSTE x1.52';
+      psEl.style.color = '#ff6b52';
+    } else if (data.bucklerActive) {
+      psEl.textContent = zh ? '【盾反】判定中' : 'FLASH PARRY';
+      psEl.style.color = '#ffe88a';
+    } else if (data.thrusting) {
+      psEl.textContent = data.crouched
+        ? (zh ? '【破隙】潜身低刺' : 'LOW PIERCE')
+        : (zh ? '前伸突刺' : 'THRUSTING');
+      psEl.style.color = '#9ef0ff';
+    } else if (data.powerGrip) {
+      psEl.textContent = zh ? '全力重挥 +42%扭矩' : 'POWER GRIP';
+      psEl.style.color = '#ffd573';
+    } else if (data.tipSpeed > 7.5) {
+      psEl.textContent = zh ? `疾斩 ${data.tipSpeed.toFixed(0)}m/s` : `SLASH ${data.tipSpeed.toFixed(0)}m/s`;
+      psEl.style.color = '#ff9868';
+    } else {
+      psEl.textContent = zh ? '迎刃自由挥砍' : 'FREE BLADE';
+      psEl.style.color = '#58c996';
+    }
+
+    const tags: string[] = [];
+    tags.push(data.duelLocked ? (zh ? '锁定[F]' : 'LOCK') : (zh ? '自由[F]' : 'FREE'));
+    if (data.chronosOn) tags.push(zh ? '慢镜[T]' : 'CHRONOS');
+    if (data.halfSwording) tags.push(zh ? '半剑[X]' : 'HALF');
+    if (data.crouched) tags.push(zh ? '潜身' : 'DUCK');
+    el('hud-mode-tags').textContent = tags.join(' · ');
+
+    const streakEl = el('hud-streak-badge');
+    if (data.parryStreak >= 2) {
+      streakEl.textContent = zh ? `【连环真弹反 ×${data.parryStreak}】` : `PARRY STREAK ×${data.parryStreak}`;
+      streakEl.classList.remove('hidden');
+    } else {
+      streakEl.classList.add('hidden');
+    }
+
+    el('mm-cam-label').textContent = data.camLabel;
+
+    this.drawMinimap(
+      data.army,
+      data.playerPos,
+      data.playerYaw,
+      data.allyHeroes,
+      data.foeHeroes,
+      data.battleId,
+      data.bases,
+      data.gateZ ?? -98,
+      data.gateOpen ?? false,
+      data.mapHalfW ?? 86,
+      data.southLimit ?? 104
+    );
+    this.drawStanceCompass(
+      data.stanceX,
+      data.stanceY,
+      data.targetX,
+      data.targetY,
+      data.tipSpeed,
+      data.bucklerActive,
+      data.riposteActive,
+      data.powerGrip
+    );
+  }
+
+  private drawMinimap(
+    army: ArmySystem,
+    playerPos: { x: number; z: number },
+    playerYaw: number,
+    allyHeroes: HeroController[],
+    foeHeroes: HeroController[],
+    battleId: BattleId,
+    bases?: StrongholdBase[],
+    gateZ = -98,
+    gateOpen = false,
+    mapHalfW = 86,
+    southLimit = 104
+  ): void {
+    const ctx = this.mmCtx;
+    const W = this.mmCanvas.width;
+    const H = this.mmCanvas.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#15120e';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = 'rgba(120, 96, 62, 0.16)';
+    ctx.fillRect(0, 0, 16, H);
+    ctx.fillRect(W - 16, 0, 16, H);
+
+    // Dynamic grand-valley projection matching 460m×460m battlefield + inner castle courtyard!
+    const xSpan = (mapHalfW + 8) * 2;
+    const minZ = gateZ - 46;
+    const maxZ = southLimit + 10;
+    const toX = (wx: number) => ((wx + mapHalfW + 8) / xSpan) * W;
+    const toY = (wz: number) => ((wz - minZ) / (maxZ - minZ)) * H;
+
+    // Draw Inner Castle Courtyard walled enclosure!
+    const yardLeft = toX(-40);
+    const yardRight = toX(40);
+    const yardTop = toY(gateZ - 42);
+    const wallY = toY(gateZ);
+    ctx.fillStyle = 'rgba(130, 112, 86, 0.22)';
+    ctx.fillRect(yardLeft, yardTop, yardRight - yardLeft, wallY - yardTop);
+    ctx.strokeStyle = 'rgba(198, 170, 122, 0.58)';
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(yardLeft, yardTop, yardRight - yardLeft, wallY - yardTop);
+
+    // Fortress front wall + Gate breach gap!
+    ctx.fillStyle = 'rgba(165, 140, 102, 0.65)';
+    ctx.fillRect(0, wallY - 2.5, toX(-6.0), 5);
+    ctx.fillRect(toX(6.0), wallY - 2.5, W - toX(6.0), 5);
+    if (!gateOpen) {
+      ctx.fillStyle = '#d95436';
+      ctx.fillRect(toX(-6.0), wallY - 2.5, toX(6.0) - toX(-6.0), 5);
+    } else {
+      ctx.fillStyle = '#4ad991';
+      ctx.fillRect(toX(-5.5), wallY - 1.5, toX(5.5) - toX(-5.5), 3);
+    }
+
+    if (battleId === 'changban') {
+      const rivY = toY(gateZ + 9);
+      ctx.fillStyle = 'rgba(42, 92, 118, 0.52)';
+      ctx.fillRect(0, rivY - 4, W, 8);
+      ctx.fillStyle = '#8b6844';
+      ctx.fillRect(toX(-7.5), rivY - 6, toX(7.5) - toX(-7.5), 12);
+    } else if (battleId === 'tongguan') {
+      // Frozen river moat across ice fortress front
+      const moatY = toY(gateZ + 11);
+      ctx.fillStyle = 'rgba(168, 212, 240, 0.45)';
+      ctx.fillRect(0, moatY - 4.5, W, 9);
+      ctx.fillStyle = '#8b7454';
+      ctx.fillRect(toX(-7), moatY - 5, toX(7) - toX(-7), 10);
+    } else if (battleId === 'xiaoyaojin') {
+      // Feishui river + Xiaoshi center bridge & 2 flank pontoons + 2 moored war-junks
+      const rivY = toY(gateZ + 11);
+      ctx.fillStyle = 'rgba(34, 110, 122, 0.62)';
+      ctx.fillRect(0, rivY - 5.5, W, 11);
+      ctx.fillStyle = '#a47546';
+      for (const bx of [0, -34, 34]) {
+        const bw = bx === 0 ? 7.2 : 4.8;
+        ctx.fillRect(toX(bx - bw), rivY - 6.5, toX(bx + bw) - toX(bx - bw), 13);
+      }
+      ctx.fillStyle = '#c94348';
+      ctx.fillRect(toX(-68), rivY - 3, 10, 6);
+      ctx.fillRect(toX(58), rivY - 3, 10, 6);
+    } else if (battleId === 'fancheng') {
+      // Han River sunken floodplains flanking central raised siege causeway
+      ctx.fillStyle = 'rgba(44, 78, 98, 0.34)';
+      ctx.fillRect(0, wallY + 4, toX(-22), H - wallY - 8);
+      ctx.fillRect(toX(22), wallY + 4, W - toX(22), H - wallY - 8);
+    }
+
+    // Draw 3 Stronghold Base Capture Rings!
+    if (bases) {
+      for (const b of bases) {
+        const bx = toX(b.x);
+        const by = toY(b.z);
+        const col = b.owner === 'ally' ? '#42e092' : b.owner === 'foe' ? '#e64d3d' : '#f2ca68';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = b.owner === 'ally' ? 'rgba(66,224,146,0.22)' : b.owner === 'foe' ? 'rgba(230,77,61,0.22)' : 'rgba(242,202,104,0.22)';
+        ctx.fill();
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(197, 155, 82, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5, 0); ctx.lineTo(W * 0.5, H);
+    ctx.moveTo(0, H * 0.5); ctx.lineTo(W, H * 0.5);
+    ctx.stroke();
+
+    for (const sq of army.squads) {
+      if (sq.aliveCount <= 0) continue;
+      const sx = toX(sq.cx);
+      const sy = toY(sq.cz);
+      if (sq.side === 'ally') {
+        ctx.strokeStyle = army.selectedSquadIds.has(sq.id) ? 'rgba(244,207,118,0.55)' : 'rgba(66,184,131,0.32)';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(toX(sq.targetX), toY(sq.targetZ));
+        ctx.stroke();
+      }
+      ctx.fillStyle = sq.side === 'ally' ? (sq.routing ? '#7ca892' : '#42b883') : (sq.routing ? '#a16760' : '#df4b3e');
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.5 + (sq.aliveCount / 16) * 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (sq.side === 'ally' && army.selectedSquadIds.has(sq.id)) {
+        ctx.strokeStyle = '#f6d680';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    for (const h of [...allyHeroes, ...foeHeroes]) {
+      if (!h.alive) continue;
+      const hx = toX(h.pos.x);
+      const hy = toY(h.pos.z);
+      ctx.fillStyle = h.side === 'ally' ? '#7efcd0' : '#ff9852';
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - 5);
+      ctx.lineTo(hx + 5, hy);
+      ctx.lineTo(hx, hy + 5);
+      ctx.lineTo(hx - 5, hy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const px = toX(playerPos.x);
+    const py = toY(playerPos.z);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-playerYaw);
+    ctx.fillStyle = 'rgba(246, 214, 128, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 18, -Math.PI * 0.72, -Math.PI * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffe594';
+    ctx.beginPath();
+    ctx.moveTo(0, -6);
+    ctx.lineTo(4.5, 4);
+    ctx.lineTo(-4.5, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawStanceCompass(
+    sx: number,
+    sy: number,
+    tx: number,
+    ty: number,
+    speed: number,
+    buckler: boolean,
+    riposte: boolean,
+    power: boolean
+  ): void {
+    const ctx = this.stCtx;
+    const W = this.stCanvas.width;
+    const H = this.stCanvas.height;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const r = W * 0.42;
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.strokeStyle = riposte
+      ? '#ff5a44'
+      : buckler
+        ? '#ffe88a'
+        : power
+          ? '#e8be66'
+          : 'rgba(197, 155, 82, 0.45)';
+    ctx.lineWidth = buckler || riposte ? 2.6 : 1.3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(197, 155, 82, 0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+    ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+    ctx.stroke();
+
+    // Mouse desired target ghost ring (shows real physical inertia lag!)
+    const gx = cx + Math.max(-1, Math.min(1, tx)) * (r - 6);
+    const gy = cy - Math.max(-1, Math.min(1, ty)) * (r - 6);
+    ctx.strokeStyle = 'rgba(255, 232, 168, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(gx, gy, 5.2, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const bx = cx + Math.max(-1, Math.min(1, sx)) * (r - 6);
+    const by = cy - Math.max(-1, Math.min(1, sy)) * (r - 6);
+    ctx.strokeStyle = 'rgba(255,232,168,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.lineTo(gx, gy);
+    ctx.stroke();
+
+    ctx.strokeStyle = riposte ? '#ff5840' : speed > 7.5 ? '#ff8b5a' : '#f2d388';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    ctx.fillStyle = buckler ? '#ffffff' : riposte ? '#ff5238' : speed > 7.5 ? '#ff6842' : '#ffe6a3';
+    ctx.beginPath();
+    ctx.arc(bx, by, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
