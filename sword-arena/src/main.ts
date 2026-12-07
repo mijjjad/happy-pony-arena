@@ -318,6 +318,8 @@ class ThreeKingdomsGame {
   private armorBreaks = 0;
   private parryStreak = 0;
   private battleElapsed = 0;
+  private rapidKillStreak = 0;
+  private rapidKillTimer = 0;
   private hitstopTimer = 0;
   private wasInHitstop = false;
   private voicePlayerOnly = false;
@@ -902,21 +904,51 @@ class ThreeKingdomsGame {
       },
       onLookDelta: (dx, dy) => {
         if (this.mode !== 'playing' || this.hud.armoryOpen || this.hud.gfxOpen || this.execDirector?.active) return;
-        const sens = 0.0046 * this.touchSensitivity * this.feel.mouseSensitivity;
         const lockTarget = this.getActiveLockTarget();
-        if (!lockTarget) {
-          // Verified right-handed Three.js Y-up sign:
-          // Drag RIGHT (dx > 0) → yaw decreases → fwd=(-sin(yaw),0,-cos(yaw)) turns RIGHT (+X)!
-          this.playerYaw -= dx * sens;
+        if (lockTarget) {
+          // v9.9 When target-locked on an enemy general: NEVER rotate camera yaw or pitch (stays locked until user unlocks!).
+          // Instead, the entire right-hand drag zone acts as a pure, free-angle physical sword-duel pad just like PC!
+          if (this.clashActive) {
+            this.boostBladeLockClash(Math.min(0.14, Math.hypot(dx, dy) * 0.004));
+            return;
+          }
+          if (this.clashStruggleTimer > 0) {
+            const clashBoost = this.metaProfile.equippedTrait === 'iron_parry' ? 1.35 : 1.0;
+            this.clashStrugglePower = Math.min(1, this.clashStrugglePower + Math.hypot(dx, dy) * 0.0024 * clashBoost);
+          }
+          if (this.blade && !this.isHoldingCrossbow()) {
+            feedMouseSwingInput(this.blade, dx * 1.85, dy * 1.85, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+          }
+          this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.018);
+          this.dismissOnboardPill();
+          return;
         }
+        // Unlocked free view: verified right-handed Three.js Y-up sign
+        // Drag RIGHT (dx > 0) → yaw decreases → fwd=(-sin(yaw),0,-cos(yaw)) turns RIGHT (+X)!
+        const sens = 0.0046 * this.touchSensitivity * this.feel.mouseSensitivity;
+        this.playerYaw -= dx * sens;
         // Default non-inverted FPS pitch: drag UP (dy < 0) → pitch increases → nose tilts UP (+Y)!
         const ySign = this.invertLookY ? 1 : -1;
         this.playerPitch = THREE.MathUtils.clamp(this.playerPitch + ySign * dy * sens * 0.72, -0.48, 0.44);
+        // Mirror desktop hover mousemove: weapon naturally tracks & cleaves during unlocked sweeps!
+        if (this.blade && !this.isHoldingCrossbow()) {
+          feedMouseSwingInput(this.blade, dx * 0.92, dy * 0.92, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+        }
         this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.014);
         this.dismissOnboardPill();
       },
-      onSlashImpulse: (dx, dy, powerGrip) => {
+      onSlashImpulse: (dx, dy, powerGrip, rawDx, rawDy) => {
         if (this.mode !== 'playing' || !this.blade || this.hud.armoryOpen || this.hud.gfxOpen) return;
+        const isManualSwipe = rawDx !== undefined;
+        if (this.isHoldingCrossbow()) {
+          if (isManualSwipe) {
+            const aimSens = 0.0040 * this.touchSensitivity * this.feel.mouseSensitivity;
+            const ySign = this.invertLookY ? 1 : -1;
+            this.playerYaw -= (rawDx ?? 0) * aimSens;
+            this.playerPitch = THREE.MathUtils.clamp(this.playerPitch + ySign * (rawDy ?? 0) * aimSens * 0.65, -0.75, 0.65);
+          }
+          return;
+        }
         if (this.clashActive) {
           this.boostBladeLockClash(0.14);
           return;
@@ -927,6 +959,15 @@ class ThreeKingdomsGame {
         }
         const mult = powerGrip ? 1.28 : 1.0;
         feedMouseSwingInput(this.blade, dx * mult, dy * mult, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+        // v9.9 Unlocked manual swipe on `斩` also turns the camera smoothly (matching desktop feel!).
+        // Once target-locked (`lockTarget !== null`), swiping ONLY swings the blade until user unlocks!
+        // Tap auto-combo (`rawDx === undefined`) never turns the camera so taps stay rock-steady.
+        if (isManualSwipe && !this.getActiveLockTarget()) {
+          const lookSens = 0.0038 * this.touchSensitivity * this.feel.mouseSensitivity;
+          const ySign = this.invertLookY ? 1 : -1;
+          this.playerYaw -= (rawDx ?? 0) * lookSens;
+          this.playerPitch = THREE.MathUtils.clamp(this.playerPitch + ySign * (rawDy ?? 0) * lookSens * 0.44, -0.48, 0.44);
+        }
         this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.018);
         this.dismissOnboardPill();
       },
@@ -1134,13 +1175,13 @@ class ThreeKingdomsGame {
     const onboardEl = document.getElementById('hud-onboard-pill');
     if (onboardEl) {
       onboardEl.innerHTML = isMob
-        ? '<b>左摇杆</b>移动 · <b>右屏滑动</b>转视角 · 点/划<b>「斩」</b>挥刃 · <b>锁将</b>瞄准敌将'
+        ? '<b>左摇杆</b>移动 · <b>划「斩」/右屏</b>挥剑并转视角 · <b>锁将后</b>纯挥剑（点已锁解锁）'
         : '<b>晃动鼠标</b>挥刃 · <b>WASD</b>走位 · <b>[E]</b>弹反 · <b>[F]</b>锁敌将 · <b>[R]</b>水墨处决';
     }
     if (announce) {
       this.hud.pushCallout(
         isMob
-          ? '已切换【手机触屏轻阵版】· 左摇杆移动 / 右屏转视角 / 省电直出渲染'
+          ? '已切换【手机触屏轻阵版】· 划屏挥剑可转视角 / 锁将后纯挥剑'
           : '已切换【电脑键鼠版】· 鼠标物理挥刃 / 全效光影',
         '#ffe49e',
         1.9
@@ -1152,8 +1193,9 @@ class ThreeKingdomsGame {
     if (!this.mobileControls?.isEnabled()) return;
     const isCinematic = Boolean(this.execDirector?.active);
     const metaOpen = !document.getElementById('meta-hub-modal')?.classList.contains('hidden');
-    const isModalOpen = this.hud.armoryOpen || this.hud.gfxOpen || this.cmdWheelOpen || metaOpen;
-    const isPlaying = this.mode === 'playing';
+    const outcomeOpen = Boolean(document.getElementById('screen-outcome')?.classList.contains('active'));
+    const isModalOpen = this.hud.armoryOpen || this.hud.gfxOpen || this.cmdWheelOpen || metaOpen || outcomeOpen;
+    const isPlaying = this.mode === 'playing' && !outcomeOpen;
     if (!isPlaying && !isCinematic) {
       this.mobileControls.sync({
         isPlaying: false,
@@ -1982,8 +2024,11 @@ class ThreeKingdomsGame {
       this.physWorld.dispose();
       this.physWorld = null;
     }
+    this.rapidKillStreak = 0;
+    this.rapidKillTimer = 0;
+    document.getElementById('hud-kill-streak')?.classList.add('hidden');
     const hasFortWall = id === 'hulao' || id === 'tongguan' || id === 'fancheng' || id === 'guandu';
-    this.physWorld = new BattlefieldPhysicsWorld(id, this.battlefield.gateZ, hAt, hasFortWall);
+    this.physWorld = new BattlefieldPhysicsWorld(id, this.battlefield.gateZ, hAt, hasFortWall, this.mats);
     this.scene.add(this.physWorld.group);
     // C2: Dynamic per-map weather particle system (rain/snow/embers/mist petals, 1 draw call, 0 lights!)
     if (this.weather) {
@@ -3508,7 +3553,13 @@ class ThreeKingdomsGame {
       this.duelLockEnabled = false;
       this.lockedHero = null;
       this.lockManualHeld = false;
-      this.hud.pushCallout('【自由视角】已解除敌将锁定 · 再按 [F] / 中键锁定', '#a8c6e8', 1.0);
+      this.hud.pushCallout(
+        this.controlMode === 'mobile'
+          ? '【自由视角】已解锁 · 划屏挥剑可转视角，点「锁将」重锁'
+          : '【自由视角】已解除敌将锁定 · 再按 [F] / 中键锁定',
+        '#a8c6e8',
+        1.1
+      );
       return;
     }
     // Otherwise actively search reachable enemy NAMED OFFICERS up to 75m!
@@ -3548,7 +3599,8 @@ class ThreeKingdomsGame {
           ? ` · 点「切」切将 (1/${list.length})`
           : ` · 滚轮/[N] 切将 (1/${list.length})`
         : '';
-    this.hud.pushCallout(`【锁定敌将】${this.lockedHero.profile.nameZh} · ${dist}m${multi}`, '#ffe49e', 1.25);
+    const mobLockNote = this.controlMode === 'mobile' ? ' · 划屏纯挥剑' : '';
+    this.hud.pushCallout(`【锁定敌将】${this.lockedHero.profile.nameZh} · ${dist}m${mobLockNote}${multi}`, '#ffe49e', 1.25);
   }
 
   /** v9.0 Cycle lock-on across all alive reachable enemy named officers (Wheel / [N] / [Shift+F])! */
@@ -3646,9 +3698,11 @@ class ThreeKingdomsGame {
       ? this.roleHasShield() ? 0.88 : 1.02
       : this.roleHasShield() ? 0.62 : 0.76;
     this.bucklerAnim = 1.0;
-    this.bucklerParryWindow = strictParry
-      ? this.roleHasShield() ? 0.22 : 0.18
-      : this.roleHasShield() ? 0.30 : 0.26;
+    const mobileParryGrace = this.controlMode === 'mobile' ? 0.055 : 0;
+    this.bucklerParryWindow =
+      (strictParry
+        ? this.roleHasShield() ? 0.22 : 0.18
+        : this.roleHasShield() ? 0.30 : 0.26) + mobileParryGrace;
     this.stamina = Math.max(0, this.stamina - 15);
     this.audio.unlock();
 
@@ -5843,14 +5897,35 @@ class ThreeKingdomsGame {
           this.hitstopTimer = Math.max(this.hitstopTimer, stopSec);
           this.triggerImpactSlowMo(0.055, 0.56, stopSec);
           this.shakeAmp = Math.max(this.shakeAmp, 0.30 + Math.min(0.22, spec.massKg * 0.055));
-          this.fovPunch = Math.min(this.fovPunch, -(2.4 + spec.massKg * 0.72));
-          this.cameraRoll += cutRollSign * 0.022;
-          this.hud.flashHitmarker('kill');
-          this.clashFlashLight.color.setHex(0xffc978);
+          this.fovPunch = Math.min(this.fovPunch, -(2.4 + spec.massKg * 0.72) * (this.comfortMode ? 0.45 : 1.0));
+          this.cameraRoll += cutRollSign * (this.comfortMode ? 0.008 : 0.022);
+          const isMultiCleave = killedHits.length >= 2;
+          this.rapidKillStreak += killedHits.length;
+          this.rapidKillTimer = 4.2;
+          if (this.rapidKillStreak >= 2) {
+            this.hud.pushKillStreak(this.rapidKillStreak, isMultiCleave);
+          }
+          // v9.9 「浴血回气」reward & fault tolerance: sweeping multi-cleaves refund stamina (+tiny HP on 3+ cleave)
+          if (killedHits.length >= 3) {
+            this.stamina = Math.min(100, this.stamina + 9);
+            this.hp = Math.min(this.maxHp, this.hp + 3);
+          } else if (isMultiCleave) {
+            this.stamina = Math.min(100, this.stamina + 5);
+          }
+          this.hud.flashHitmarker(isMultiCleave ? 'crit' : 'kill');
+          this.clashFlashLight.color.setHex(isMultiCleave ? 0xffe296 : 0xffc978);
           this.clashFlashLight.position.copy(firstPt);
-          this.clashFlashLight.intensity = isHeavyWep ? 6.8 : 4.2;
-          if (isHeavyWep || killedHits.length >= 2) {
-            this.postfx.triggerImpactFlash(0x5c1a0a, killedHits.length >= 2 ? 0.38 : 0.24, 9.5);
+          this.clashFlashLight.intensity = isMultiCleave ? 8.2 : isHeavyWep ? 6.8 : 4.2;
+          if (isMultiCleave) {
+            this.fx.spawnSteelSparks(firstPt, new THREE.Vector3(0, 0.7, 0), 16, 1.05);
+          }
+          if (isHeavyWep || isMultiCleave) {
+            const flashScale = this.comfortMode ? 0.42 : 1.0;
+            this.postfx.triggerImpactFlash(
+              isMultiCleave ? 0x6e260c : 0x5c1a0a,
+              (isMultiCleave ? 0.36 : 0.24) * flashScale,
+              9.5
+            );
           }
 
           // Gritty ancient-warfare ballistic dismemberment on strong true-edge lethal cuts!
@@ -6126,12 +6201,21 @@ class ThreeKingdomsGame {
               this.hitstopTimer,
               res.killed ? 0.105 : wasRiposte ? 0.095 : spec.massKg >= 2.4 ? 0.072 : 0.048
             );
-            this.hud.flashHitmarker(res.killed ? 'kill' : res.brokeFortitude ? 'armor' : 'normal');
-            this.clashFlashLight.color.setHex(res.brokeFortitude ? 0xffe49a : 0xffbe68);
+            this.hud.flashHitmarker(res.killed ? 'kill' : (wasRiposte || res.brokeFortitude) ? 'crit' : 'normal');
+            this.clashFlashLight.color.setHex(wasRiposte || res.brokeFortitude ? 0xffe49a : 0xffbe68);
             this.clashFlashLight.position.copy(near);
-            this.clashFlashLight.intensity = res.killed ? 8.5 : 6.2;
+            this.clashFlashLight.intensity = res.killed ? 9.5 : wasRiposte || res.brokeFortitude ? 8.0 : 6.2;
+            if (wasRiposte || res.brokeFortitude || res.killed) {
+              this.siegeFx?.inkFx.spawnParryStarburst(near, res.killed ? 0xff7852 : 0xffe9a6, res.killed ? 1.45 : 1.12);
+            }
+            if (res.killed) {
+              this.rapidKillStreak += 1;
+              this.rapidKillTimer = 4.6;
+              if (this.rapidKillStreak >= 2) this.hud.pushKillStreak(this.rapidKillStreak, false);
+            }
             if (heavyCut || spec.massKg >= 2.4 || res.brokeFortitude || res.killed) {
-              this.postfx.triggerImpactFlash(res.killed ? 0x70140a : 0x562008, res.killed ? 0.48 : 0.26, 8.5);
+              const fScale = this.comfortMode ? 0.45 : 1.0;
+              this.postfx.triggerImpactFlash(res.killed ? 0x70140a : 0x562008, (res.killed ? 0.48 : 0.26) * fScale, 8.5);
             }
             if (wasRiposte) this.cineDolly = 0.28;
             if (highGround && !res.killed && !wasRiposte) {
@@ -6278,7 +6362,12 @@ class ThreeKingdomsGame {
         this.audio.playDistantThunder(this.comfortMode ? 0.42 : 0.88);
       }
       this.lastWeatherFlash = flash;
+      if (this.rapidKillTimer > 0) {
+        this.rapidKillTimer = Math.max(0, this.rapidKillTimer - rawDt);
+        if (this.rapidKillTimer === 0) this.rapidKillStreak = 0;
+      }
       if (flash > 0.01 && this.battlefield) {
+        this.battlefield.setSkyFlash(flash * (this.comfortMode ? 0.45 : 1.0));
         this.clashFlashLight.color.setHex(0xcce6ff);
         this.clashFlashLight.position.set(this.playerPos.x, this.playerPos.y + 18, this.playerPos.z - 12);
         this.clashFlashLight.intensity = Math.max(this.clashFlashLight.intensity, flash * 4.5);
@@ -7420,7 +7509,8 @@ class ThreeKingdomsGame {
     if (this.standoff?.active) {
       if (this.qaFreezeRaf) return;
       this.battlefield?.update(this.simTime, rawDt * 0.45, this.camera.position.x, this.camera.position.z);
-      this.weather?.update(rawDt * 0.5, this.simTime, this.camera.position.x, this.camera.position.y, this.camera.position.z, 0.25, this.comfortMode);
+      const soFlash = this.weather?.update(rawDt * 0.5, this.simTime, this.camera.position.x, this.camera.position.y, this.camera.position.z, 0.25, this.comfortMode) ?? 0;
+      if (soFlash > 0.01) this.battlefield?.setSkyFlash(soFlash * (this.comfortMode ? 0.4 : 0.9));
       this.standoff.update(rawDt);
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.22, true);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, false, true);
@@ -7454,7 +7544,8 @@ class ThreeKingdomsGame {
     if (this.mode === 'playing' && this.battleIntro?.active) {
       if (!this.qaFreezeRaf) {
         this.battleIntro.update(rawDt);
-        this.weather?.update(rawDt, this.simTime, this.camera.position.x, this.camera.position.y, this.camera.position.z, 0.35, this.comfortMode);
+        const biFlash = this.weather?.update(rawDt, this.simTime, this.camera.position.x, this.camera.position.y, this.camera.position.z, 0.35, this.comfortMode) ?? 0;
+        if (biFlash > 0.01) this.battlefield?.setSkyFlash(biFlash * (this.comfortMode ? 0.4 : 0.95));
       }
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.48, false);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, true, true);
@@ -8218,11 +8309,31 @@ class ThreeKingdomsGame {
       mobileInjectLook: (dx: number, dy: number) => {
         this.mobileControls?.injectLookDrag(dx, dy);
       },
+      mobileInjectSlashSwipe: (dx: number, dy: number) => {
+        this.mobileControls?.injectSlashSwipe(dx, dy);
+      },
       mobileInjectStick: (x: number, yForward: number) => {
         this.mobileControls?.injectJoystick(x, yForward);
       },
       mobileTapSlash: () => {
         this.mobileControls?.triggerTapSlash();
+      },
+      triggerSkyFlash: (amount = 0.9) => {
+        this.battlefield?.setSkyFlash(amount);
+      },
+      previewOutcome: (victory = false) => {
+        this.hud.showOutcome({
+          victory,
+          battleId: this.battleId,
+          kills: Math.max(this.kills, 28),
+          parries: Math.max(this.parries, 7),
+          armorBreaks: Math.max(this.armorBreaks, 3),
+          allySurvived: 142,
+          foeDefeated: 216,
+          elapsedSec: 194,
+          hasCheckpoint: !victory,
+        });
+        this.syncMobileHud();
       },
       setAvatarHero: (heroId: string) => {
         this.avatarHeroId = heroId;

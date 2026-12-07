@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import {
+  applyBannerWind,
+  getPotteryGlazeTextures,
   getSoftParticleSpriteTexture,
   stampGrassScorch,
   stampGrassSlashMow,
   stampGrassTrample,
+  type TKMaterialBank,
 } from '../scene/tkMaterials.ts';
 import { mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
 
@@ -197,7 +200,8 @@ export class BattlefieldPhysicsWorld {
     battleId: string,
     gateZ: number,
     heightAt: (x: number, z: number) => number,
-    hasFortressWall: boolean
+    hasFortressWall: boolean,
+    mats?: TKMaterialBank
   ) {
     this.group.name = 'battlefield-physics-world';
     this.battleId = battleId;
@@ -279,9 +283,31 @@ export class BattlefieldPhysicsWorld {
     const dStoneGeo = regGeo(new THREE.DodecahedronGeometry(0.24, 0));
     const dEmberGeo = regGeo(new THREE.PlaneGeometry(0.30, 0.30));
 
-    const dWoodMat = regMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.05 }));
-    const dClayMat = regMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52, metalness: 0.12 }));
-    const dStoneMat = regMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.02 }));
+    const potTex = getPotteryGlazeTextures();
+    const dWoodMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: mats?.hanTimber.map ?? null,
+      normalMap: mats?.hanTimber.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.88,
+      metalness: 0.05,
+    }));
+    const dClayMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: potTex.map,
+      normalMap: potTex.normalMap,
+      roughnessMap: potTex.roughnessMap,
+      roughness: 0.56,
+      metalness: 0.10,
+    }));
+    const dStoneMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: mats?.stonePaving.map ?? null,
+      normalMap: mats?.stonePaving.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.94,
+      metalness: 0.02,
+    }));
     const dEmberMat = regMat(
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -332,16 +358,81 @@ export class BattlefieldPhysicsWorld {
       this.group.add(im);
     });
 
-    // ── Shared Destructible Prop Materials & Geometries ──
-    const oilMat = regMat(new THREE.MeshStandardMaterial({ color: 0x7c1d18, roughness: 0.36, metalness: 0.14 }));
-    const oilBandMat = regMat(new THREE.MeshStandardMaterial({ color: 0xe29a32, roughness: 0.45, metalness: 0.42, emissive: 0x451a00, emissiveIntensity: 0.45 }));
-    const wineMat = regMat(new THREE.MeshStandardMaterial({ color: 0x3b7c68, roughness: 0.28, metalness: 0.12, emissive: 0x0c2e22, emissiveIntensity: 0.32 }));
-    const woodMat = regMat(new THREE.MeshStandardMaterial({ color: 0x5c3e24, roughness: 0.90, metalness: 0.04 }));
-    const ironMat = regMat(new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.48, metalness: 0.78 }));
-    const stoneMat = regMat(new THREE.MeshStandardMaterial({ color: battleId === 'tongguan' ? 0x99b8cc : 0x5d5346, roughness: 0.95, metalness: 0.04 }));
+    // ── Shared Destructible Prop Materials & Geometries (v9.9 Full PBR Surface Detail, +0 Draw Calls!) ──
+    const oilMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0x8f221b,
+      map: potTex.map,
+      normalMap: potTex.normalMap,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: potTex.roughnessMap,
+      roughness: 0.42,
+      metalness: 0.12,
+    }));
+    const oilBandMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0xe6a43e,
+      map: mats?.agedBronze.map ?? null,
+      normalMap: mats?.agedBronze.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.42,
+      metalness: 0.54,
+      emissive: 0x451a00,
+      emissiveIntensity: 0.42,
+    }));
+    const wineMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0x468f78,
+      map: potTex.map,
+      normalMap: potTex.normalMap,
+      normalScale: new THREE.Vector2(1.0, 1.0),
+      roughnessMap: potTex.roughnessMap,
+      roughness: 0.34,
+      metalness: 0.10,
+      emissive: 0x0c2e22,
+      emissiveIntensity: 0.30,
+    }));
+    const woodMat = regMat(new THREE.MeshStandardMaterial({
+      color: mats ? 0xcbb394 : 0x5c3e24,
+      map: mats?.hanTimber.map ?? null,
+      normalMap: mats?.hanTimber.normalMap ?? null,
+      normalScale: new THREE.Vector2(1.15, 1.15),
+      roughnessMap: mats?.hanTimber.roughnessMap ?? null,
+      roughness: 0.88,
+      metalness: 0.04,
+    }));
+    const ironMat = regMat(new THREE.MeshStandardMaterial({
+      color: mats ? 0x626872 : 0x3a3e44,
+      map: mats?.forgedSteel.map ?? null,
+      normalMap: mats?.forgedSteel.normalMap ?? null,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.46,
+      metalness: 0.82,
+    }));
+    const stoneMat = regMat(new THREE.MeshStandardMaterial({
+      color: battleId === 'tongguan' ? 0xabc6d8 : mats ? 0xa99e8f : 0x5d5346,
+      map: mats?.cliffRock.map ?? null,
+      normalMap: mats?.cliffRock.normalMap ?? null,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: mats?.cliffRock.roughnessMap ?? null,
+      roughness: 0.92,
+      metalness: 0.04,
+    }));
     const coalMat = regMat(new THREE.MeshBasicMaterial({ color: 0xff6f1c }));
-    const flagRedMat = regMat(new THREE.MeshStandardMaterial({ color: 0x9b221e, roughness: 0.78, side: THREE.DoubleSide }));
-    const flagGoldMat = regMat(new THREE.MeshStandardMaterial({ color: 0xd4a246, roughness: 0.62, side: THREE.DoubleSide }));
+    const flagRedMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0xb22822,
+      map: mats?.crimsonSilk.map ?? null,
+      normalMap: mats?.crimsonSilk.normalMap ?? null,
+      roughness: 0.76,
+      side: THREE.DoubleSide,
+    }));
+    const flagGoldMat = regMat(new THREE.MeshStandardMaterial({
+      color: 0xe0ae4f,
+      map: mats?.crimsonSilk.normalMap ? mats.agedBronze.map : null,
+      normalMap: mats?.crimsonSilk.normalMap ?? null,
+      roughness: 0.58,
+      metalness: 0.18,
+      side: THREE.DoubleSide,
+    }));
+    applyBannerWind(flagRedMat, 1.4);
+    applyBannerWind(flagGoldMat, 3.1);
 
     const jarGeo = regGeo(new THREE.CylinderGeometry(0.28, 0.32, 0.92, 10));
     const jarBellyGeo = regGeo(new THREE.SphereGeometry(0.42, 10, 8));
@@ -355,7 +446,7 @@ export class BattlefieldPhysicsWorld {
     const bowlGeo = regGeo(new THREE.CylinderGeometry(0.62, 0.34, 0.44, 10));
     const coalGeo = regGeo(new THREE.DodecahedronGeometry(0.38, 0));
     const poleGeo = regGeo(new THREE.CylinderGeometry(0.055, 0.08, 4.4, 7));
-    const pennantGeo = regGeo(new THREE.PlaneGeometry(1.35, 0.82));
+    const pennantGeo = regGeo(new THREE.PlaneGeometry(1.35, 0.82, 4, 2));
     const pillarGeo = regGeo(new THREE.BoxGeometry(0.76, 2.35, 0.76));
     const pillarCapGeo = regGeo(new THREE.BoxGeometry(0.96, 0.26, 0.96));
 

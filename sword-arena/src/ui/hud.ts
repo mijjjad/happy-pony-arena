@@ -1084,20 +1084,59 @@ export class ThreeKingdomsHUD {
     this.flashRiposte(620);
   }
 
-  /** v8.6 Crisp steel-contact crosshair X-flash (independent of slow-mo/hitstop) */
-  flashHitmarker(kind: 'normal' | 'armor' | 'kill' = 'normal'): void {
+  /** v8.6 / v9.9 Crisp steel-contact crosshair X-flash (independent of slow-mo/hitstop) */
+  private killStreakTimeout: number | null = null;
+  flashHitmarker(kind: 'normal' | 'armor' | 'kill' | 'crit' = 'normal'): void {
     const hm = document.getElementById('hud-hitmarker');
     if (!hm) return;
-    hm.classList.remove('hit-show', 'hit-kill', 'hit-armor');
+    hm.classList.remove('hit-show', 'hit-kill', 'hit-armor', 'hit-crit');
     void hm.offsetWidth;
     if (kind === 'kill') hm.classList.add('hit-kill');
     else if (kind === 'armor') hm.classList.add('hit-armor');
+    else if (kind === 'crit') hm.classList.add('hit-crit');
     hm.classList.add('hit-show');
     if (this.hitmarkerTimeout !== null) window.clearTimeout(this.hitmarkerTimeout);
     this.hitmarkerTimeout = window.setTimeout(() => {
-      hm.classList.remove('hit-show', 'hit-kill', 'hit-armor');
+      hm.classList.remove('hit-show', 'hit-kill', 'hit-armor', 'hit-crit');
       this.hitmarkerTimeout = null;
-    }, kind === 'kill' ? 190 : 120);
+    }, kind === 'kill' || kind === 'crit' ? 230 : 120);
+  }
+
+  /** v9.9 Snappy Han ink-seal rapid kill-streak stamp (off-center, auto-fades, zero center obstruction). */
+  pushKillStreak(count: number, multiCleave = false): void {
+    const box = document.getElementById('hud-kill-streak');
+    const numEl = document.getElementById('hks-num');
+    const titleEl = document.getElementById('hks-title');
+    if (!box || !numEl || !titleEl || count < 2) return;
+    const zh = this.lang === 'zh';
+    numEl.textContent = `×${count}`;
+    let rank = zh ? (multiCleave ? '一斩双落' : '连斩') : 'STREAK';
+    let tier: 'base' | 'hot' | 'legend' = 'base';
+    if (count >= 20) {
+      rank = zh ? '鬼神无双' : 'GOD OF WAR';
+      tier = 'legend';
+    } else if (count >= 10) {
+      rank = zh ? '一骑当千' : 'UNSTOPPABLE';
+      tier = 'legend';
+    } else if (count >= 5) {
+      rank = zh ? '势如破竹' : 'RAMPAGE';
+      tier = 'hot';
+    } else if (count >= 3) {
+      rank = zh ? (multiCleave ? '横扫千军' : '连斩破阵') : 'CLEAVE';
+      tier = 'hot';
+    }
+    titleEl.textContent = rank;
+    box.classList.remove('hidden', 'pop', 'tier-hot', 'tier-legend');
+    if (tier === 'hot') box.classList.add('tier-hot');
+    else if (tier === 'legend') box.classList.add('tier-legend');
+    void box.offsetWidth;
+    box.classList.add('pop');
+    if (this.killStreakTimeout !== null) window.clearTimeout(this.killStreakTimeout);
+    this.killStreakTimeout = window.setTimeout(() => {
+      box.classList.add('hidden');
+      box.classList.remove('pop');
+      this.killStreakTimeout = null;
+    }, 3000);
   }
 
   /** v9.8: Soft golden reticle feedback when target enters weapon cutting/sweet-spot reach */

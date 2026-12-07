@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { TKMaterialBank } from '../scene/tkMaterials.ts';
+import { getHorseCoatTextures, type TKMaterialBank } from '../scene/tkMaterials.ts';
 import { WARHORSE_SPECS, type HorseId } from './tkWarhorse.ts';
 import { mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
 
@@ -38,25 +38,38 @@ export function buildNpcWarhorseRig(horseId: HorseId, mats: TKMaterialBank): Npc
     return m;
   };
 
+  const coatTex = getHorseCoatTextures();
   const coatMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: spec.coatColor,
-      roughness: 0.62,
-      metalness: 0.08,
+      map: coatTex.map,
+      normalMap: coatTex.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: coatTex.roughnessMap,
+      roughness: 0.54,
+      metalness: 0.12,
+      envMapIntensity: 1.2,
     })
   );
   const darkCoatMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color(spec.coatColor).multiplyScalar(0.72),
-      roughness: 0.68,
-      metalness: 0.06,
+      color: new THREE.Color(spec.coatColor).multiplyScalar(0.76),
+      map: coatTex.map,
+      normalMap: coatTex.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: coatTex.roughnessMap,
+      roughness: 0.62,
+      metalness: 0.08,
     })
   );
   const maneMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: spec.maneColor,
-      roughness: 0.85,
-      metalness: 0.04,
+      map: coatTex.map,
+      normalMap: coatTex.normalMap,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.80,
+      metalness: 0.06,
     })
   );
   const armorMat = trackMat(

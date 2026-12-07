@@ -17,8 +17,12 @@
 export interface MobileControlCallbacks {
   /** Camera look delta in CSS pixels: dx > 0 = dragged right (turn right), dy > 0 = dragged down (look down). */
   onLookDelta: (dx: number, dy: number) => void;
-  /** Feed directional blade swing impulse (same unit scale as mouse dx/dy). */
-  onSlashImpulse: (dx: number, dy: number, powerGrip: boolean) => void;
+  /** Feed directional blade swing impulse (same unit scale as mouse dx/dy).
+   *  When `rawDx`/`rawDy` are provided (manual finger swipe across the Slash pad),
+   *  main.ts also turns the camera smoothly while NOT target-locked (matching desktop feel!).
+   *  Tap/hold auto-combo omits `rawDx`/`rawDy` so rapid taps never shake the camera.
+   */
+  onSlashImpulse: (dx: number, dy: number, powerGrip: boolean, rawDx?: number, rawDy?: number) => void;
   /** Toggle power grip (LMB equivalent). */
   onSlashHoldChange: (held: boolean) => void;
   /** Toggle thrust / couched cavalry lance (RMB equivalent). */
@@ -212,6 +216,12 @@ export class MobileTouchController {
   public injectLookDrag(dx: number, dy: number): void {
     if (!this.enabled) return;
     this.cb.onLookDelta(dx, dy);
+  }
+
+  /** Programmatic slash-swipe test hook for QA verification (same exact math path as swiping `斩`!). */
+  public injectSlashSwipe(dx: number, dy: number): void {
+    if (!this.enabled) return;
+    this.cb.onSlashImpulse(dx * 2.35, dy * 2.35, true, dx, dy);
   }
 
   public injectJoystick(x: number, yForward: number): void {
@@ -529,8 +539,8 @@ export class MobileTouchController {
         if (this.autoComboTimer !== null) window.clearInterval(this.autoComboTimer);
         this.autoComboTimer = window.setInterval(() => {
           if (this.slashPointerId === null || !this.enabled) return;
-          // Only auto-combo while holding stationary; if user is actively swiping, their finger drives the blade directly
-          if (this.slashMovedDist < 28) {
+          // Only auto-combo while holding stationary; if user is actively swiping/turning, their finger drives the blade directly
+          if (this.slashMovedDist < 16) {
             this.fireComboStep();
           }
           this.slashMovedDist = 0;
@@ -547,9 +557,9 @@ export class MobileTouchController {
         const d = Math.hypot(dx, dy);
         if (d > 160) return;
         this.slashMovedDist += d;
-        if (d > 2.2) {
-          // Amplify small thumb swipe comfortably into full physical weapon arc
-          this.cb.onSlashImpulse(dx * 2.35, dy * 2.35, true);
+        if (d > 1.8) {
+          // Amplify small thumb swipe comfortably into full physical weapon arc; pass raw dx/dy so unlocked swipes smoothly turn camera!
+          this.cb.onSlashImpulse(dx * 2.35, dy * 2.35, true, dx, dy);
         }
       });
 
@@ -668,12 +678,12 @@ export class MobileTouchController {
 
     if (!showControls) return;
 
-    // Slash button label adapts to crossbow / clash
+    // Slash button label adapts to crossbow / clash / locked pure-blade mode
     if (this.slashBtn) {
       const m = this.slashBtn.querySelector('.mb-main');
       const s = this.slashBtn.querySelector('.mb-sub');
       if (m) m.textContent = st.clashActive ? '角力' : st.isCrossbow ? '射' : '斩';
-      if (s) s.textContent = st.clashActive ? '狂点' : st.isCrossbow ? '连弩' : '点/划';
+      if (s) s.textContent = st.clashActive ? '狂点' : st.isCrossbow ? '连弩' : st.isLocked ? '纯挥斩' : '划/转';
       this.slashBtn.classList.toggle('glow-gold', st.clashActive);
     }
 

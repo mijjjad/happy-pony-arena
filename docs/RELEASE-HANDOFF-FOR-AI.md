@@ -1,9 +1,9 @@
-# 《三国 · 铁血誓》终版打包、实机验收与 B 站上传 AI 交接总册（v9.8）
+# 《三国 · 铁血誓》终版打包、实机验收与 B 站上传 AI 交接总册（v9.9）
 
 > **给下一位 AI Agent 的首读入口**：如果你被要求把本项目打包、真机/真网页测试、优化收尾或正式上传到 **哔哩哔哩 Toy（B站网页互动平台）** / **itch.io**，请**先完整读完本文件**，再按需查阅同目录辅助文档。  
 > **文档位置**：`docs/RELEASE-HANDOFF-FOR-AI.md`  
-> **更新日期**：2026-12-05 ｜ **当前版本**：`v9.8「惊鸿 · 破晓」`（`sword-arena/`，在 v9.7 基础上新增电影级开战摇臂俯瞰、可试玩实验模式「孤刃一闪 · 五将试炼 BETA」、6 战役程序化环境音景、战术准星与 `[J]`/`[F9]` 键位）  
-> **Git 仓库**：`mijjjad/happy-pony-arena` ｜ **工作分支**：`arena/958147c5-happy-pony-arena`（基于 `c58f489f`；HEAD `63ee8cf` 后含 v8.5–v9.8 本地改动，**尚未 commit/push**，交接/合并前请先 `git status` 检查）
+> **更新日期**：2026-12-05 ｜ **当前版本**：`v9.9「苍穹 · 铸魂」`（`sword-arena/`，在 v9.8 基础上新增：手机端专属瘦身 Boss 血条与宽敞结算页/防遮挡层级、手机端**未锁将划「斩」同步转视角 / 锁将后纯挥剑**、动态三层流动云海/丁达尔光束/远空战火/云内闪电/偶发流星、战鸦群+低空浮岚各 +1 DC、6 套共享程序化 PBR 纹理（水面波纹/冻冰/战鼓皮/竹帆/陶釉/战马丝绸毛皮）、+55ms 手机弹反宽容、连斩「浴血回气」与暴击十字准星；**桌面端视觉与 UI 零改动**）  
+> **Git 仓库**：`mijjjad/happy-pony-arena` ｜ **工作分支**：`arena/958147c5-happy-pony-arena`（基于 `c58f489f`，PR #8 OPEN，请勿擅自合并 `main`）
 
 ---
 
@@ -26,19 +26,19 @@
 
 ---
 
-## 1. 当前成品快照（v9.8 实测通过）
+## 1. 当前成品快照（v9.9 实测通过）
 
 | 指标 | 实测结果 | 平台限制 |
 | :--- | :--- | :--- |
-| 解包目录 `sword-arena/dist/` | **`15.84 MB`**（**`600`** 文件） | Bilibili Toy `≤ 140 MB`；itch.io `≤ 500 MB` / `≤ 1,000` 文件 |
-| 扁平根目录上传包 `sword-arena/release/three-kingdoms-iron-vow-toy.zip` | **`13.65 MB`**（`607` 条目，`index.html` 直接位于根目录，SHA-256 `5e421e675b966db75eb53130da3f56bf4d880c630923397da5eb97ebe01d2875`） | Bilibili Toy / itch.io 均支持 |
-| 最新 JS / CSS 主包 | `dist/assets/index-B_TJlHQP.js`（`1,010.89 kB`，gzip `323.77 kB`）、`index-B3ZYDq9c.css`（`334.24 kB`，gzip `152.10 kB`） | `base: './'` 纯相对路径 |
-| 瘦身中文字体（`woff2`） | `4.98 MB`（`154` 切片，`2,022` 唯一码位，**`0` 个旧 `.woff`**） | 零外部 CDN |
+| 解包目录 `sword-arena/dist/` | **`15.87 MB`**（**`600`** 文件） | Bilibili Toy `≤ 140 MB`；itch.io `≤ 500 MB` / `≤ 1,000` 文件 |
+| 扁平根目录上传包 `sword-arena/release/three-kingdoms-iron-vow-toy.zip` | **`13.66 MB`**（`607` 条目，`index.html` 直接位于根目录，SHA-256 `4d469eda5474a7f7e79b382845268a181d97e3dc74604e2741e7152537d78666`） | Bilibili Toy / itch.io 均支持 |
+| 最新 JS / CSS 主包 | `dist/assets/index-CZWwd9MD.js`（`1,031.75 kB`，gzip `329.92 kB`）、`index-2Qp8QEoM.css`（`341.59 kB`，gzip `153.53 kB`） | `base: './'` 纯相对路径 |
+| 瘦身中文字体（`woff2`） | `4.98 MB`（`154` 切片，`2,027` 唯一码位，**`0` 个旧 `.woff`**） | 零外部 CDN |
 | 空间武将语音（`mp3`） | `7.17 MB`（`425` 条：长坂坡 141 / 关羽 68 / 吕布 79 / 张飞 58 / 张辽 79） | 全部相对路径 `./voice/...` |
-| 入口 HTML `dist/index.html` | `47.55 kB`（gzip `12.48 kB`） | 远低于 256 KB 预检阈值 |
+| 入口 HTML `dist/index.html` | `47.84 kB`（gzip `12.57 kB`） | 远低于 256 KB 预检阈值 |
 | `tsc --noEmit` & `npm test` | **0 错误 / 全绿**（9 兵器 `springBounceVel = 0.000000`、`425/425` 语音、6 战役、14 名将、53 神兵） | — |
-| 天空盒与光影实拍 | **全部 `pureBlackSkyPct = 0%`**（v9.7 全 6 战役 + v9.8 标题/开战俯瞰/孤刃一闪/长坂坡均已肉眼验收） | 0 console error / 0 shader error |
-| 显存几何体泄漏检查 | 处决 CG `1032 → 1117 → 1117`；**孤刃一闪开关循环 `679 → 796 → 796`（均稳态 `delta = 0`）** | 退出自动恢复场景可见性、FOV 与黑泽明滤镜 |
+| 天空盒与光影实拍 | **纯黑天空 `0%`**（v9.9 实测 `meanSkyDiff = 3.89` 动态流云，虎牢关/逍遥津/樊城雷暴闪云均已肉眼验收） | 0 console error / 0 shader error |
+| 额外 Draw Call 开销 | 仅 **`+2` 实例化 DC**（`tk_sky_birds` ×14 战鸦、`tk_ground_mist` ×16 浮岚）；天空流云/水面波纹/马匹毛皮均 **`+0` DC** | — |
 
 ### v9.8「惊鸿 · 破晓」新增模块与一键回滚说明
 - **电影级开战摇臂俯瞰**（`src/fx/battleIntroDirector.ts`）：六大战役首次开战播放 2.39:1 宽银幕二次贝塞尔俯瞰（`4.3s`；防眩晕舒适模式降为 `2.6s` 平稳推移），附纪年、书法大字、竖排朱红印章与七言对联，点击/任意键瞬跳。QA 钩子：`isIntroActive()`、`skipIntro()`、`scrubIntro(tSec)`。

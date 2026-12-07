@@ -3,7 +3,11 @@ import type { BattleDef } from '../data/threeKingdoms.ts';
 import {
   applyBannerWind,
   createBannerTexture,
+  getBambooSailTextures,
+  getDrumHeadTexture,
+  getFrostIceTextures,
   getSoftParticleSpriteTexture,
+  getWaterRippleTextures,
   WIND_UNIFORM,
 } from './tkMaterials.ts';
 import type { TKMaterialBank } from './tkMaterials.ts';
@@ -78,6 +82,8 @@ export interface TKBattlefield {
   setWeatherDensity(ratio: number): void;
   setShadowConfig(enabled: boolean, mapSize: number): void;
   setBrazierLightBudget(count: number): void;
+  /** v9.9 Pulse internal cloud-sheet lightning in the dynamic sky (0..1, auto-decays). */
+  setSkyFlash(amount: number): void;
   update(t: number, dt: number, focusX?: number, focusZ?: number): void;
   dispose(): void;
 }
@@ -253,6 +259,8 @@ function buildAtmosphericSky(mood: BattleDef['mood']): {
     },
   };
   const p = presets[mood];
+  const fireGlowAmt = mood === 'ember_camp' ? 0.42 : mood === 'dusk_pass' ? 0.18 : mood === 'storm_siege' ? 0.08 : 0.0;
+  const stormAmt = mood === 'storm_siege' ? 1.0 : mood === 'ember_camp' ? 0.25 : 0.0;
   const uniforms: Record<string, THREE.IUniform> = {
     uTime: WIND_UNIFORM.uTime,
     uZenith: { value: p.zenith },
@@ -267,6 +275,9 @@ function buildAtmosphericSky(mood: BattleDef['mood']): {
     uCloudAmt: { value: p.cloudAmt },
     uStarAmt: { value: p.starAmt },
     uRayAmt: { value: p.rayAmt },
+    uFlash: { value: 0.0 },
+    uFireGlow: { value: fireGlowAmt },
+    uStormAmt: { value: stormAmt },
   };
 
   const mat = new THREE.ShaderMaterial({
@@ -291,7 +302,7 @@ function buildAtmosphericSky(mood: BattleDef['mood']): {
       uniform float uTime;
       uniform vec3 uZenith, uMid, uHorizon, uHaze;
       uniform vec3 uCloudDark, uCloudMid, uCloudLit, uSunColor, uSunDir;
-      uniform float uCloudAmt, uStarAmt, uRayAmt;
+      uniform float uCloudAmt, uStarAmt, uRayAmt, uFlash, uFireGlow, uStormAmt;
       varying vec3 vDir;
 
       float hash(vec2 p) {
@@ -340,10 +351,17 @@ function buildAtmosphericSky(mood: BattleDef['mood']): {
         vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.28, pow(h, 0.78)));
         sky = mix(sky, uZenith, smoothstep(0.20, 0.84, h));
         // Warm glow spreads wide along the sunset side of the horizon while opposite sky stays cool slate-blue
-        sky += uCloudLit * azGlow * exp(-h * 5.2) * 0.34;
+        sky += uCloudLit * azGlow * exp(-h * 5.0) * (0.34 + 0.04 * sin(uTime * 0.45));
         sky = mix(sky, mix(uZenith, uMid, 0.45), (1.0 - azGlow) * smoothstep(0.02, 0.22, h) * 0.22);
 
-        // 2. Crisp circular pinpoint twinkling zenith stars in dusk / night campaigns (zero square cells!)
+        // Subtle breathing far-horizon war-fire radiance on dusk/night/siege campaigns (远天烽烟火光)
+        if (uFireGlow > 0.01 && d.y > -0.02 && d.y < 0.34) {
+          float northFire = pow(max(-d.z, 0.0), 2.2) * (0.65 + 0.35 * sin(d.x * 5.5 + uTime * 0.6));
+          float flick = 0.78 + 0.14 * sin(uTime * 2.3 + d.x * 3.1) + 0.08 * cos(uTime * 4.7 - d.x * 7.2);
+          sky += vec3(0.95, 0.34, 0.10) * northFire * exp(-max(d.y, 0.0) * 11.5) * flick * uFireGlow;
+        }
+
+        // 2. Crisp circular pinpoint twinkling zenith stars + rare subtle shooting star in dusk/night campaigns
         if (uStarAmt > 0.01 && d.y > 0.18) {
           vec2 sp = (d.xz / (d.y + 0.36)) * 135.0;
           vec2 sg = floor(sp);
@@ -353,71 +371,119 @@ function buildAtmosphericSky(mood: BattleDef['mood']): {
             vec2 jitter = (vec2(hash(sg + 11.3), hash(sg + 27.9)) - 0.5) * 0.62;
             float distStar = length(sf - jitter);
             float pin = smoothstep(0.11, 0.015, distStar);
-            float tw = 0.65 + 0.35 * sin(uTime * 2.6 + sr * 620.0);
+            float tw = 0.62 + 0.38 * sin(uTime * 2.8 + sr * 620.0);
             float starVis = smoothstep(0.18, 0.58, d.y) * (1.0 - azGlow * 0.72);
-            sky += vec3(0.90, 0.94, 1.0) * pin * smoothstep(0.988, 0.999, sr) * tw * starVis * uStarAmt * 0.85;
+            sky += vec3(0.90, 0.94, 1.0) * pin * smoothstep(0.988, 0.999, sr) * tw * starVis * uStarAmt * 0.88;
+          }
+          // Restrained shooting star gliding high across the night sky once every ~16 seconds
+          if (uStarAmt > 0.25 && d.y > 0.26) {
+            float cyc = floor(uTime / 16.0);
+            float ph = fract(uTime / 16.0);
+            if (ph < 0.085) {
+              float tStar = ph / 0.085;
+              vec2 base = vec2(hash(vec2(cyc, 1.7)) - 0.5, hash(vec2(cyc, 4.3)) - 0.5) * 1.1;
+              vec2 mDir = normalize(vec2(0.76, -0.34));
+              vec2 head = base + mDir * (tStar * 0.42);
+              vec2 mp = d.xz / (d.y + 0.32) - head;
+              float along = dot(mp, -mDir);
+              float perp = abs(dot(mp, vec2(-mDir.y, mDir.x)));
+              float streak = smoothstep(0.0085, 0.001, perp) * smoothstep(0.14, 0.0, along) * step(0.0, along);
+              float env = sin(tStar * 3.14159);
+              sky += vec3(1.0, 0.96, 0.88) * streak * env * uStarAmt * 1.15;
+            }
           }
         }
 
-        // 3. Mie solar scattering halo + crisp radiant sun disc (strictly clamped against HalfFloat overflow)
-        sky += uCloudLit * pow(sunDot, 4.2) * 0.36;
-        sky += uSunColor * pow(sunDot, 24.0) * 0.52;
-        float sunCorona = pow(sunDot, 160.0) * 0.95;
-        float sunDisc = smoothstep(0.9972, 0.9992, sunDot) * 1.45;
+        // 3. Mie solar scattering halo + living breathing radiant sun disc (strictly clamped against HalfFloat overflow)
+        float sunBreath = 1.0 + 0.055 * sin(uTime * 0.95) + 0.025 * cos(uTime * 2.1);
+        sky += uCloudLit * pow(sunDot, 4.0) * 0.38 * sunBreath;
+        sky += uSunColor * pow(sunDot, 24.0) * 0.54 * sunBreath;
+        float sunCorona = pow(sunDot, 150.0) * 0.98 * sunBreath;
+        float sunDisc = smoothstep(0.9972, 0.9992, sunDot) * 1.48;
         sky += uSunColor * (sunCorona + sunDisc);
 
-        // 4. Dual-layer volumetric-feel drifting clouds (high cirrus + 2-step self-shadowed cumulus/storm banks)
+        // 4. v9.9 Living 3-layer drifting & morphing volumetric clouds (cirrus + self-shadowed cumulus + fast low scud)
         if (d.y > 0.004) {
           float proj = 1.0 / (d.y + 0.19);
-          vec2 wind1 = vec2(uTime * 0.0052, -uTime * 0.0022);
-          vec2 wind2 = vec2(uTime * 0.0024, uTime * 0.0012);
+          float speedBoost = 1.0 + uStormAmt * 0.65;
+          vec2 wind1 = vec2(uTime * 0.0195, -uTime * 0.0082) * speedBoost;
+          vec2 wind2 = vec2(uTime * 0.0086, uTime * 0.0038) * speedBoost;
+          vec2 wind3 = vec2(uTime * 0.036, -uTime * 0.014) * speedBoost;
 
-          // High-altitude wispy cirrus streaks catching warm sunset/dawn light
+          // Layer A: High-altitude wispy golden cirrus streaks drifting majestically
           vec2 cirUv = d.xz * proj * 0.72 + wind2;
           cirUv = mat2(0.88, -0.47, 0.47, 0.88) * (cirUv * vec2(1.0, 2.8));
-          float cir = fbmLow(cirUv + fbmLow(cirUv * 1.6) * 0.55);
-          float cirMask = smoothstep(0.54, 0.84, cir) * smoothstep(0.03, 0.24, d.y) * (1.0 - smoothstep(0.68, 0.96, d.y) * 0.45);
-          vec3 cirCol = mix(uCloudMid, uCloudLit * 1.08, 0.45 + 0.55 * pow(sunDot, 1.5));
-          sky = mix(sky, cirCol, cirMask * 0.34);
+          float cir = fbmLow(cirUv + fbmLow(cirUv * 1.6 + vec2(uTime * 0.006, 0.0)) * 0.58);
+          float cirMask = smoothstep(0.52, 0.83, cir) * smoothstep(0.03, 0.24, d.y) * (1.0 - smoothstep(0.68, 0.96, d.y) * 0.45);
+          vec3 cirCol = mix(uCloudMid, uCloudLit * 1.12, 0.48 + 0.52 * pow(sunDot, 1.4));
+          sky = mix(sky, cirCol, cirMask * 0.38);
 
-          // Main dramatic lower cumulus / storm cloud bank with domain warping
+          // Layer B: Main dramatic lower cumulus / storm cloud bank with live time-evolving domain warp (clouds actually churn!)
           vec2 cuv = d.xz * proj * 1.32 + wind1;
-          float warp = fbmLow(cuv * 0.85 + vec2(4.2, -2.1));
-          float c1 = fbm(cuv + vec2(warp * 0.42, -warp * 0.32));
-          float c2 = fbmLow(cuv * 2.35 + vec2(3.1, -5.4) + c1 * 0.55);
-          float density = c1 * 0.74 + c2 * 0.34;
-          float cov = smoothstep(0.42, 0.82, density);
+          vec2 morph = vec2(uTime * 0.009, -uTime * 0.007) * speedBoost;
+          float warp = fbmLow(cuv * 0.85 + vec2(4.2, -2.1) + morph);
+          float c1 = fbm(cuv + vec2(warp * 0.46, -warp * 0.34));
+          float c2 = fbmLow(cuv * 2.35 + vec2(3.1, -5.4) - morph * 1.4 + c1 * 0.58);
+          float density = c1 * 0.72 + c2 * 0.36;
+          float cov = smoothstep(0.41, 0.81, density);
 
-          // 2-step directional self-shadow march toward the sun for authentic dark bellies + blazing golden rims!
+          // 2-step directional self-shadow march toward the sun for dark bellies + blazing golden rims!
           vec2 sStep = normalize(sunD.xz + vec2(1e-5)) * (0.11 + 0.07 * (1.0 - h));
-          float occ1 = fbmLow(cuv + sStep + vec2(warp * 0.35, -warp * 0.25));
-          float occ2 = fbmLow(cuv + sStep * 2.3 + vec2(warp * 0.30, -warp * 0.20));
-          float transmittance = exp(-max(0.0, (occ1 * 0.65 + occ2 * 0.35) - 0.36) * 3.8);
-          float silverLining = pow(sunDot, 5.0) * smoothstep(0.86, 0.36, cov) * transmittance;
-          float edgeRim = clamp((density - occ1) * 3.4 + 0.28, 0.0, 1.0);
+          float occ1 = fbmLow(cuv + sStep + vec2(warp * 0.38, -warp * 0.26));
+          float occ2 = fbmLow(cuv + sStep * 2.3 + vec2(warp * 0.32, -warp * 0.22));
+          float transmittance = exp(-max(0.0, (occ1 * 0.65 + occ2 * 0.35) - 0.35) * 3.85);
+          float silverLining = pow(sunDot, 4.6) * smoothstep(0.88, 0.34, cov) * transmittance;
+          float edgeRim = clamp((density - occ1) * 3.6 + 0.28, 0.0, 1.0);
 
           // Warm golden-amber sunlit underside & upper ridges vs cool brooding slate-indigo shadow core
           vec3 cCol = mix(uCloudDark, uCloudMid, clamp(transmittance * 0.85 + h * 0.25, 0.0, 1.0));
-          float litFactor = clamp(edgeRim * 0.55 + transmittance * 0.52 * (0.35 + 0.65 * pow(sunDot, 1.2)), 0.0, 1.0);
-          cCol = mix(cCol, uCloudLit, litFactor * (0.48 + 0.52 * azGlow));
-          cCol += uSunColor * silverLining * 0.78;
-          // Subtle ambient upward warm ground/fire bounce on lowest distant clouds
-          cCol += uHorizon * (1.0 - h) * 0.14;
+          float litFactor = clamp(edgeRim * 0.56 + transmittance * 0.54 * (0.35 + 0.65 * pow(sunDot, 1.15)), 0.0, 1.0);
+          cCol = mix(cCol, uCloudLit, litFactor * (0.50 + 0.50 * azGlow));
+          cCol += uSunColor * silverLining * 0.88;
+          // Warm upward ground/fire bounce on lowest distant cloud bellies
+          cCol += uHorizon * (1.0 - h) * (0.14 + uFireGlow * 0.28);
+
+          // Internal cloud-sheet lightning glow (live weather thunder uFlash + subtle natural heat-lightning in storm/night skies!)
+          float heatPulse = uStormAmt * pow(max(0.0, sin(uTime * 0.41) * sin(uTime * 1.93) * cos(uTime * 3.71)), 12.0) * 0.55;
+          float totalFlash = clamp(uFlash + heatPulse, 0.0, 1.2);
+          if (totalFlash > 0.005) {
+            float boltCell = smoothstep(0.52, 0.84, noise(cuv * 0.9 + vec2(floor(uTime * 0.35) * 3.7, 1.2)));
+            float sheetGlow = (0.35 + 0.65 * boltCell) * smoothstep(0.28, 0.78, density);
+            cCol += vec3(0.68, 0.82, 1.05) * sheetGlow * totalFlash * 1.15;
+          }
 
           float horizonFade = smoothstep(0.012, 0.17, d.y);
           sky = mix(sky, cCol, cov * uCloudAmt * horizonFade);
 
-          // Soft crepuscular sunset rays (霞光) fanning past cloud openings near the sun
+          // Layer C: Fast wind-torn low scud wisps streaking across the lower sky for palpable wind motion!
+          float lowBand = smoothstep(0.018, 0.11, d.y) * (1.0 - smoothstep(0.18, 0.44, d.y));
+          if (lowBand > 0.01) {
+            vec2 suv = d.xz * (1.0 / (d.y + 0.14)) * 1.95 + wind3;
+            float scud = fbmLow(suv * vec2(1.0, 1.55));
+            float scudMask = smoothstep(0.57, 0.84, scud) * lowBand * (0.18 + 0.14 * uStormAmt);
+            vec3 scudCol = mix(uHaze, uCloudLit, 0.30 + 0.52 * azGlow);
+            sky = mix(sky, scudCol, scudMask);
+          }
+
+          // Sweeping breathing crepuscular Tyndall god-rays (动态丁达尔霞光) fanning past moving cloud breaks
           if (uRayAmt > 0.01) {
             float rayAng = atan(d.y - sunD.y, dot(d.xz - sunD.xz, vec2(-sunD.z, sunD.x)));
-            float shafts = pow(0.5 + 0.5 * sin(rayAng * 13.0 + noise(vec2(rayAng * 4.0, uTime * 0.04)) * 3.2), 2.8);
-            float rayMask = pow(sunDot, 3.2) * (1.0 - cov * 0.55) * smoothstep(0.0, 0.16, d.y);
-            sky += uCloudLit * shafts * rayMask * uRayAmt;
+            float nRay = noise(vec2(rayAng * 4.5 - uTime * 0.08, uTime * 0.11));
+            float shafts = pow(0.5 + 0.5 * sin(rayAng * 12.0 + nRay * 3.8 + uTime * 0.14), 2.5);
+            float fineShafts = pow(0.5 + 0.5 * sin(rayAng * 23.0 - uTime * 0.19 + nRay * 2.1), 3.4);
+            float raySweep = 0.72 + 0.28 * sin(uTime * 0.55 + rayAng * 3.0);
+            float rayMask = pow(sunDot, 2.7) * (1.0 - cov * 0.48) * smoothstep(0.0, 0.15, d.y);
+            sky += uCloudLit * (shafts * 0.78 + fineShafts * 0.42) * rayMask * raySweep * uRayAmt * 1.38;
+          }
+
+          // Subtle ambient thunder sky bounce when lightning cracks
+          if (totalFlash > 0.01) {
+            sky += vec3(0.22, 0.30, 0.44) * totalFlash * (0.25 + 0.45 * h);
           }
 
           // Seamless aerial horizon mist band matching scene.fog so distant mountains melt organically into sky!
-          float mistBand = exp(-d.y * 15.5);
-          sky = mix(sky, mix(uHaze, uHorizon, 0.38 + 0.32 * azGlow), mistBand * 0.82);
+          float mistBand = exp(-d.y * 15.0);
+          sky = mix(sky, mix(uHaze, uHorizon, 0.38 + 0.34 * azGlow), mistBand * 0.82);
         } else {
           // Below horizon: smooth moody mist -> earth shadow (never pitch black!)
           sky = mix(uHaze, uCloudDark * 0.55, smoothstep(0.0, -0.28, d.y));
@@ -795,7 +861,12 @@ function buildWarDrumPlatform(mats: TKMaterialBank): THREE.Group {
   drum.position.set(0, 2.25, 0);
   drum.castShadow = true;
   g.add(drum);
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xd9c298, roughness: 0.78 });
+  const headMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: getDrumHeadTexture(),
+    roughness: 0.76,
+    metalness: 0.04,
+  });
   for (const s of [-1, 1]) {
     const skin = new THREE.Mesh(new THREE.CircleGeometry(0.84, 18), headMat);
     skin.position.set(0, 2.25, s * 0.582);
@@ -1124,9 +1195,12 @@ export function buildTKBattlefield(
   };
   const distMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.99,
+    normalMap: mats.cliffRock.normalMap,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughnessMap: mats.cliffRock.roughnessMap,
+    roughness: 0.96,
     metalness: 0.0,
-    envMapIntensity: 0.25,
+    envMapIntensity: 0.28,
   });
   const cDistBase = new THREE.Color(distBaseHex[battle.mood]);
   const cDistCrest = new THREE.Color(distCrestHex[battle.mood]);
@@ -1507,9 +1581,20 @@ export function buildTKBattlefield(
       }
     }
     group.add(bridge);
+    const cbWaterTex = getWaterRippleTextures();
+    const cbWaterMat = new THREE.MeshStandardMaterial({
+      color: 0x3b5966,
+      normalMap: cbWaterTex.normalMap,
+      normalScale: new THREE.Vector2(0.46, 0.46),
+      roughnessMap: cbWaterTex.roughnessMap,
+      roughness: 0.24,
+      metalness: 0.56,
+      envMapIntensity: 1.4,
+    });
+    extraMats.push(cbWaterMat);
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(260, 16),
-      new THREE.MeshStandardMaterial({ color: 0x3b535e, roughness: 0.18, metalness: 0.65 })
+      cbWaterMat
     );
     water.rotation.x = -Math.PI * 0.5;
     water.position.set(0, -0.35, gateZ + 9);
@@ -1559,17 +1644,26 @@ export function buildTKBattlefield(
     iceWallMat.metalness = 0.14;
     iceWallMat.emissive.set('#223c54');
     iceWallMat.emissiveIntensity = 0.12;
+    const frostTex = getFrostIceTextures();
     const frozenMoatMat = new THREE.MeshStandardMaterial({
-      color: '#5c8cb0',
-      roughness: 0.16,
-      metalness: 0.36,
+      color: '#6ca0c4',
+      map: frostTex.map,
+      normalMap: frostTex.normalMap,
+      normalScale: new THREE.Vector2(1.1, 1.1),
+      roughnessMap: frostTex.roughnessMap,
+      roughness: 0.22,
+      metalness: 0.34,
+      envMapIntensity: 1.5,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.86,
     });
     const snowCapMat = new THREE.MeshStandardMaterial({
-      color: '#cfdce8',
-      roughness: 0.88,
-      metalness: 0.02,
+      color: '#dce7f2',
+      map: frostTex.map,
+      normalMap: frostTex.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.86,
+      metalness: 0.04,
     });
 
     // Wide frozen river moat in front of the ice-citadel (playable cavalry ice crossing!)
@@ -1672,26 +1766,40 @@ export function buildTKBattlefield(
     extraMats.push(iceWallMat, frozenMoatMat, snowCapMat);
   } else if (battle.id === 'xiaoyaojin') {
     // XIAOYAOJIN (215 AD): Hefei misty Feishui river crossing, Xiaoshi Bridge & Moored Eastern Wu War-Junks!
+    const xyWaterTex = getWaterRippleTextures();
     const riverMat = new THREE.MeshStandardMaterial({
-      color: '#1e5b68',
-      roughness: 0.18,
-      metalness: 0.38,
+      color: '#226573',
+      normalMap: xyWaterTex.normalMap,
+      normalScale: new THREE.Vector2(0.48, 0.48),
+      roughnessMap: xyWaterTex.roughnessMap,
+      roughness: 0.24,
+      metalness: 0.42,
+      envMapIntensity: 1.4,
       transparent: true,
-      opacity: 0.90,
+      opacity: 0.91,
     });
     const plasterMat = mats.hanWallBrick.clone();
     plasterMat.color.set('#cfc2a8');
     plasterMat.roughness = 0.86;
     plasterMat.metalness = 0.04;
+    const sailTex = getBambooSailTextures();
     const sailMat = new THREE.MeshStandardMaterial({
-      color: '#e8dcc2',
-      roughness: 0.88,
+      color: '#f2e8d2',
+      map: sailTex.map,
+      normalMap: sailTex.normalMap,
+      normalScale: new THREE.Vector2(1.05, 1.05),
+      roughness: 0.86,
       side: THREE.DoubleSide,
     });
+    applyBannerWind(sailMat, 2.2);
     const wuRedMat = new THREE.MeshStandardMaterial({
-      color: '#7d1d22',
-      roughness: 0.58,
-      metalness: 0.08,
+      color: '#8f252a',
+      map: mats.lacquerTimber.map,
+      normalMap: mats.lacquerTimber.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: mats.lacquerTimber.roughnessMap,
+      roughness: 0.56,
+      metalness: 0.10,
     });
 
     // Shimmering Feishui River clearly carved across the front of the Wu dockyard!
@@ -1818,12 +1926,17 @@ export function buildTKBattlefield(
     wetStoneMat.color.set('#647482');
     wetStoneMat.roughness = 0.52;
     wetStoneMat.metalness = 0.18;
+    const fcWaterTex = getWaterRippleTextures();
     const floodMat = new THREE.MeshStandardMaterial({
-      color: '#253f4f',
-      roughness: 0.14,
-      metalness: 0.48,
+      color: '#294657',
+      normalMap: fcWaterTex.normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughnessMap: fcWaterTex.roughnessMap,
+      roughness: 0.22,
+      metalness: 0.46,
+      envMapIntensity: 1.35,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.86,
     });
 
     // Clean deep-sunken flanking Han River floodwater sheets (zero ground z-interleaving on center causeway!)
@@ -2366,9 +2479,27 @@ export function buildTKBattlefield(
     spearGeo.translate(0.24, 1.72, 0);
     hGeos.push(bodyGeo, helmGeo, spearGeo);
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.28 });
-    const helmMat = new THREE.MeshStandardMaterial({ color: 0xbcb8ae, roughness: 0.45, metalness: 0.62 });
-    const spearMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.85, metalness: 0.15 });
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: mats.ironLamellar.map,
+      normalMap: mats.ironLamellar.normalMap,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.76,
+      metalness: 0.34,
+    });
+    const helmMat = new THREE.MeshStandardMaterial({
+      color: 0xc2beb4,
+      map: mats.forgedSteel.map,
+      normalMap: mats.forgedSteel.normalMap,
+      roughness: 0.42,
+      metalness: 0.68,
+    });
+    const spearMat = new THREE.MeshStandardMaterial({
+      color: 0x6e543a,
+      map: mats.hanTimber.map,
+      roughness: 0.85,
+      metalness: 0.12,
+    });
     hMats.push(bodyMat, helmMat, spearMat);
 
     const imHBody = new THREE.InstancedMesh(bodyGeo, bodyMat, hCount);
@@ -2503,9 +2634,12 @@ export function buildTKBattlefield(
     hGeos.push(shieldGeo, crateGeo, wheelRimGeo);
 
     const shieldMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(battle.allyColor).multiplyScalar(0.68),
-      roughness: 0.90,
-      metalness: 0.12,
+      color: new THREE.Color(battle.allyColor).multiplyScalar(0.82),
+      map: mats.hanTimber.map,
+      normalMap: mats.agedBronze.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.82,
+      metalness: 0.18,
     });
     extraMats.push(shieldMat);
 
@@ -2712,9 +2846,20 @@ export function buildTKBattlefield(
   const ramPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.2, 6), mats.hanTimber);
   ramPole.position.set(0, 4.5, 1.2);
   ramGroup.add(ramPole);
+  const ramFlagTex = mats.crimsonSilk.normalMap
+    ? createBannerTexture(battle.allyGlyph || '汉', battle.allyColor || '#235e43', '#e2c074')
+    : null;
+  const ramFlagMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: ramFlagTex,
+    roughness: 0.74,
+    side: THREE.DoubleSide,
+  });
+  applyBannerWind(ramFlagMat, 0.7);
+  extraMats.push(ramFlagMat);
   const ramFlag = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.3, 0.8),
-    new THREE.MeshStandardMaterial({ color: 0x2d8a62, roughness: 0.75, side: THREE.DoubleSide })
+    new THREE.PlaneGeometry(1.3, 0.8, 4, 2),
+    ramFlagMat
   );
   ramFlag.position.set(0.65, 5.1, 1.2);
   ramGroup.add(ramFlag);
@@ -2752,6 +2897,122 @@ export function buildTKBattlefield(
       ch.matrixAutoUpdate = false;
     }
   }
+
+  // ── v9.9 Living Atmosphere Layer A: Soaring Distant War-Birds / Geese (长空掠鸦, 1 InstancedMesh = +1 draw call!) ──
+  const BIRD_COUNT = 14;
+  const birdGeo = new THREE.BufferGeometry();
+  // Crisp minimalist twin-wing gull/crow V-silhouette (6 tris total, looks sharp against dusk/dawn clouds!)
+  birdGeo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      [
+        // Left wing (inner + outer tip)
+        0, 0, -0.35, -0.95, 0.24, 0.08, 0, 0, 0.42,
+        -0.95, 0.24, 0.08, -1.85, 0.06, 0.36, -0.25, 0.06, 0.32,
+        // Right wing (inner + outer tip)
+        0, 0, -0.35, 0, 0, 0.42, 0.95, 0.24, 0.08,
+        0.95, 0.24, 0.08, 0.25, 0.06, 0.32, 1.85, 0.06, 0.36,
+        // Slender tail wedge
+        0, 0, 0.30, -0.24, 0.02, 0.85, 0.24, 0.02, 0.85,
+      ],
+      3
+    )
+  );
+  birdGeo.computeVertexNormals();
+  const birdColorHex =
+    battle.mood === 'snow_pass' ? 0x1e2833 : battle.mood === 'ember_camp' || battle.mood === 'storm_siege' ? 0x0b0e14 : 0x1a1412;
+  const birdMat = new THREE.MeshBasicMaterial({
+    color: birdColorHex,
+    side: THREE.DoubleSide,
+    fog: true,
+    transparent: true,
+    opacity: 0.84,
+  });
+  extraMats.push(birdMat);
+  const birdInst = new THREE.InstancedMesh(birdGeo, birdMat, BIRD_COUNT);
+  birdInst.name = 'tk_sky_birds';
+  birdInst.frustumCulled = false;
+  birdInst.castShadow = false;
+  birdInst.receiveShadow = false;
+  const birdSpecs = Array.from({ length: BIRD_COUNT }, (_, i) => ({
+    cx: (i % 2 === 0 ? -1 : 1) * (18 + (i * 11) % 58),
+    cz: gateZ + 8 + ((i * 29) % 110) - 32,
+    rx: 28 + (i % 5) * 14,
+    rz: 20 + ((i + 2) % 4) * 12,
+    y: 29 + (i % 6) * 5.2,
+    spd: (0.11 + (i % 4) * 0.032) * (i % 3 === 0 ? -1 : 1),
+    phase: i * 1.37,
+    flapRate: 4.8 + (i % 5) * 0.65,
+    scale: 0.72 + (i % 4) * 0.18,
+  }));
+  const birdDummy = new THREE.Object3D();
+  group.add(birdInst);
+
+  // ── v9.9 Living Atmosphere Layer B: Drifting Low Battle-Mist Ribbons (烟岚流雾, 1 InstancedMesh = +1 draw call!) ──
+  const MIST_COUNT = 16;
+  const mistGeo = new THREE.PlaneGeometry(1, 1);
+  mistGeo.rotateX(-Math.PI * 0.5);
+  const mistTintMap: Record<BattleDef['mood'], { hex: number; op: number }> = {
+    dusk_pass: { hex: 0xd9a273, op: 0.085 },
+    misty_dawn: { hex: 0xdce8eb, op: 0.125 },
+    ember_camp: { hex: 0x7a4b38, op: 0.095 },
+    snow_pass: { hex: 0xd9e8f5, op: 0.115 },
+    river_dawn: { hex: 0xd2e4dc, op: 0.12 },
+    storm_siege: { hex: 0x738896, op: 0.105 },
+  };
+  const mCfg = mistTintMap[battle.mood];
+  const mistMat = new THREE.MeshBasicMaterial({
+    color: mCfg.hex,
+    map: getSoftParticleSpriteTexture(),
+    transparent: true,
+    opacity: mCfg.op,
+    depthWrite: false,
+    fog: true,
+    side: THREE.DoubleSide,
+  });
+  extraMats.push(mistMat);
+  const mistInst = new THREE.InstancedMesh(mistGeo, mistMat, MIST_COUNT);
+  mistInst.name = 'tk_ground_mist';
+  mistInst.frustumCulled = false;
+  mistInst.castShadow = false;
+  mistInst.receiveShadow = false;
+  const mistSpecs = Array.from({ length: MIST_COUNT }, (_, i) => {
+    const flank = i % 2 === 0 ? -1 : 1;
+    const isNearGate = i >= 10;
+    return {
+      ox: isNearGate ? (i - 12.5) * 26 : flank * (26 + (i % 5) * 18),
+      oz: isNearGate ? gateZ + 12 + (i % 3) * 10 : -52 + i * 14,
+      sx: 32 + (i % 4) * 14,
+      sz: 20 + ((i + 1) % 3) * 10,
+      yOff: 1.05 + (i % 4) * 0.65,
+      spd: 0.8 + (i % 5) * 0.38,
+      phase: i * 1.91,
+    };
+  });
+  const mistDummy = new THREE.Object3D();
+  // Populate initial frame-0 transforms so birds & mist never stack at origin before first update()
+  for (let i = 0; i < BIRD_COUNT; i++) {
+    const bs = birdSpecs[i];
+    birdDummy.position.set(bs.cx + Math.cos(bs.phase) * bs.rx, bs.y, bs.cz + Math.sin(bs.phase) * bs.rz);
+    birdDummy.scale.setScalar(bs.scale);
+    birdDummy.updateMatrix();
+    birdInst.setMatrixAt(i, birdDummy.matrix);
+  }
+  birdInst.instanceMatrix.needsUpdate = true;
+  for (let i = 0; i < MIST_COUNT; i++) {
+    const ms = mistSpecs[i];
+    mistDummy.position.set(ms.ox, Math.max(0.4, heightAt(ms.ox, ms.oz)) + ms.yOff, ms.oz);
+    mistDummy.rotation.set(0, ms.phase, 0);
+    mistDummy.scale.set(ms.sx, 1, ms.sz);
+    mistDummy.updateMatrix();
+    mistInst.setMatrixAt(i, mistDummy.matrix);
+  }
+  mistInst.instanceMatrix.needsUpdate = true;
+  group.add(mistInst);
+
+  const hasAnimatedWater = battle.id === 'changban' || battle.id === 'xiaoyaojin' || battle.id === 'fancheng';
+  const sharedWaterTex = hasAnimatedWater ? getWaterRippleTextures() : null;
+  let skyFlashVal = 0;
 
   let cinematicClean = false;
   let ramWasVisible = false;
@@ -2993,8 +3254,54 @@ export function buildTKBattlefield(
       }
       lastLightSortT = -99;
     },
+    setSkyFlash(amount: number) {
+      skyFlashVal = Math.max(skyFlashVal, Math.max(0, Math.min(1.2, amount)));
+      if (sky.uniforms.uFlash) sky.uniforms.uFlash.value = skyFlashVal;
+    },
     update(t: number, dt: number, focusX = 0, focusZ = 24) {
       WIND_UNIFORM.uTime.value = t;
+      // Smoothly decay dynamic cloud-sheet lightning flash
+      if (skyFlashVal > 0.001) {
+        skyFlashVal = Math.max(0, skyFlashVal - dt * 2.8);
+        if (sky.uniforms.uFlash) sky.uniforms.uFlash.value = skyFlashVal;
+      }
+      // Smooth animated river / floodwater ripple flow (zero extra draw calls!)
+      if (sharedWaterTex) {
+        sharedWaterTex.normalMap.offset.set((t * 0.032) % 1, (t * 0.014) % 1);
+        sharedWaterTex.roughnessMap.offset.set((t * 0.024) % 1, (-t * 0.011) % 1);
+      }
+      // Update 14 soaring distant battlefield war-birds (gentle banking & wing flap)
+      for (let i = 0; i < BIRD_COUNT; i++) {
+        const bs = birdSpecs[i];
+        const ang = t * bs.spd + bs.phase;
+        const bx = bs.cx + Math.cos(ang) * bs.rx;
+        const bz = bs.cz + Math.sin(ang) * bs.rz;
+        const vx = -Math.sin(ang) * bs.rx * bs.spd;
+        const vz = Math.cos(ang) * bs.rz * bs.spd;
+        const glideCycle = Math.sin(t * 0.55 + bs.phase);
+        const flap = glideCycle > -0.25 ? Math.sin(t * bs.flapRate + bs.phase * 2.3) : 0.15;
+        birdDummy.position.set(bx, bs.y + Math.sin(t * 0.7 + bs.phase) * 1.4, bz);
+        birdDummy.rotation.set(flap * 0.08, Math.atan2(-vx, -vz), bs.spd > 0 ? 0.24 : -0.24);
+        birdDummy.scale.set(bs.scale, bs.scale * (0.45 + 0.95 * Math.abs(flap) * (flap >= 0 ? 1 : -0.55)), bs.scale);
+        birdDummy.updateMatrix();
+        birdInst.setMatrixAt(i, birdDummy.matrix);
+      }
+      birdInst.instanceMatrix.needsUpdate = true;
+      // Update 16 slow drifting low battle-mist ribbons across plains & gate rivers
+      for (let i = 0; i < MIST_COUNT; i++) {
+        const ms = mistSpecs[i];
+        const drift = Math.sin(t * 0.055 * ms.spd + ms.phase) * 18;
+        const mx = ms.ox + drift;
+        const mz = ms.oz + Math.cos(t * 0.04 * ms.spd + ms.phase) * 6;
+        const baseY = heightAt(mx, mz);
+        mistDummy.position.set(mx, Math.max(0.4, baseY) + ms.yOff, mz);
+        mistDummy.rotation.set(0, ms.phase + t * 0.018, 0);
+        const pulse = 0.92 + 0.12 * Math.sin(t * 0.24 + ms.phase);
+        mistDummy.scale.set(ms.sx * pulse, 1, ms.sz * pulse);
+        mistDummy.updateMatrix();
+        mistInst.setMatrixAt(i, mistDummy.matrix);
+      }
+      mistInst.instanceMatrix.needsUpdate = true;
       // Smooth inward swing animation when city gate is breached + hit shudder when struck!
       if (gateOpen && gateSwingAngle < 1.88) {
         gateSwingAngle = Math.min(1.88, gateSwingAngle + dt * 2.65);
@@ -3074,6 +3381,7 @@ export function buildTKBattlefield(
         sunLight.shadow.map = null;
       }
       brGlowTex.dispose();
+      ramFlagTex?.dispose();
       eMat.dispose();
       splatTex.dispose();
       splatMat.dispose();
