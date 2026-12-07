@@ -185,6 +185,34 @@ export class PostFX {
     this.renderPass = this.composer.passes[0] as RenderPass;
 
     this.gtao = new GTAOPass(scene, camera, Math.max(160, Math.round(size.x * pr * 0.5)), Math.max(90, Math.round(size.y * pr * 0.5)));
+    // Exclude transparent / non-depth-writing meshes (hero qi auras, smoke puffs, flames, glow pools,
+    // water sheets, dust rings, slash ribbons, blood sprays, skybox) from GTAO's opaque overrideMaterial
+    // normal/depth pass so they NEVER cast solid grey/dark AO fog blobs over nearby fighters on real GPUs!
+    const gtaoAny = this.gtao as unknown as {
+      _visibilityCache: Map<THREE.Object3D, boolean>;
+      overrideVisibility: () => void;
+    };
+    const isSkipAoMaterial = (m: THREE.Material | null | undefined): boolean =>
+      Boolean(m && (m.transparent || m.depthWrite === false || m.opacity < 0.99));
+    gtaoAny.overrideVisibility = () => {
+      const cache = gtaoAny._visibilityCache;
+      scene.traverse((obj) => {
+        cache.set(obj, obj.visible);
+        if (!obj.visible) return;
+        const o = obj as THREE.Object3D & { isPoints?: boolean; isLine?: boolean; isSprite?: boolean; isMesh?: boolean; material?: THREE.Material | THREE.Material[] };
+        if (o.isPoints || o.isLine || o.isSprite || o.name === 'tk_skybox' || o.userData?.skipAO) {
+          obj.visible = false;
+          return;
+        }
+        if (o.isMesh && o.material) {
+          if (Array.isArray(o.material)) {
+            if (o.material.every(isSkipAoMaterial)) obj.visible = false;
+          } else if (isSkipAoMaterial(o.material)) {
+            obj.visible = false;
+          }
+        }
+      });
+    };
     this.gtao.output = GTAOPass.OUTPUT.Default;
     this.gtao.blendIntensity = 0.62;
     this.gtao.updateGtaoMaterial({
@@ -378,7 +406,8 @@ export class PostFX {
     this.flashDecay = Math.max(1.2, decay);
   }
 
-  render(dt: number): void {
+  render(rawDt: number): void {
+    const dt = Number.isFinite(rawDt) && rawDt >= 0 ? Math.min(rawDt, 0.25) : 0.016;
     this.clock += dt;
     (this.grade.uniforms.uTime as { value: number }).value = this.clock;
     // a real hit pushes grain and vignette; it decays out

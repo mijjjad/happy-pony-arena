@@ -2248,9 +2248,9 @@ export function buildTKBattlefield(
     depthWrite: false,
   });
   const smokeMat = new THREE.MeshBasicMaterial({
-    color: battle.mood === 'ember_camp' ? 0x261c18 : 0x3f3c3a,
+    color: battle.mood === 'ember_camp' ? 0x2a1f1a : 0x524f4d,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.10,
     depthWrite: false,
   });
 
@@ -2264,7 +2264,7 @@ export function buildTKBattlefield(
     [-48, 12, false],
     [48, 12, false],
     ...(battle.id === 'guandu' || battle.id === 'fancheng'
-      ? ([[-22, -24, true], [22, -24, true], [-14, gateZ + 12, true], [14, gateZ + 12, true], [0, gateZ + 20, true]] as Array<[number, number, boolean]>)
+      ? ([[-22, -24, true], [22, -24, true], [-14, gateZ + 12, true], [14, gateZ + 12, true], [-9.5, gateZ + 24, false], [9.5, gateZ + 24, false]] as Array<[number, number, boolean]>)
       : []),
   ];
   // Shared brazier geometries & materials (eliminates redundant GPU buffers & shaders!)
@@ -2339,14 +2339,14 @@ export function buildTKBattlefield(
 
     flames.push({ mesh: flame, x: bx, y: y + 2.2, z: bz, baseY: y + 1.55, phase: i * 1.9, flick: 1 });
 
-    // Rising wolf-smoke puffs above key braziers
+    // Rising wolf-smoke puffs above key braziers (kept well above eye level so duels stay crystal clear)
     if (i < 4) {
       for (let p = 0; p < 5; p++) {
         const puff = new THREE.Mesh(brSmokeGeo, smokeMat);
         group.add(puff);
         smokePuffs.push({
           mesh: puff,
-          origin: new THREE.Vector3(bx, y + 2.4, bz),
+          origin: new THREE.Vector3(bx, y + 4.2, bz),
           speed: 1.4 + (p % 3) * 0.4,
           phase: p * 0.2 + i * 0.31,
         });
@@ -2946,51 +2946,7 @@ export function buildTKBattlefield(
     scale: 0.72 + (i % 4) * 0.18,
   }));
   const birdDummy = new THREE.Object3D();
-  group.add(birdInst);
-
-  // ── v9.9 Living Atmosphere Layer B: Drifting Low Battle-Mist Ribbons (烟岚流雾, 1 InstancedMesh = +1 draw call!) ──
-  const MIST_COUNT = 16;
-  const mistGeo = new THREE.PlaneGeometry(1, 1);
-  mistGeo.rotateX(-Math.PI * 0.5);
-  const mistTintMap: Record<BattleDef['mood'], { hex: number; op: number }> = {
-    dusk_pass: { hex: 0xd9a273, op: 0.085 },
-    misty_dawn: { hex: 0xdce8eb, op: 0.125 },
-    ember_camp: { hex: 0x7a4b38, op: 0.095 },
-    snow_pass: { hex: 0xd9e8f5, op: 0.115 },
-    river_dawn: { hex: 0xd2e4dc, op: 0.12 },
-    storm_siege: { hex: 0x738896, op: 0.105 },
-  };
-  const mCfg = mistTintMap[battle.mood];
-  const mistMat = new THREE.MeshBasicMaterial({
-    color: mCfg.hex,
-    map: getSoftParticleSpriteTexture(),
-    transparent: true,
-    opacity: mCfg.op,
-    depthWrite: false,
-    fog: true,
-    side: THREE.DoubleSide,
-  });
-  extraMats.push(mistMat);
-  const mistInst = new THREE.InstancedMesh(mistGeo, mistMat, MIST_COUNT);
-  mistInst.name = 'tk_ground_mist';
-  mistInst.frustumCulled = false;
-  mistInst.castShadow = false;
-  mistInst.receiveShadow = false;
-  const mistSpecs = Array.from({ length: MIST_COUNT }, (_, i) => {
-    const flank = i % 2 === 0 ? -1 : 1;
-    const isNearGate = i >= 10;
-    return {
-      ox: isNearGate ? (i - 12.5) * 26 : flank * (26 + (i % 5) * 18),
-      oz: isNearGate ? gateZ + 12 + (i % 3) * 10 : -52 + i * 14,
-      sx: 32 + (i % 4) * 14,
-      sz: 20 + ((i + 1) % 3) * 10,
-      yOff: 1.05 + (i % 4) * 0.65,
-      spd: 0.8 + (i % 5) * 0.38,
-      phase: i * 1.91,
-    };
-  });
-  const mistDummy = new THREE.Object3D();
-  // Populate initial frame-0 transforms so birds & mist never stack at origin before first update()
+  // Populate initial frame-0 transforms so birds never stack at origin before first update()
   for (let i = 0; i < BIRD_COUNT; i++) {
     const bs = birdSpecs[i];
     birdDummy.position.set(bs.cx + Math.cos(bs.phase) * bs.rx, bs.y, bs.cz + Math.sin(bs.phase) * bs.rz);
@@ -2999,16 +2955,12 @@ export function buildTKBattlefield(
     birdInst.setMatrixAt(i, birdDummy.matrix);
   }
   birdInst.instanceMatrix.needsUpdate = true;
-  for (let i = 0; i < MIST_COUNT; i++) {
-    const ms = mistSpecs[i];
-    mistDummy.position.set(ms.ox, Math.max(0.4, heightAt(ms.ox, ms.oz)) + ms.yOff, ms.oz);
-    mistDummy.rotation.set(0, ms.phase, 0);
-    mistDummy.scale.set(ms.sx, 1, ms.sz);
-    mistDummy.updateMatrix();
-    mistInst.setMatrixAt(i, mistDummy.matrix);
-  }
-  mistInst.instanceMatrix.needsUpdate = true;
-  group.add(mistInst);
+  group.add(birdInst);
+
+  // NOTE: Removed eye-level horizontal mist cards (tk_ground_mist) — stacking flat transparent discs
+  // near gateZ+12..32 overlapped vanguard duel areas (e.g. Xu Chu at gateZ+22), washed out contrast
+  // into grey haze up close, and polluted GTAOPass depth buffers. Atmospheric depth is handled cleanly
+  // by FogExp2 + the sky shader horizon mistBand with zero close-range haze clutter and -1 draw call.
 
   const hasAnimatedWater = battle.id === 'changban' || battle.id === 'xiaoyaojin' || battle.id === 'fancheng';
   const sharedWaterTex = hasAnimatedWater ? getWaterRippleTextures() : null;
@@ -3287,21 +3239,6 @@ export function buildTKBattlefield(
         birdInst.setMatrixAt(i, birdDummy.matrix);
       }
       birdInst.instanceMatrix.needsUpdate = true;
-      // Update 16 slow drifting low battle-mist ribbons across plains & gate rivers
-      for (let i = 0; i < MIST_COUNT; i++) {
-        const ms = mistSpecs[i];
-        const drift = Math.sin(t * 0.055 * ms.spd + ms.phase) * 18;
-        const mx = ms.ox + drift;
-        const mz = ms.oz + Math.cos(t * 0.04 * ms.spd + ms.phase) * 6;
-        const baseY = heightAt(mx, mz);
-        mistDummy.position.set(mx, Math.max(0.4, baseY) + ms.yOff, mz);
-        mistDummy.rotation.set(0, ms.phase + t * 0.018, 0);
-        const pulse = 0.92 + 0.12 * Math.sin(t * 0.24 + ms.phase);
-        mistDummy.scale.set(ms.sx * pulse, 1, ms.sz * pulse);
-        mistDummy.updateMatrix();
-        mistInst.setMatrixAt(i, mistDummy.matrix);
-      }
-      mistInst.instanceMatrix.needsUpdate = true;
       // Smooth inward swing animation when city gate is breached + hit shudder when struck!
       if (gateOpen && gateSwingAngle < 1.88) {
         gateSwingAngle = Math.min(1.88, gateSwingAngle + dt * 2.65);
@@ -3330,12 +3267,12 @@ export function buildTKBattlefield(
       for (const sp of smokePuffs) {
         const cycle = (t * 0.11 * sp.speed + sp.phase) % 1;
         sp.mesh.position.set(
-          sp.origin.x + cycle * 6.5 + Math.sin(t * 0.9 + sp.phase * 9) * 0.7,
-          sp.origin.y + cycle * 16.5,
-          sp.origin.z + cycle * 2.2
+          sp.origin.x + cycle * 4.2 + Math.sin(t * 0.9 + sp.phase * 9) * 0.5,
+          sp.origin.y + cycle * 15.0,
+          sp.origin.z + cycle * 1.1
         );
-        const s = 0.7 + cycle * 3.4;
-        sp.mesh.scale.set(s, s * 0.85, s);
+        const s = 0.55 + cycle * 1.85;
+        sp.mesh.scale.set(s, s * 0.82, s);
       }
       if (activeEmberCount > 0) {
         const attr = embers.geometry.attributes.position as THREE.BufferAttribute;
