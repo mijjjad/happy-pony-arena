@@ -1,9 +1,30 @@
+import type { WeaponAudioClass } from '../weapons/specs.ts';
+
 export class ForgeAudioEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private whooshGain: GainNode | null = null;
   private whooshFilter: BiquadFilterNode | null = null;
+  // v8.5 3-Layer Weapon Air-Displacement Engine (Sub-bass WHOOM + Wind Tear + Steel Edge Whistle!)
+  private whooshSubGain: GainNode | null = null;
+  private whooshSubFilter: BiquadFilterNode | null = null;
+  private whooshEdgeGain: GainNode | null = null;
+  private whooshEdgeFilter: BiquadFilterNode | null = null;
   private muted = false;
+  // C3: Adaptive Multi-Track Procedural Han Battle Music Engine
+  private musicEnabled = true;
+  private musicBeatAcc = 0;
+  private battleMusicStep = 0;
+  private musicHornCd = 6.0;
+  private musicDroneGain: GainNode | null = null;
+  private musicDroneOsc: OscillatorNode | null = null;
+  // v9.8: 6-Mood Procedural Atmospheric Ambient Soundscape & Impact Micro-Ducking
+  private ambGain: GainNode | null = null;
+  private ambFilter: BiquadFilterNode | null = null;
+  private ambSource: AudioBufferSourceNode | null = null;
+  private ambClock = 0;
+  private ambCrackleCd = 0.4;
+  private duckTimer = 0;
 
   public unlock(): void {
     if (this.ctx) {
@@ -37,37 +58,234 @@ export class ForgeAudioEngine {
     src.buffer = this.noiseBuffer;
     src.loop = true;
 
+    // Layer B: Core Wind-Cleave Tear
     this.whooshFilter = this.ctx.createBiquadFilter();
     this.whooshFilter.type = 'bandpass';
-    this.whooshFilter.frequency.value = 280;
-    this.whooshFilter.Q.value = 2.4;
-
+    this.whooshFilter.frequency.value = 260;
+    this.whooshFilter.Q.value = 1.9;
     this.whooshGain = this.ctx.createGain();
     this.whooshGain.gain.value = 0.0;
-
     src.connect(this.whooshFilter);
     this.whooshFilter.connect(this.whooshGain);
     this.whooshGain.connect(this.ctx.destination);
+
+    // Layer A: Sub-Bass Air-Displacement Rumble (heavy polearm/halberd/axe/hammer WHOOM!)
+    this.whooshSubFilter = this.ctx.createBiquadFilter();
+    this.whooshSubFilter.type = 'lowpass';
+    this.whooshSubFilter.frequency.value = 135;
+    this.whooshSubFilter.Q.value = 2.6;
+    this.whooshSubGain = this.ctx.createGain();
+    this.whooshSubGain.gain.value = 0.0;
+    src.connect(this.whooshSubFilter);
+    this.whooshSubFilter.connect(this.whooshSubGain);
+    this.whooshSubGain.connect(this.ctx.destination);
+
+    // Layer C: Razor Steel Edge Whistle (high-definition wind slice!)
+    this.whooshEdgeFilter = this.ctx.createBiquadFilter();
+    this.whooshEdgeFilter.type = 'bandpass';
+    this.whooshEdgeFilter.frequency.value = 1350;
+    this.whooshEdgeFilter.Q.value = 3.8;
+    this.whooshEdgeGain = this.ctx.createGain();
+    this.whooshEdgeGain.gain.value = 0.0;
+    src.connect(this.whooshEdgeFilter);
+    this.whooshEdgeFilter.connect(this.whooshEdgeGain);
+    this.whooshEdgeGain.connect(this.ctx.destination);
+
     src.start();
+
+    // Subtle low bronze Bianzhong atmospheric battle drone (D2 = 73.42 Hz)
+    this.musicDroneOsc = this.ctx.createOscillator();
+    this.musicDroneOsc.type = 'triangle';
+    this.musicDroneOsc.frequency.value = 73.42;
+    const droneLp = this.ctx.createBiquadFilter();
+    droneLp.type = 'lowpass';
+    droneLp.frequency.value = 155;
+    this.musicDroneGain = this.ctx.createGain();
+    this.musicDroneGain.gain.value = 0;
+    this.musicDroneOsc.connect(droneLp);
+    droneLp.connect(this.musicDroneGain);
+    this.musicDroneGain.connect(this.ctx.destination);
+    this.musicDroneOsc.start();
   }
 
   public setMuted(m: boolean): void {
     this.muted = m;
-    if (m && this.whooshGain && this.ctx) {
-      this.whooshGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
+    if (m && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.whooshGain?.gain.setTargetAtTime(0, now, 0.02);
+      this.whooshSubGain?.gain.setTargetAtTime(0, now, 0.02);
+      this.whooshEdgeGain?.gain.setTargetAtTime(0, now, 0.02);
+      this.musicDroneGain?.gain.setTargetAtTime(0, now, 0.08);
+      this.ambGain?.gain.setTargetAtTime(0, now, 0.08);
     }
   }
 
-  public updateSwingWhoosh(tipSpeed: number, massKg: number, timeScale: number): void {
-    if (!this.ctx || !this.whooshGain || !this.whooshFilter || this.muted) return;
-    const now = this.ctx.currentTime;
-    const activeSpeed = Math.max(0, tipSpeed - 2.4);
-    const vol = Math.min(0.26, activeSpeed * 0.024 * (0.75 + massKg * 0.16));
-    const basePitch = 560 / Math.pow(massKg, 0.45);
-    const freq = Math.max(110, (basePitch + activeSpeed * 42) * Math.max(0.45, timeScale));
+  public setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    if (!enabled && this.ctx && this.musicDroneGain) {
+      this.musicDroneGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+    }
+  }
 
-    this.whooshGain.gain.setTargetAtTime(vol, now, 0.025);
-    this.whooshFilter.frequency.setTargetAtTime(freq, now, 0.025);
+  public isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  public updateSwingWhoosh(
+    tipSpeed: number,
+    massKg: number,
+    timeScale: number,
+    audioClass: WeaponAudioClass = 'curved_blade',
+    surge = 0
+  ): void {
+    if (!this.ctx || !this.whooshGain || !this.whooshFilter || this.muted) return;
+    if (!Number.isFinite(tipSpeed) || !Number.isFinite(massKg) || !Number.isFinite(timeScale)) return;
+    const safeSurge = Number.isFinite(surge) ? Math.max(0, Math.min(2, surge)) : 0;
+    const now = this.ctx.currentTime;
+    const activeSpeed = Math.max(0, Math.min(60, tipSpeed) - 1.9);
+    const ts = Math.max(0.45, Math.min(2.0, timeScale));
+    const isHeavy =
+      massKg >= 2.2 ||
+      audioClass === 'heavy_polearm' ||
+      audioClass === 'heavy_axe' ||
+      audioClass === 'heavy_blunt' ||
+      audioClass === 'heavy_sword';
+
+    // Core wind-cleave band
+    const coreMul = audioClass === 'heavy_blunt' ? 0.036 : isHeavy ? 0.038 : 0.026;
+    const vol = Math.min(isHeavy ? 0.42 : 0.28, activeSpeed * coreMul * (0.8 + safeSurge * 0.48));
+    const basePitch =
+      audioClass === 'heavy_blunt'
+        ? 165
+        : audioClass === 'heavy_axe'
+          ? 205
+          : audioClass === 'heavy_polearm'
+            ? 235
+            : audioClass === 'heavy_sword'
+              ? 285
+              : audioClass === 'spear'
+                ? 440
+                : 520 / Math.pow(Math.max(0.6, massKg), 0.36);
+    const freq = Math.max(85, (basePitch + activeSpeed * (isHeavy ? 28 : 44)) * ts);
+    this.whooshGain.gain.setTargetAtTime(vol, now, 0.018);
+    this.whooshFilter.frequency.setTargetAtTime(freq, now, 0.018);
+    this.whooshFilter.Q.setTargetAtTime(isHeavy ? 1.35 : 2.35, now, 0.03);
+
+    // Sub-bass air-displacement WHOOM (gives 方天画戟/青龙刀/大斧/重锤 unmistakable chest weight!)
+    if (this.whooshSubGain && this.whooshSubFilter) {
+      const subScale =
+        audioClass === 'heavy_blunt'
+          ? 0.072
+          : audioClass === 'heavy_polearm' || audioClass === 'heavy_axe'
+            ? 0.064
+            : audioClass === 'heavy_sword'
+              ? 0.050
+              : 0.016;
+      const subVol = Math.min(0.58, activeSpeed * subScale * (0.72 + Math.min(massKg, 6) * 0.14 + safeSurge * 0.45));
+      const subHz = Math.max(62, (98 + activeSpeed * 9.5) * ts);
+      this.whooshSubGain.gain.setTargetAtTime(subVol, now, 0.016);
+      this.whooshSubFilter.frequency.setTargetAtTime(subHz, now, 0.02);
+    }
+
+    // Razor steel edge whistle (sharp blade sing / crescent wind-howl!)
+    if (this.whooshEdgeGain && this.whooshEdgeFilter) {
+      const edgeScale =
+        audioClass === 'heavy_blunt'
+          ? 0.002
+          : audioClass === 'straight_sword' || audioClass === 'spear'
+            ? 0.022
+            : audioClass === 'curved_blade'
+              ? 0.018
+              : 0.014;
+      const edgeVol = Math.min(0.22, Math.max(0, tipSpeed - 3.6) * edgeScale * (0.7 + safeSurge * 0.5));
+      const edgeHz =
+        audioClass === 'heavy_polearm'
+          ? (880 + activeSpeed * 68) * ts
+          : audioClass === 'heavy_axe'
+            ? (660 + activeSpeed * 48) * ts
+            : (1320 + activeSpeed * 92) * ts;
+      this.whooshEdgeGain.gain.setTargetAtTime(edgeVol, now, 0.02);
+      this.whooshEdgeFilter.frequency.setTargetAtTime(Math.min(3800, edgeHz), now, 0.02);
+    }
+  }
+
+  /** v8.5 One-shot explosive air-rip / weighted kinetic boost roar when whipping a weapon hard! */
+  public playHeavySwingSurge(audioClass: WeaponAudioClass, massKg: number, power = 1.0): void {
+    if (!this.ctx || !this.noiseBuffer || this.muted) return;
+    const now = this.ctx.currentTime;
+    const p = Math.min(1.4, Math.max(0.4, power));
+    const heavy =
+      massKg >= 2.2 ||
+      audioClass === 'heavy_polearm' ||
+      audioClass === 'heavy_axe' ||
+      audioClass === 'heavy_blunt' ||
+      audioClass === 'heavy_sword';
+
+    // Low chest-punch air displacement wave (WHOOM!)
+    const sub = this.ctx.createOscillator();
+    sub.type = heavy ? 'triangle' : 'sine';
+    const fStart =
+      audioClass === 'heavy_blunt'
+        ? 112
+        : audioClass === 'heavy_polearm' || audioClass === 'heavy_axe'
+          ? 128
+          : audioClass === 'heavy_sword'
+            ? 148
+            : 195;
+    sub.frequency.setValueAtTime(fStart, now);
+    sub.frequency.exponentialRampToValueAtTime(heavy ? 36 : 62, now + (heavy ? 0.19 : 0.11));
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime((heavy ? 0.34 : 0.14) * p, now + 0.022);
+    sg.gain.exponentialRampToValueAtTime(0.0008, now + (heavy ? 0.21 : 0.12));
+    sub.connect(sg);
+    sg.connect(this.ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.23);
+
+    // Sweeping air-cleave whip snap
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = heavy ? 1.45 : 2.6;
+    const hiHz =
+      audioClass === 'heavy_polearm'
+        ? 640
+        : audioClass === 'heavy_axe'
+          ? 520
+          : audioClass === 'heavy_blunt'
+            ? 340
+            : audioClass === 'heavy_sword'
+              ? 780
+              : 1380;
+    bp.frequency.setValueAtTime(hiHz * 0.45, now);
+    bp.frequency.exponentialRampToValueAtTime(hiHz * 1.42, now + 0.065);
+    bp.frequency.exponentialRampToValueAtTime(hiHz * 0.32, now + (heavy ? 0.23 : 0.14));
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, now);
+    ng.gain.linearRampToValueAtTime((heavy ? 0.38 : 0.20) * p, now + 0.045);
+    ng.gain.exponentialRampToValueAtTime(0.0008, now + (heavy ? 0.24 : 0.15));
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.ctx.destination);
+    src.start(now, Math.random() * 0.6, 0.26);
+
+    // Subtle iron-collar / twin-crescent bronze ring shimmer on 方天画戟 / 青龙刀 / 蛇矛!
+    if (audioClass === 'heavy_polearm') {
+      const hum = this.ctx.createOscillator();
+      hum.type = 'sine';
+      hum.frequency.setValueAtTime(310 + Math.random() * 45, now);
+      hum.frequency.exponentialRampToValueAtTime(195, now + 0.22);
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(0.001, now);
+      hg.gain.linearRampToValueAtTime(0.075 * p, now + 0.03);
+      hg.gain.exponentialRampToValueAtTime(0.0005, now + 0.23);
+      hum.connect(hg);
+      hg.connect(this.ctx.destination);
+      hum.start(now);
+      hum.stop(now + 0.24);
+    }
   }
 
   public playSteelClash(
@@ -425,74 +643,229 @@ export class ForgeAudioEngine {
     }
   }
 
-  /** 3-Layer Visceral Ancient Warfare Impact: wet flesh tear + deep chest thud + Han lamellar armor rattle! */
-  public playBodyImpact(isArmoredDent: boolean, heavy: boolean, weaponCat: 'polearm' | 'sword' | 'axe' | 'spear' = 'sword'): void {
+  /** 5-Layer Visceral Ancient Warfare Impact tailored by WeaponAudioClass (mass, crunch, bronze hum & sub-slam!) */
+  public playBodyImpact(
+    isArmoredDent: boolean,
+    heavy: boolean,
+    weaponCat: 'polearm' | 'sword' | 'axe' | 'spear' = 'sword',
+    audioClass?: WeaponAudioClass,
+    massKg = 1.6
+  ): void {
     if (!this.ctx || !this.noiseBuffer || this.muted) return;
     const now = this.ctx.currentTime;
+    const cls: WeaponAudioClass =
+      audioClass ??
+      (weaponCat === 'axe'
+        ? 'heavy_axe'
+        : weaponCat === 'polearm'
+          ? 'heavy_polearm'
+          : weaponCat === 'spear'
+            ? 'spear'
+            : 'curved_blade');
+    const isUltraHeavy =
+      massKg >= 2.6 ||
+      cls === 'heavy_polearm' ||
+      cls === 'heavy_axe' ||
+      cls === 'heavy_blunt' ||
+      cls === 'heavy_sword';
+    const wScale = Math.min(1.45, 0.85 + Math.min(massKg, 6.0) * 0.10);
 
     if (isArmoredDent) {
-      // Heavy bronze/iron lamellar plate dent + low dull ring
-      this.playSteelClash(heavy ? 360 : 460, heavy ? 0.92 : 0.62, false);
+      // Heavy bronze/iron lamellar plate dent + low dull gong ring + shock slam
+      const baseHz = cls === 'heavy_blunt' ? 245 : cls === 'heavy_axe' ? 305 : cls === 'heavy_polearm' ? 330 : 460;
+      this.playSteelClash(baseHz, (heavy || isUltraHeavy ? 1.12 : 0.72) * wScale, false);
       const dent = this.ctx.createOscillator();
       dent.type = 'triangle';
-      dent.frequency.setValueAtTime(heavy ? 145 : 175, now);
-      dent.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+      dent.frequency.setValueAtTime(isUltraHeavy ? 118 : 168, now);
+      dent.frequency.exponentialRampToValueAtTime(34, now + 0.21);
       const dg = this.ctx.createGain();
-      dg.gain.setValueAtTime(heavy ? 0.38 : 0.24, now);
-      dg.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      dg.gain.setValueAtTime((isUltraHeavy ? 0.56 : 0.30) * wScale, now);
+      dg.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
       dent.connect(dg);
       dg.connect(this.ctx.destination);
       dent.start(now);
-      dent.stop(now + 0.17);
+      dent.stop(now + 0.25);
       return;
     }
 
-    // Layer 1: Wet fibrous flesh tear / slice (bandpass sweep, sharper for swords/spears, meatier for axes/polearms)
+    // Layer 1: Fibrous meat/armor tear or blunt bone-crunch burst
     const tear = this.ctx.createBufferSource();
     tear.buffer = this.noiseBuffer;
     const bp = this.ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    const startHz = weaponCat === 'sword' ? 2150 : weaponCat === 'spear' ? 1850 : weaponCat === 'axe' ? 1150 : 1420;
-    bp.frequency.setValueAtTime(heavy ? startHz * 1.15 : startHz, now);
-    bp.frequency.exponentialRampToValueAtTime(220, now + (heavy ? 0.19 : 0.12));
-    bp.Q.value = weaponCat === 'sword' ? 1.55 : 0.95;
+    const startHz =
+      cls === 'heavy_blunt'
+        ? 620
+        : cls === 'heavy_axe'
+          ? 920
+          : cls === 'heavy_polearm'
+            ? 1120
+            : cls === 'heavy_sword'
+              ? 1360
+              : cls === 'spear'
+                ? 1880
+                : cls === 'straight_sword'
+                  ? 2350
+                  : 1960;
+    bp.frequency.setValueAtTime((heavy || isUltraHeavy) ? startHz * 1.18 : startHz, now);
+    bp.frequency.exponentialRampToValueAtTime(isUltraHeavy ? 135 : 220, now + (isUltraHeavy ? 0.24 : 0.14));
+    bp.Q.value = cls === 'straight_sword' ? 1.65 : isUltraHeavy ? 0.78 : 1.15;
     const tg1 = this.ctx.createGain();
-    tg1.gain.setValueAtTime(heavy ? 0.56 : 0.36, now);
-    tg1.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.21 : 0.14));
+    tg1.gain.setValueAtTime(Math.min(0.85, (heavy || isUltraHeavy ? 0.64 : 0.42) * wScale), now);
+    tg1.gain.exponentialRampToValueAtTime(0.001, now + (isUltraHeavy ? 0.26 : 0.16));
     tear.connect(bp);
     bp.connect(tg1);
     tg1.connect(this.ctx.destination);
-    tear.start(now, Math.random() * 0.45, 0.24);
+    tear.start(now, Math.random() * 0.45, 0.28);
 
-    // Layer 2: Sub-bass chest cavity punch (68–112Hz dropping to 28Hz)
+    // Layer 2: Seismic sub-bass chest/ground slam (42–108 Hz -> 22 Hz!)
     const thump = this.ctx.createOscillator();
-    thump.type = 'sine';
-    const f0 = weaponCat === 'axe' ? 102 : weaponCat === 'polearm' ? 110 : 94;
-    thump.frequency.setValueAtTime(heavy ? f0 * 1.12 : f0, now);
-    thump.frequency.exponentialRampToValueAtTime(28, now + (heavy ? 0.24 : 0.16));
+    thump.type = isUltraHeavy ? 'triangle' : 'sine';
+    const f0 =
+      cls === 'heavy_blunt'
+        ? 86
+        : cls === 'heavy_axe'
+          ? 94
+          : cls === 'heavy_polearm'
+            ? 102
+            : cls === 'heavy_sword'
+              ? 108
+              : 104;
+    thump.frequency.setValueAtTime(heavy ? f0 * 1.08 : f0, now);
+    thump.frequency.exponentialRampToValueAtTime(isUltraHeavy ? 22 : 30, now + (isUltraHeavy ? 0.30 : 0.18));
     const tg = this.ctx.createGain();
-    tg.gain.setValueAtTime(heavy ? 0.58 : 0.34, now);
-    tg.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.26 : 0.18));
+    tg.gain.setValueAtTime(Math.min(0.92, (isUltraHeavy ? 0.74 : heavy ? 0.56 : 0.38) * wScale), now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + (isUltraHeavy ? 0.32 : 0.20));
     thump.connect(tg);
     tg.connect(this.ctx.destination);
     thump.start(now);
-    thump.stop(now + 0.28);
+    thump.stop(now + 0.34);
 
-    // Layer 3: Subtle Han lamellar iron scale clatter rattle (authentic ancient armor weight!)
+    // Layer 3: Sharp transient "CRACK / THWACK" attack punch (eliminates "like hitting nothing"!)
+    const punch = this.ctx.createOscillator();
+    punch.type = 'sawtooth';
+    const pLp = this.ctx.createBiquadFilter();
+    pLp.type = 'lowpass';
+    pLp.frequency.setValueAtTime(isUltraHeavy ? 480 : 880, now);
+    pLp.frequency.exponentialRampToValueAtTime(95, now + 0.065);
+    punch.frequency.setValueAtTime(isUltraHeavy ? 175 : 250, now);
+    punch.frequency.exponentialRampToValueAtTime(48, now + 0.055);
+    const pg = this.ctx.createGain();
+    pg.gain.setValueAtTime((isUltraHeavy ? 0.42 : 0.22) * wScale, now);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
+    punch.connect(pLp);
+    pLp.connect(pg);
+    pg.connect(this.ctx.destination);
+    punch.start(now);
+    punch.stop(now + 0.08);
+
+    // Layer 4: Signature Forged-Steel / Bronze Polearm Resonance (unique metallic texture per class!)
+    if (isUltraHeavy || heavy) {
+      const resHz =
+        cls === 'heavy_blunt'
+          ? 185
+          : cls === 'heavy_axe'
+            ? 275
+            : cls === 'heavy_polearm'
+              ? 365
+              : cls === 'heavy_sword'
+                ? 490
+                : 780;
+      const res = this.ctx.createOscillator();
+      res.type = 'triangle';
+      res.frequency.setValueAtTime(resHz * (0.97 + Math.random() * 0.06), now);
+      res.frequency.exponentialRampToValueAtTime(resHz * 0.84, now + 0.22);
+      const rg2 = this.ctx.createGain();
+      rg2.gain.setValueAtTime(isUltraHeavy ? 0.14 : 0.07, now);
+      rg2.gain.exponentialRampToValueAtTime(0.0005, now + (cls === 'heavy_blunt' ? 0.34 : 0.22));
+      res.connect(rg2);
+      rg2.connect(this.ctx.destination);
+      res.start(now);
+      res.stop(now + 0.36);
+    }
+
+    // Layer 5: Han lamellar iron scale clatter rattle
     const rattle = this.ctx.createBufferSource();
     rattle.buffer = this.noiseBuffer;
     const hp = this.ctx.createBiquadFilter();
     hp.type = 'bandpass';
-    hp.frequency.setValueAtTime(heavy ? 3100 : 2600, now + 0.015);
-    hp.Q.value = 3.2;
+    hp.frequency.setValueAtTime(isUltraHeavy ? 2750 : 3050, now + 0.012);
+    hp.Q.value = 2.6;
     const rg = this.ctx.createGain();
     rg.gain.setValueAtTime(0.001, now);
-    rg.gain.linearRampToValueAtTime(heavy ? 0.19 : 0.11, now + 0.018);
-    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    rg.gain.linearRampToValueAtTime(isUltraHeavy ? 0.25 : heavy ? 0.18 : 0.11, now + 0.016);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     rattle.connect(hp);
     hp.connect(rg);
     rg.connect(this.ctx.destination);
-    rattle.start(now + 0.01, Math.random() * 0.4, 0.14);
+    rattle.start(now + 0.008, Math.random() * 0.4, 0.16);
+
+    // Layer 6 (v8.6): Visceral heavy-iron "KRA-THOOM" soft-clipped bone/armor shear transient!
+    if (isUltraHeavy || heavy) {
+      const crunchOsc = this.ctx.createOscillator();
+      crunchOsc.type = 'sawtooth';
+      crunchOsc.frequency.setValueAtTime(isUltraHeavy ? 138 : 190, now);
+      crunchOsc.frequency.exponentialRampToValueAtTime(isUltraHeavy ? 34 : 58, now + 0.13);
+      const crunchLp = this.ctx.createBiquadFilter();
+      crunchLp.type = 'lowpass';
+      crunchLp.frequency.setValueAtTime(isUltraHeavy ? 720 : 980, now);
+      crunchLp.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+      const cg = this.ctx.createGain();
+      cg.gain.setValueAtTime(Math.min(0.75, (isUltraHeavy ? 0.56 : 0.28) * wScale), now);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      crunchOsc.connect(crunchLp);
+      crunchLp.connect(cg);
+      cg.connect(this.ctx.destination);
+      crunchOsc.start(now);
+      crunchOsc.stop(now + 0.16);
+
+      // High-impact steel-through-leather/mail bite snap
+      const snap = this.ctx.createBufferSource();
+      snap.buffer = this.noiseBuffer;
+      const sbp = this.ctx.createBiquadFilter();
+      sbp.type = 'bandpass';
+      sbp.frequency.setValueAtTime(isUltraHeavy ? 1680 : 2150, now);
+      sbp.Q.value = 1.4;
+      const sg = this.ctx.createGain();
+      sg.gain.setValueAtTime(isUltraHeavy ? 0.48 : 0.24, now);
+      sg.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
+      snap.connect(sbp);
+      sbp.connect(sg);
+      sg.connect(this.ctx.destination);
+      snap.start(now, Math.random() * 0.3, 0.055);
+    }
+  }
+
+  /** v8.6 Grounded leather-gauntlet + heavy iron polearm catch THUD when halting a strong swing */
+  public playHaftStopThud(massKg: number, intensity = 0.7): void {
+    if (!this.ctx || !this.noiseBuffer || this.muted || massKg < 2.2) return;
+    const now = this.ctx.currentTime;
+    const scale = Math.min(1.0, Math.max(0.25, intensity * ((massKg - 1.6) / 2.6)));
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(76, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.095);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.18 * scale, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.115);
+
+    const n = this.ctx.createBufferSource();
+    n.buffer = this.noiseBuffer;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(340, now);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.075 * scale, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    n.connect(lp);
+    lp.connect(ng);
+    ng.connect(this.ctx.destination);
+    n.start(now, Math.random() * 0.4, 0.08);
   }
 
   /** Broad flat-of-blade / blade-back slap thwack (刀背拍击) */
@@ -1028,5 +1401,425 @@ export class ForgeAudioEngine {
       o.start(now + i * 0.025);
       o.stop(now + 1.4);
     });
+  }
+
+  /**
+   * C3 · Adaptive Multi-Track Procedural Han Battle Music Engine
+   * Layers: War Drum (战鼓), Drum Rim Click, Pentatonic Guzheng Ostinato (D-E-G-A-C),
+   * Bronze Bianzhong Drone & Swelling Brass Battle Horn.
+   * `intensity` in [0..1]: 0=march, 0.35=skirmish, 0.65=heavy assault, 0.9+=boss duel/clash!
+   */
+  public updateBattleMusic(
+    dt: number,
+    intensity: number,
+    allyMoraleRatio: number,
+    isDuel: boolean,
+    timeScale = 1.0
+  ): void {
+    if (!this.ctx || this.muted || !this.musicEnabled || this.ctx.state !== 'running') {
+      if (this.ctx && this.musicDroneGain) {
+        this.musicDroneGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15);
+      }
+      return;
+    }
+    const now = this.ctx.currentTime;
+    const inten = Math.max(0, Math.min(1, intensity));
+    const ts = Math.max(0.55, Math.min(1.1, timeScale));
+
+    // Dynamic drone floor (shifts slightly darker when morale < 0.35!)
+    if (this.musicDroneGain && this.musicDroneOsc) {
+      const targetDrone = 0.018 + inten * 0.028 + (isDuel ? 0.012 : 0);
+      this.musicDroneGain.gain.setTargetAtTime(targetDrone, now, 0.25);
+      this.musicDroneOsc.frequency.setTargetAtTime(allyMoraleRatio < 0.35 ? 69.3 : 73.42, now, 0.6);
+    }
+
+    // Tempo scales smoothly from 78 BPM (march) -> 132 BPM (boss duel!)
+    const bpm = (78 + inten * 44 + (isDuel ? 12 : 0)) * ts;
+    const stepDur = 60 / bpm / 2; // eighth-note grid
+    this.musicBeatAcc += Math.min(0.1, dt);
+    if (this.musicBeatAcc < stepDur) return;
+    this.musicBeatAcc -= stepDur;
+
+    const st = this.battleMusicStep % 16;
+    this.battleMusicStep++;
+
+    // Track 1: Han Taiko War Drum (战鼓)
+    const heavyBeat = st === 0 || st === 8 || (inten > 0.32 && (st === 4 || st === 12));
+    const drivingFill =
+      (inten > 0.45 && (st === 6 || st === 14)) ||
+      (inten > 0.72 && (st === 3 || st === 10 || st === 11 || st === 15));
+    if (heavyBeat || drivingFill) {
+      const accent = st === 0 ? 1.0 : heavyBeat ? 0.78 : 0.48;
+      const d = this.ctx.createOscillator();
+      d.type = 'sine';
+      d.frequency.setValueAtTime(heavyBeat ? 98 : 114, now);
+      d.frequency.exponentialRampToValueAtTime(heavyBeat ? 41 : 54, now + 0.19);
+      const dg = this.ctx.createGain();
+      const vol = (0.042 + inten * 0.068) * accent;
+      dg.gain.setValueAtTime(vol, now);
+      dg.gain.exponentialRampToValueAtTime(0.0006, now + (heavyBeat ? 0.24 : 0.13));
+      d.connect(dg);
+      dg.connect(this.ctx.destination);
+      d.start(now);
+      d.stop(now + 0.26);
+    }
+
+    // Track 2: Wooden War-Drum Rim Clack (梆子/鼓边) in active combat
+    if (this.noiseBuffer && inten > 0.28 && (st === 2 || st === 6 || st === 10 || st === 14 || (isDuel && st % 2 === 1))) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = st % 4 === 2 ? 1280 : 1680;
+      bp.Q.value = 5.5;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.014 + inten * 0.022, now);
+      ng.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
+      n.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.ctx.destination);
+      n.start(now, Math.random() * 0.3, 0.05);
+    }
+
+    // Track 3: Pentatonic Guzheng Tension Motif (古筝五声 D-E-G-A-C-D)
+    const scale = allyMoraleRatio < 0.35
+      ? [293.66, 311.13, 392.0, 440.0, 466.16, 587.33] // darker Phrygian-tinged siege tension
+      : [293.66, 329.63, 392.0, 440.0, 523.25, 587.33]; // heroic Han Shang/Zhi pentatonic
+    const motif = [0, -1, 3, -1, 2, -1, 0, 4, 3, -1, 5, -1, 3, 2, 1, -1];
+    const deg = motif[st];
+    if (deg >= 0 && (inten > 0.36 || isDuel || st === 0 || st === 8)) {
+      const f = scale[deg] * (isDuel && st >= 8 ? 1.0 : 0.5);
+      const o = this.ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, now);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(f * 3.8, now);
+      lp.frequency.exponentialRampToValueAtTime(f * 1.2, now + 0.38);
+      const og = this.ctx.createGain();
+      const mv = 0.012 + inten * 0.024 + (isDuel ? 0.012 : 0);
+      og.gain.setValueAtTime(mv, now);
+      og.gain.exponentialRampToValueAtTime(0.0004, now + 0.42);
+      o.connect(lp);
+      lp.connect(og);
+      og.connect(this.ctx.destination);
+      o.start(now);
+      o.stop(now + 0.44);
+    }
+
+    // Track 4: Distant Han Bronze Battle Horn swell on high-drama peaks
+    this.musicHornCd -= stepDur;
+    if (this.musicHornCd <= 0 && (inten > 0.62 || isDuel) && st === 0) {
+      this.musicHornCd = isDuel ? 10.5 : 14.5;
+      const baseF = allyMoraleRatio > 0.55 ? 146.83 : 130.81; // D3 or C3
+      [1.0, 1.498].forEach((ratio, idx) => {
+        if (!this.ctx) return;
+        const h = this.ctx.createOscillator();
+        h.type = 'sawtooth';
+        h.frequency.setValueAtTime(baseF * ratio, now);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(220, now);
+        lp.frequency.linearRampToValueAtTime(480, now + 0.7);
+        lp.frequency.exponentialRampToValueAtTime(190, now + 2.3);
+        const hg = this.ctx.createGain();
+        hg.gain.setValueAtTime(0.0004, now);
+        hg.gain.linearRampToValueAtTime(idx === 0 ? 0.026 : 0.014, now + 0.55);
+        hg.gain.exponentialRampToValueAtTime(0.0004, now + 2.4);
+        h.connect(lp);
+        lp.connect(hg);
+        hg.connect(this.ctx.destination);
+        h.start(now);
+        h.stop(now + 2.5);
+      });
+    }
+  }
+
+  /** v9.8: Brief theatrical audio-ducking on heavy steel hits / parries so impacts punch cleanly without ear fatigue. */
+  public triggerImpactDuck(durationSec = 0.16): void {
+    this.duckTimer = Math.max(this.duckTimer, Math.min(0.6, durationSec));
+  }
+
+  public isDucked(): boolean {
+    return this.duckTimer > 0.01;
+  }
+
+  /**
+   * v9.8: Continuous gentle 6-mood procedural atmospheric soundscape (0 KB external audio):
+   *   - dusk_pass  : canyon howling sunset wind
+   *   - misty_dawn : soft highland pine breeze
+   *   - ember_camp : warm night wind + organic fire-camp wood crackle pops
+   *   - snow_pass  : crisp whistling northern blizzard wind
+   *   - river_dawn : dual-LFO gentle Yangtze / Fei river shoreline tide
+   *   - storm_siege: lush enveloping rain curtain (paired with playDistantThunder)
+   */
+  public stepAmbientBed(
+    dt: number,
+    mood: 'dusk_pass' | 'misty_dawn' | 'ember_camp' | 'snow_pass' | 'river_dawn' | 'storm_siege',
+    active: boolean,
+    intensity = 0.35,
+    extraDuck = false
+  ): void {
+    if (this.duckTimer > 0) this.duckTimer = Math.max(0, this.duckTimer - Math.max(0, dt));
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    if (!Number.isFinite(now)) return;
+
+    if (!this.ambGain || !this.ambFilter || !this.ambSource) {
+      try {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        src.loop = true;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(320, now);
+        flt.Q.setValueAtTime(1.1, now);
+        const gn = this.ctx.createGain();
+        gn.gain.setValueAtTime(0.0001, now);
+        src.connect(flt);
+        flt.connect(gn);
+        gn.connect(this.ctx.destination);
+        src.start(now);
+        this.ambSource = src;
+        this.ambFilter = flt;
+        this.ambGain = gn;
+      } catch {
+        return;
+      }
+    }
+
+    if (this.muted || !active) {
+      this.ambGain.gain.setTargetAtTime(0, now, 0.16);
+      return;
+    }
+
+    this.ambClock += Math.max(0, Math.min(0.08, dt));
+    const t = this.ambClock;
+    const duckMul = extraDuck ? 0.42 : this.duckTimer > 0 ? 0.55 : 1.0;
+    const swell = 0.5 + 0.5 * Math.sin(t * 0.42 + Math.sin(t * 0.19) * 1.4);
+
+    let freq = 280;
+    let q = 1.4;
+    let gain = 0.018;
+    let fType: BiquadFilterType = 'bandpass';
+
+    if (mood === 'dusk_pass') {
+      fType = 'bandpass';
+      freq = 210 + swell * 190 + intensity * 60;
+      q = 1.85;
+      gain = (0.016 + swell * 0.012) * duckMul;
+    } else if (mood === 'misty_dawn') {
+      fType = 'bandpass';
+      freq = 360 + swell * 160;
+      q = 1.25;
+      gain = (0.011 + swell * 0.008) * duckMul;
+    } else if (mood === 'ember_camp') {
+      fType = 'lowpass';
+      freq = 260 + swell * 140;
+      q = 0.7;
+      gain = (0.017 + swell * 0.009) * duckMul;
+      // Organic random campfire charcoal crackle pops!
+      this.ambCrackleCd -= Math.max(0, dt);
+      if (this.ambCrackleCd <= 0 && !extraDuck) {
+        this.ambCrackleCd = 0.22 + Math.random() * 0.75;
+        const pop = this.ctx.createBufferSource();
+        pop.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(1800 + Math.random() * 2400, now);
+        hp.Q.setValueAtTime(3.2, now);
+        const pg = this.ctx.createGain();
+        const pa = (0.008 + Math.random() * 0.014) * duckMul;
+        pg.gain.setValueAtTime(pa, now);
+        pg.gain.exponentialRampToValueAtTime(0.0002, now + 0.018 + Math.random() * 0.022);
+        pop.connect(hp);
+        hp.connect(pg);
+        pg.connect(this.ctx.destination);
+        pop.start(now, Math.random() * 1.5, 0.05);
+      }
+    } else if (mood === 'snow_pass') {
+      fType = 'bandpass';
+      freq = 440 + swell * 340 + Math.sin(t * 1.3) * 45;
+      q = 2.9;
+      gain = (0.018 + swell * 0.014) * duckMul;
+    } else if (mood === 'river_dawn') {
+      fType = 'lowpass';
+      const tide = 0.5 + 0.5 * Math.sin(t * 0.58) * Math.cos(t * 0.23);
+      freq = 320 + tide * 340;
+      q = 0.85;
+      gain = (0.014 + tide * 0.015) * duckMul;
+    } else {
+      // storm_siege: lush steady rain curtain
+      fType = 'bandpass';
+      freq = 1150 + swell * 380 + intensity * 260;
+      q = 0.62;
+      gain = (0.024 + swell * 0.010 + intensity * 0.008) * duckMul;
+    }
+
+    if (this.ambFilter.type !== fType) this.ambFilter.type = fType;
+    if (Number.isFinite(freq)) this.ambFilter.frequency.setTargetAtTime(freq, now, 0.14);
+    if (Number.isFinite(q)) this.ambFilter.Q.setTargetAtTime(q, now, 0.14);
+    if (Number.isFinite(gain)) this.ambGain.gain.setTargetAtTime(Math.max(0, Math.min(0.055, gain)), now, 0.18);
+  }
+
+  /** Deep rolling distant thunder for Fancheng storm siege lightning flashes. */
+  public playDistantThunder(strength = 0.8): void {
+    if (!this.ctx || !this.noiseBuffer || this.muted) return;
+    const now = this.ctx.currentTime + 0.42;
+    const s = Math.max(0.2, Math.min(1.0, strength));
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(155, now);
+    lp.frequency.exponentialRampToValueAtTime(52, now + 2.4);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0002, now);
+    g.gain.linearRampToValueAtTime(0.095 * s, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.032 * s, now + 0.85);
+    g.gain.exponentialRampToValueAtTime(0.0003, now + 2.6);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now);
+    src.stop(now + 2.7);
+  }
+
+  /** v9.8 Standoff Mode: tense double-thump ox-hide drum heartbeat */
+  public playStandoffHeartbeat(intensity = 0.65): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const a = 0.08 + Math.min(1, Math.max(0, intensity)) * 0.10;
+    [0, 0.16].forEach((off, i) => {
+      if (!this.ctx) return;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(i === 0 ? 78 : 66, now + off);
+      o.frequency.exponentialRampToValueAtTime(34, now + off + 0.22);
+      g.gain.setValueAtTime(i === 0 ? a : a * 0.62, now + off);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + off + 0.25);
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(now + off);
+      o.stop(now + off + 0.28);
+    });
+  }
+
+  /** v9.8 Standoff Mode: subtle deceptive boot-shift & leather scrape on enemy FEINT (no bell chime!) */
+  public playStandoffFeint(): void {
+    if (!this.ctx || !this.noiseBuffer || this.muted) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(520, now);
+    bp.frequency.exponentialRampToValueAtTime(220, now + 0.16);
+    bp.Q.setValueAtTime(1.8, now);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0002, now);
+    g.gain.linearRampToValueAtTime(0.09, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.19);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(now, 0.2, 0.22);
+  }
+
+  /** v9.8 Standoff Mode: crystalline piercing unsheathe bell chime ("叮——!") on TRUE lethal flash! */
+  public playStandoffFlash(): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this.triggerImpactDuck(0.35);
+    [1318.5, 2637.0, 3951.0].forEach((f, idx) => {
+      if (!this.ctx) return;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = idx === 0 ? 'triangle' : 'sine';
+      o.frequency.setValueAtTime(f, now);
+      o.frequency.exponentialRampToValueAtTime(f * 0.992, now + 0.55);
+      const amp = idx === 0 ? 0.14 : idx === 1 ? 0.095 : 0.045;
+      g.gain.setValueAtTime(0.0002, now);
+      g.gain.linearRampToValueAtTime(amp, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0003, now + (idx === 0 ? 0.62 : 0.42));
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(now);
+      o.stop(now + 0.66);
+    });
+  }
+
+  /** v9.8 Standoff Mode: dramatic Kurosawa cross-cut sword slash + deep taiko slam! */
+  public playStandoffCut(isPerfect: boolean): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this.triggerImpactDuck(0.45);
+    // Razor steel tear
+    if (this.noiseBuffer) {
+      const s = this.ctx.createBufferSource();
+      s.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(isPerfect ? 3400 : 2400, now);
+      bp.frequency.exponentialRampToValueAtTime(420, now + 0.28);
+      bp.Q.setValueAtTime(1.4, now);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(isPerfect ? 0.24 : 0.17, now);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.30);
+      s.connect(bp);
+      bp.connect(g);
+      g.connect(this.ctx.destination);
+      s.start(now, 0, 0.32);
+    }
+    // High ringing overtone + delayed sub-bass drop
+    const ring = this.ctx.createOscillator();
+    const rg = this.ctx.createGain();
+    ring.type = 'sine';
+    ring.frequency.setValueAtTime(isPerfect ? 1760 : 1174.66, now);
+    ring.frequency.exponentialRampToValueAtTime(isPerfect ? 880 : 587.33, now + 0.72);
+    rg.gain.setValueAtTime(isPerfect ? 0.11 : 0.075, now);
+    rg.gain.exponentialRampToValueAtTime(0.0003, now + 0.75);
+    ring.connect(rg);
+    rg.connect(this.ctx.destination);
+    ring.start(now);
+    ring.stop(now + 0.78);
+
+    // Delayed iconic post-cut enemy collapse drum boom!
+    const boomT = now + 0.26;
+    const b = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    b.type = 'sine';
+    b.frequency.setValueAtTime(118, boomT);
+    b.frequency.exponentialRampToValueAtTime(28, boomT + 0.55);
+    bg.gain.setValueAtTime(isPerfect ? 0.24 : 0.16, boomT);
+    bg.gain.exponentialRampToValueAtTime(0.0004, boomT + 0.58);
+    b.connect(bg);
+    bg.connect(this.ctx.destination);
+    b.start(boomT);
+    b.stop(boomT + 0.62);
+  }
+
+  /** v9.8 Standoff Mode: heavy dull steel deflection thud on early flinch / late hit */
+  public playStandoffFail(): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this.triggerImpactDuck(0.32);
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(165, now);
+    o.frequency.exponentialRampToValueAtTime(48, now + 0.34);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(460, now);
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.36);
+    o.connect(lp);
+    lp.connect(g);
+    g.connect(this.ctx.destination);
+    o.start(now);
+    o.stop(now + 0.40);
   }
 }

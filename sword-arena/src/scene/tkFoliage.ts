@@ -324,6 +324,8 @@ export function buildThreeKingdomsTree(
 
 export interface GrassFieldOptions {
   turfCount?: number;
+  tallGrassCount?: number;
+  flowerCount?: number;
   reedCount?: number;
   halfW?: number;
   minZ?: number;
@@ -335,29 +337,37 @@ export interface GrassFieldOptions {
 export interface GrassFieldBundle {
   group: THREE.Group;
   turfCount: number;
+  tallGrassCount: number;
+  flowerCount: number;
   reedCount: number;
+  setDensity(ratio: number): void;
   dispose(): void;
 }
 
 /**
- * Builds a lush TWO-LAYER instanced 3D grassland (ONLY 2 GPU draw calls!):
- *  1. Dense arched multi-blade turf carpet (short ankle grass near road edges -> rich knee-high meadow).
+ * Builds a lush up-to-4-LAYER instanced 3D grassland (only 2–4 GPU draw calls!):
+ *  1. Dense arched multi-blade turf carpet (Changban uses a jittered full-map grid so ZERO bare mud appears!).
  *  2. Tall feathery pampas / riverside reed plumes (芒草 · 芦苇) clustered along banks, ridges & flanks.
- * Both layers share `GRASS_INTERACT_UNIFORM` for coherent world-space wind waves, horse/player trample wake,
- * enemy general charge parting, and blade-swing air ripples!
+ *  3. (Changban) Waist-high billowing wild meadow grass waves.
+ *  4. (Changban / Xiaoyaojin) Diverse botanical wildflower drifts (cosmos, buttercups, asters, bluebells, meadowsweet).
+ * All layers share `GRASS_INTERACT_UNIFORM` (including the 128×128 persistent DataTexture for horse/soldier
+ * trample lanes, blade-mow shearing, and fire scorch!).
  */
 export function buildInstancedGrassField(
   mats: TKMaterialBank,
   heightAt: (x: number, z: number) => number,
   opts: GrassFieldOptions = {}
 ): GrassFieldBundle {
-  const turfMax = opts.turfCount ?? 7200;
-  const reedMax = opts.reedCount ?? 1150;
+  const battleId = opts.battleId ?? 'hulao';
+  const isChangban = battleId === 'changban';
+  const turfMax = opts.turfCount ?? (isChangban ? 18500 : 7200);
+  const tallMax = opts.tallGrassCount ?? (isChangban ? 9200 : 0);
+  const flowerMax = opts.flowerCount ?? (isChangban ? 4600 : battleId === 'xiaoyaojin' ? 1100 : 0);
+  const reedMax = opts.reedCount ?? (isChangban ? 1900 : 1150);
   const halfW = opts.halfW ?? 92;
   const gateZ = opts.gateZ ?? -98;
   const minZ = opts.minZ ?? gateZ + 4;
   const maxZ = opts.maxZ ?? 104;
-  const battleId = opts.battleId ?? 'hulao';
 
   // Helper: exclude rivers, frozen moat, paved gate approach, war drum platform, and fortress wall band
   const inRiverZone = (x: number, z: number): boolean => {
@@ -453,54 +463,88 @@ export function buildInstancedGrassField(
   let attempts = 0;
   const zSpan = maxZ - minZ;
 
-  while (turfPlaced < turfMax && attempts < turfMax * 5) {
+  while (turfPlaced < turfMax && attempts < turfMax * (isChangban ? 6 : 5)) {
     attempts++;
-    // Bias 36% of tufts into the active central cinematic band (|x| < 48, z in [-86..+64]) so camera views look lush!
-    const focusShot = rnd() < 0.36;
-    const x = focusShot ? (rnd() - 0.5) * 96 : (rnd() - 0.5) * halfW * 2;
-    const z = focusShot ? -86 + rnd() * 152 : minZ + rnd() * zSpan;
+    let x: number;
+    let z: number;
+    if (isChangban && turfPlaced < Math.floor(turfMax * 0.82)) {
+      // Pseudo-randomly permuted jittered grid (Knuth/coprime stride) so EVERY graphics preset density
+      // (low/medium/high/ultra) thins uniformly across the whole map instead of slicing off rows!
+      const gridTotal = Math.floor(turfMax * 0.82);
+      const cols = Math.ceil(Math.sqrt(gridTotal * ((halfW * 2) / Math.max(1, zSpan))));
+      const rows = Math.ceil(gridTotal / cols);
+      const totalCells = cols * rows;
+      // Golden-ratio Weyl sequence mod totalCells visits every cell in well-dispersed order!
+      const permCell = Math.floor(((attempts * 0.6180339887498949) % 1) * totalCells);
+      const gx = permCell % cols;
+      const gz = Math.floor(permCell / cols);
+      x = -halfW + ((gx + rnd()) / cols) * (halfW * 2);
+      z = minZ + ((gz + rnd()) / rows) * zSpan;
+    } else {
+      const focusShot = rnd() < (isChangban ? 0.36 : 0.36);
+      x = focusShot ? (rnd() - 0.5) * 124 : (rnd() - 0.5) * halfW * 2;
+      z = focusShot ? -86 + rnd() * 162 : minZ + rnd() * zSpan;
+    }
 
     if (z < minZ || z > maxZ) continue;
-    if (inRiverZone(x, z) || onPavedRoadOrDeck(x, z)) continue;
+    if (inRiverZone(x, z)) continue;
+    if (onPavedRoadOrDeck(x, z)) continue;
 
-    // Winding central chariot avenue stays worn dirt with organic tufted road edges & sparse median wisps!
+    // Winding central avenue: Changban blends lush soft clover right over the country trail (only slightly shorter!)
     const roadCenter = Math.sin(z * 0.026) * 7.5;
     const roadDist = Math.abs(x - roadCenter);
-    if (roadDist < 4.4 && rnd() < 0.88) continue;
-    if (roadDist < 7.8 && rnd() < 0.52) continue;
+    if (!isChangban) {
+      if (roadDist < 4.4 && rnd() < 0.88) continue;
+      if (roadDist < 7.8 && rnd() < 0.52) continue;
+    } else {
+      // Only thin tiny wheel ruts slightly while keeping continuous lush low meadow underfoot!
+      if (roadDist < 2.2 && rnd() < 0.18) continue;
+    }
 
     const h = heightAt(x, z);
-    if (h < 0.05 || h > 6.8) continue;
+    if (h < (isChangban ? -0.04 : 0.05) || h > (isChangban ? 14.5 : 6.8)) continue;
 
-    // Estimate gentle slope — keep off sheer cliff rock walls
     const hdx = Math.abs(heightAt(x + 1.4, z) - h);
     const hdz = Math.abs(heightAt(x, z + 1.4) - h);
-    if (hdx > 0.72 || hdz > 0.72) continue;
+    if (hdx > (isChangban ? 1.55 : 0.72) || hdz > (isChangban ? 1.55 : 0.72)) continue;
 
-    // Multi-frequency meadow clumping -> realistic rolling islands of thick wild grass + bare trampled dirt trails!
     const clump =
       Math.sin(x * 0.095 + Math.cos(z * 0.08) * 1.2) * Math.cos(z * 0.092) +
       Math.sin((x - z) * 0.17) * 0.45;
-    if (roadDist > 10 && clump < -0.58 && rnd() < 0.68) continue;
+    if (!isChangban && roadDist > 10 && clump < -0.58 && rnd() < 0.68) continue;
 
-    const onShoulder = roadDist < 11.5;
-    const lushPatch = clump > 0.35 || nearRiverBank(z);
-    const scXZ = (onShoulder ? 0.62 : lushPatch ? 0.92 : 0.74) + rnd() * 0.82;
-    const scY = (onShoulder ? 0.42 : lushPatch ? 0.88 : 0.62) + rnd() * (lushPatch ? 0.86 : 0.68);
+    const onShoulder = roadDist < (isChangban ? 4.8 : 11.5);
+    const lushPatch = clump > 0.25 || nearRiverBank(z);
+    const scXZ = isChangban
+      ? (onShoulder ? 1.25 : lushPatch ? 1.65 : 1.44) + rnd() * 0.85
+      : (onShoulder ? 0.62 : lushPatch ? 0.92 : 0.74) + rnd() * 0.82;
+    const scY = isChangban
+      ? (onShoulder ? 0.48 : lushPatch ? 0.92 : 0.68) + rnd() * (onShoulder ? 0.36 : 0.66)
+      : (onShoulder ? 0.42 : lushPatch ? 0.88 : 0.62) + rnd() * (lushPatch ? 0.86 : 0.68);
 
-    dummy.position.set(x, h - 0.055, z);
+    dummy.position.set(x, h - 0.06, z);
     dummy.rotation.set((rnd() - 0.5) * 0.14, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.14);
     dummy.scale.set(scXZ, scY, scXZ);
     dummy.updateMatrix();
     turfInst.setMatrixAt(turfPlaced, dummy.matrix);
 
-    // Rich botanical patch shading (sun-warmed golden straw clumps + deep emerald/olive hollows)
-    const warmDry = Math.sin(x * 0.07 + z * 0.06) * 0.5 + 0.5;
-    const shade = 0.68 + rnd() * 0.46;
-    const rTint = shade * (0.94 + warmDry * 0.18);
-    const gTint = shade * (0.93 + (1 - warmDry) * 0.14 + rnd() * 0.06);
-    const bTint = shade * (0.80 + rnd() * 0.10);
-    color.setRGB(rTint, gTint, bTint);
+    if (isChangban) {
+      // Rich misty-dawn Changban emerald/spring-clover/warm-dew tint variation
+      const sunBand = Math.sin(x * 0.055 + z * 0.048) * 0.5 + 0.5;
+      const shade = 0.72 + rnd() * 0.42;
+      color.setRGB(
+        shade * (0.82 + sunBand * 0.20),
+        shade * (1.02 + (1 - sunBand) * 0.10 + rnd() * 0.08),
+        shade * (0.72 + sunBand * 0.08)
+      );
+    } else {
+      const warmDry = Math.sin(x * 0.07 + z * 0.06) * 0.5 + 0.5;
+      const shade = 0.68 + rnd() * 0.46;
+      const rTint = shade * (0.94 + warmDry * 0.18);
+      const gTint = shade * (0.93 + (1 - warmDry) * 0.14 + rnd() * 0.06);
+      const bTint = shade * (0.80 + rnd() * 0.10);
+      color.setRGB(rTint, gTint, bTint);
+    }
     turfInst.setColorAt(turfPlaced, color);
     turfPlaced++;
   }
@@ -583,13 +627,145 @@ export function buildInstancedGrassField(
   group.add(turfInst);
   group.add(reedInst);
 
+  // ── Layer 3 (Changban): Waist-high billowing wild meadow grass (Ghost of Tsushima waves!) ──
+  let tallGrassInst: THREE.InstancedMesh | null = null;
+  let tallPlaced = 0;
+  if (tallMax > 0) {
+    tallGrassInst = new THREE.InstancedMesh(reedGeo, mats.grassMat, tallMax);
+    tallGrassInst.receiveShadow = true;
+    tallGrassInst.castShadow = false;
+    tallGrassInst.frustumCulled = false;
+    let tAtt = 0;
+    while (tallPlaced < tallMax && tAtt < tallMax * 5) {
+      tAtt++;
+      const focus = rnd() < 0.48;
+      const x = focus ? (rnd() - 0.5) * 102 : (rnd() - 0.5) * halfW * 2;
+      const z = focus ? -76 + rnd() * 148 : minZ + rnd() * zSpan;
+      if (z < minZ || z > maxZ) continue;
+      if (inRiverZone(x, z) || onPavedRoadOrDeck(x, z)) continue;
+      // Keep the narrow center lane sightline waist-low so duels read super cleanly while meadows tower on both sides & hills!
+      const roadCenter = Math.sin(z * 0.026) * 7.5;
+      const roadDist = Math.abs(x - roadCenter);
+      if (roadDist < 4.2 && rnd() < 0.85) continue;
+      const h = heightAt(x, z);
+      if (h < -0.02 || h > 8.6) continue;
+      const wave = Math.sin(x * 0.08 + Math.cos(z * 0.07) * 1.3) * Math.cos(z * 0.075);
+      if (wave < -0.45 && rnd() < 0.55) continue;
+
+      const edgeT = THREE.MathUtils.clamp((roadDist - 3.5) / 8.0, 0.35, 1.0);
+      const scXZ = (0.95 + rnd() * 0.90) * (0.78 + edgeT * 0.32);
+      const scY = (0.58 + rnd() * 0.62) * (0.62 + edgeT * 0.48); // ~0.85m..1.58m tall swaying sea!
+      dummy.position.set(x, h - 0.08, z);
+      dummy.rotation.set((rnd() - 0.5) * 0.11, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.11);
+      dummy.scale.set(scXZ, scY, scXZ);
+      dummy.updateMatrix();
+      tallGrassInst.setMatrixAt(tallPlaced, dummy.matrix);
+
+      const silverTip = Math.sin(x * 0.06 - z * 0.05) * 0.5 + 0.5;
+      const sh = 0.74 + rnd() * 0.38;
+      color.setRGB(
+        sh * (0.86 + silverTip * 0.22),
+        sh * (1.04 + (1 - silverTip) * 0.08),
+        sh * (0.76 + silverTip * 0.14)
+      );
+      tallGrassInst.setColorAt(tallPlaced, color);
+      tallPlaced++;
+    }
+    tallGrassInst.count = tallPlaced;
+    tallGrassInst.instanceMatrix.needsUpdate = true;
+    if (tallGrassInst.instanceColor) tallGrassInst.instanceColor.needsUpdate = true;
+    group.add(tallGrassInst);
+  }
+
+  // ── Layer 4: Multi-color botanical wildflower clusters (cosmos, buttercups, asters, bluebells, meadowsweet!) ──
+  let flowerInst: THREE.InstancedMesh | null = null;
+  let flowerGeo: THREE.BufferGeometry | null = null;
+  let flowerPlaced = 0;
+  if (flowerMax > 0) {
+    const fPlanes: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 2; i++) {
+      const p = new THREE.PlaneGeometry(0.96, 0.78, 1, 2);
+      p.translate(0, 0.39, 0);
+      const pa = p.attributes.position;
+      for (let v = 0; v < pa.count; v++) {
+        const t = pa.getY(v) / 0.78;
+        pa.setZ(v, t * t * 0.18);
+      }
+      p.rotateY(i * Math.PI * 0.5 + 0.22);
+      const na = p.attributes.normal;
+      for (let v = 0; v < na.count; v++) na.setXYZ(v, 0, 1, 0);
+      fPlanes.push(normalizeGeo(p));
+    }
+    flowerGeo = mergeGeometries(fPlanes, false)!;
+    fPlanes.forEach((p) => p.dispose());
+
+    flowerInst = new THREE.InstancedMesh(flowerGeo, mats.flowerMat, flowerMax);
+    flowerInst.receiveShadow = true;
+    flowerInst.castShadow = false;
+    flowerInst.frustumCulled = false;
+
+    const palettes = [
+      new THREE.Color('#fff9eb'), // snowy ivory cosmos
+      new THREE.Color('#ffd036'), // rich sunlit golden buttercup
+      new THREE.Color('#b894ff'), // vivid lavender wild aster
+      new THREE.Color('#ff92b4'), // warm rose-pink meadowsweet
+      new THREE.Color('#78c4ff'), // clear sky flax bluebell
+      new THREE.Color('#ffbe5c'), // autumn marigold accent
+    ];
+    let fAtt = 0;
+    while (flowerPlaced < flowerMax && fAtt < flowerMax * 6) {
+      fAtt++;
+      const focus = rnd() < 0.56;
+      const x = focus ? (rnd() - 0.5) * 98 : (rnd() - 0.5) * halfW * 1.92;
+      const z = focus ? -70 + rnd() * 145 : minZ + rnd() * zSpan;
+      if (z < minZ || z > maxZ) continue;
+      if (inRiverZone(x, z) || onPavedRoadOrDeck(x, z)) continue;
+      const h = heightAt(x, z);
+      if (h < 0.02 || h > 8.2) continue;
+
+      // Natural botanical drifts so each patch favors 1–2 harmonized flower species!
+      const drift = Math.sin(x * 0.11 + z * 0.09) + Math.cos(x * 0.07 - z * 0.12) * 0.7;
+      if (drift < -0.55 && rnd() < 0.72) continue;
+
+      const scXZ = 0.78 + rnd() * 0.88;
+      const scY = 0.74 + rnd() * 0.92;
+      dummy.position.set(x, h - 0.04, z);
+      dummy.rotation.set((rnd() - 0.5) * 0.16, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.16);
+      dummy.scale.set(scXZ, scY, scXZ);
+      dummy.updateMatrix();
+      flowerInst.setMatrixAt(flowerPlaced, dummy.matrix);
+
+      const zoneIdx = Math.abs(Math.floor((Math.sin(x * 0.045) + Math.cos(z * 0.042) + 2.2) * 2.1 + (rnd() < 0.30 ? rnd() * 6 : 0))) % palettes.length;
+      const base = palettes[zoneIdx];
+      const br = 0.80 + rnd() * 0.28;
+      color.setRGB(base.r * br, base.g * br, base.b * br);
+      flowerInst.setColorAt(flowerPlaced, color);
+      flowerPlaced++;
+    }
+    flowerInst.count = flowerPlaced;
+    flowerInst.instanceMatrix.needsUpdate = true;
+    if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
+    group.add(flowerInst);
+  }
+
   return {
     group,
     turfCount: turfPlaced,
+    tallGrassCount: tallPlaced,
+    flowerCount: flowerPlaced,
     reedCount: reedPlaced,
+    setDensity(ratio: number) {
+      const r = THREE.MathUtils.clamp(ratio, 0, 1);
+      group.visible = r > 0.01;
+      turfInst.count = Math.round(turfPlaced * r);
+      reedInst.count = Math.round(reedPlaced * r);
+      if (tallGrassInst) tallGrassInst.count = Math.round(tallPlaced * r);
+      if (flowerInst) flowerInst.count = Math.round(flowerPlaced * r);
+    },
     dispose() {
       tuftGeo.dispose();
       reedGeo.dispose();
+      flowerGeo?.dispose();
     },
   };
 }

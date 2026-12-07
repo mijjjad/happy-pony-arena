@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
-    "build": "tsc --noEmit && vite build",
+    "build:fonts": "node scripts/build-slim-fonts.mjs",
+    "build": "node scripts/build-slim-fonts.mjs && tsc --noEmit && vite build",
+    "verify:toy": "node scripts/verify-toy-package.mjs",
+    "build:toy": "npm run build && npm run verify:toy",
+    "pack:toy": "npm run build:toy && node scripts/pack-toy-zip.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 5173",
     "test:physics": "node --experimental-strip-types scripts/test-physics.mjs",
     "test:tactics": "node --experimental-strip-types scripts/test-tactics.mjs",

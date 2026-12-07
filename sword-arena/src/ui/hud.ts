@@ -22,6 +22,10 @@ import type {
 } from '../data/threeKingdoms.ts';
 import { WEAPON_SPECS } from '../weapons/specs.ts';
 import type { WeaponId } from '../weapons/specs.ts';
+import type { GfxPreset, GraphicsSettings } from '../render/graphicsSettings.ts';
+import { presetLabelZh } from '../render/graphicsSettings.ts';
+import { VOICED_HERO_CLIP_COUNTS, VOICED_HERO_IDS } from '../audio/voiceDirector.ts';
+import type { VoicedHeroId } from '../audio/voiceDirector.ts';
 import {
   getArmorySwordsmithCatalog,
   getTierLabelZh,
@@ -69,7 +73,15 @@ export interface HudCallbacks {
   onCastStratagem: (slot: 0 | 1) => void;
   onCastMusou?: () => void;
   onChallengeDuel: () => void;
+  onCycleQuality?: () => void;
+  onSelectGfxPreset?: (preset: Exclude<GfxPreset, 'custom'>) => void;
+  onChangeGfxSetting?: (patch: Partial<GraphicsSettings>) => void;
+  onResetGfxSettings?: () => void;
+  onGfxModalToggled?: (open: boolean) => void;
   onToggleMute: () => void;
+  onToggleVoiceScope?: () => void;
+  onSelectHeroVoice?: (heroId: string) => void;
+  onPreviewHeroVoice?: (heroId: string) => { ok: boolean; speaker: string; zh: string };
   onReplay: () => void;
   onNextBattle: () => void;
   onArmoryToggled: (open: boolean) => void;
@@ -110,13 +122,13 @@ const I18N: Record<Lang, Record<string, string>> = {
     enterCouncil: '点将布阵 · 出征',
     quickBattle: '虎牢关即刻开战',
     openArmory: '神兵宝库 (53)',
-    pill1: '三大战役：虎牢关 / 长坂坡 / 官渡',
+    pill1: '六大战役：虎牢关 · 长坂坡 · 官渡 · 潼关 · 樊城 · 逍遥津',
     pill2: '五大职业 · 六道兵法奇谋',
     pill3: '百人甲阵 · 破甲断刃',
     backTitle: '← 返回封面',
     councilTitle: '中军大帐 · 点将议兵',
     selectCampaign: '一 · 择选战役',
-    selectRole: '二 · 择选职业',
+    selectRole: '三 · 战术职业（属性与奇谋，自由搭配）',
     roleDetail: '三 · 武将履历与兵械',
     selectWeapon: '佩兵择选',
     browseAll53: '浏览 53 柄锻造兵器 →',
@@ -142,7 +154,7 @@ const I18N: Record<Lang, Record<string, string>> = {
     backTitle: '← Title',
     councilTitle: 'WAR COUNCIL · DEPLOYMENT',
     selectCampaign: 'I · SELECT BATTLE',
-    selectRole: 'II · SELECT CLASS',
+    selectRole: 'III · CLASS (STATS & STRATAGEMS)',
     roleDetail: 'III · OFFICER DOSSIER',
     selectWeapon: 'PRIMARY WEAPON',
     browseAll53: 'Browse all 53 forged arms →',
@@ -195,6 +207,7 @@ export class ThreeKingdomsHUD {
   private currentRole: RoleId = 'vanguard';
   private currentWeapon: WeaponId = 'guandao';
   private currentCustomSw: string | undefined;
+  private hitmarkerTimeout: number | null = null;
 
   constructor(cb: HudCallbacks) {
     this.cb = cb;
@@ -222,7 +235,55 @@ export class ThreeKingdomsHUD {
     el('btn-hud-duel').addEventListener('click', () => this.cb.onChallengeDuel());
     el('btn-hud-armory').addEventListener('click', () => this.setArmoryOpen(!this.armoryOpen));
     document.getElementById('btn-hud-keys')?.addEventListener('click', () => this.toggleKeyLegend());
+    document.getElementById('btn-hud-gfx')?.addEventListener('click', () => this.setGraphicsOpen(!this.gfxOpen));
+    document.getElementById('btn-gfx-title')?.addEventListener('click', () => this.setGraphicsOpen(true));
+    document.getElementById('btn-gfx-council')?.addEventListener('click', () => this.setGraphicsOpen(true));
+    document.getElementById('btn-close-gfx')?.addEventListener('click', () => this.setGraphicsOpen(false));
+    document.getElementById('btn-gfx-done')?.addEventListener('click', () => this.setGraphicsOpen(false));
+    document.getElementById('btn-gfx-reset')?.addEventListener('click', () => this.cb.onResetGfxSettings?.());
+    document.getElementById('btn-gfx-mute')?.addEventListener('click', () => this.cb.onToggleMute());
+    const gfxModal = document.getElementById('gfx-settings-modal');
+    gfxModal?.addEventListener('click', (ev) => {
+      if (ev.target === gfxModal) this.setGraphicsOpen(false);
+    });
+    gfxModal?.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.preset as Exclude<GfxPreset, 'custom'> | undefined;
+        if (p) this.cb.onSelectGfxPreset?.(p);
+      });
+    });
+    gfxModal?.querySelectorAll<HTMLElement>('[data-gfx-key]').forEach((group) => {
+      const key = group.dataset.gfxKey as keyof GraphicsSettings | undefined;
+      if (!key) return;
+      group.querySelectorAll<HTMLButtonElement>('[data-val]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const raw = btn.dataset.val ?? '';
+          if (key === 'ao' || key === 'bloom') {
+            this.cb.onChangeGfxSetting?.({ [key]: raw === 'true' } as Partial<GraphicsSettings>);
+          } else if (key === 'dprCap' || key === 'foliageDensity' || key === 'shadowRes') {
+            this.cb.onChangeGfxSetting?.({ [key]: Number(raw) } as Partial<GraphicsSettings>);
+          } else {
+            this.cb.onChangeGfxSetting?.({ [key]: raw } as Partial<GraphicsSettings>);
+          }
+        });
+      });
+    });
+    document.getElementById('gfx-chk-autotune')?.addEventListener('change', (ev) => {
+      this.cb.onChangeGfxSetting?.({ autoTune: (ev.target as HTMLInputElement).checked });
+    });
+    document.getElementById('gfx-chk-perf')?.addEventListener('change', (ev) => {
+      this.cb.onChangeGfxSetting?.({ showPerf: (ev.target as HTMLInputElement).checked });
+    });
     el('btn-hud-mute').addEventListener('click', () => this.cb.onToggleMute());
+    document.getElementById('btn-hud-voice-scope')?.addEventListener('click', () => this.cb.onToggleVoiceScope?.());
+    document.getElementById('btn-council-voice-scope')?.addEventListener('click', () => this.cb.onToggleVoiceScope?.());
+    document.getElementById('btn-title-voice-preview')?.addEventListener('click', () => {
+      const res = this.cb.onPreviewHeroVoice?.(this.currentAvatarHero);
+      const cap = document.getElementById('title-voice-caption');
+      if (res?.ok && cap) {
+        cap.textContent = `${res.speaker}：「${res.zh}」`;
+      }
+    });
     el('btn-hud-menu').addEventListener('click', () => this.cb.onEnterCouncil());
 
     el('strat-q-btn').addEventListener('click', () => this.cb.onCastStratagem(0));
@@ -292,13 +353,19 @@ export class ThreeKingdomsHUD {
     const wrap = document.getElementById('army-scale-chips');
     if (!wrap) return;
     wrap.innerHTML = '';
-    const order: ArmyScaleId[] = ['smooth', 'grand', 'epic'];
+    const order: ArmyScaleId[] = ['mobile', 'smooth', 'grand', 'epic'];
     for (const id of order) {
       const sp = ARMY_SCALE_SPECS[id];
       const b = document.createElement('button');
       b.className = `scale-chip ${id === activeScale ? 'active' : ''}`;
       b.dataset.scale = id;
-      b.innerHTML = `<strong>${sp.labelZh}</strong><span>总阵 ${sp.approxTotalZh}</span>`;
+      const shortMap: Record<ArmyScaleId, string> = {
+        mobile: '轻阵 · 240',
+        smooth: '流畅 · 600',
+        grand: '千军 · 1000',
+        epic: '史诗 · 1800',
+      };
+      b.innerHTML = `<strong>${shortMap[id] ?? sp.labelZh}</strong><span>总阵 ${sp.approxTotalZh}</span>`;
       b.title = sp.descZh;
       b.addEventListener('click', () => {
         this.renderArmyScaleChips(id);
@@ -381,10 +448,201 @@ export class ThreeKingdomsHUD {
     this.cb.onArmoryToggled(open);
   }
 
+  public gfxOpen = false;
+
+  setGraphicsOpen(open: boolean): void {
+    this.gfxOpen = open;
+    const modal = document.getElementById('gfx-settings-modal');
+    if (modal) modal.classList.toggle('hidden', !open);
+    this.cb.onGfxModalToggled?.(open);
+  }
+
+  syncGraphicsSettings(s: GraphicsSettings): void {
+    this.setQualityLabel(s.preset);
+    const modal = document.getElementById('gfx-settings-modal');
+    if (!modal) return;
+    modal.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.preset === s.preset);
+    });
+    const customBadge = document.getElementById('gfx-custom-badge');
+    if (customBadge) customBadge.classList.toggle('hidden', s.preset !== 'custom');
+
+    const matchKey = (key: string, val: string) => {
+      const grp = modal.querySelector(`[data-gfx-key="${key}"]`);
+      grp?.querySelectorAll<HTMLButtonElement>('[data-val]').forEach((b) => {
+        const bVal = b.dataset.val ?? '';
+        const numMatch = !Number.isNaN(Number(bVal)) && !Number.isNaN(Number(val)) && Math.abs(Number(bVal) - Number(val)) < 0.015;
+        b.classList.toggle('active', bVal === val || numMatch);
+      });
+    };
+    matchKey('shadowMode', s.shadowMode);
+    matchKey('shadowRes', String(s.shadowRes));
+    matchKey('dynamicLights', s.dynamicLights);
+    matchKey('ao', String(s.ao));
+    matchKey('bloom', String(s.bloom));
+    matchKey('dprCap', String(s.dprCap));
+    matchKey('foliageDensity', String(s.foliageDensity));
+    matchKey('vfxDensity', s.vfxDensity);
+    matchKey('lodBias', s.lodBias);
+
+    const autoChk = document.getElementById('gfx-chk-autotune') as HTMLInputElement | null;
+    if (autoChk) autoChk.checked = s.autoTune;
+    const perfChk = document.getElementById('gfx-chk-perf') as HTMLInputElement | null;
+    if (perfChk) perfChk.checked = s.showPerf;
+    const perfEl = document.getElementById('hud-perf-tag');
+    if (perfEl) perfEl.classList.toggle('hidden', !s.showPerf);
+  }
+
+  updateGraphicsStats(text: string): void {
+    const elStats = document.getElementById('gfx-live-stats');
+    if (elStats) elStats.textContent = text;
+  }
+
+  setWarmupToast(show: boolean, text?: string): void {
+    const toast = document.getElementById('gfx-warmup-toast');
+    if (!toast) return;
+    if (text) toast.textContent = text;
+    toast.classList.toggle('hidden', !show);
+  }
+
+  setQualityLabel(q: GfxPreset): void {
+    const b = document.getElementById('btn-hud-gfx');
+    if (!b) return;
+    if (this.lang === 'zh') {
+      b.textContent = `设置·${presetLabelZh(q)}`;
+    } else {
+      const map: Record<GfxPreset, string> = { ultra: 'ULTRA', high: 'HI', medium: 'MD', low: 'LO', mobile: 'MOB', custom: 'CUST' };
+      b.textContent = `GFX: ${map[q]}`;
+    }
+  }
+
   setMuteLabel(muted: boolean): void {
     el('btn-hud-mute').textContent = muted
       ? this.lang === 'zh' ? '静音' : 'MUTED'
       : this.lang === 'zh' ? '音效' : 'SFX';
+    const gm = document.getElementById('btn-gfx-mute');
+    if (gm) gm.textContent = muted ? '音效：已静音' : '音效：开启';
+  }
+
+  setVoiceScopeLabel(playerOnly: boolean): void {
+    const hudBtn = document.getElementById('btn-hud-voice-scope');
+    if (hudBtn) {
+      hudBtn.textContent = playerOnly
+        ? this.lang === 'zh' ? '仅己声' : 'SELF VO'
+        : this.lang === 'zh' ? '全军声' : 'ALL VO';
+    }
+    const cBtn = document.getElementById('btn-council-voice-scope');
+    if (cBtn) {
+      cBtn.textContent = playerOnly
+        ? this.lang === 'zh' ? '仅己方语音' : 'SELF ONLY'
+        : this.lang === 'zh' ? '全场语音' : 'ALL VOICES';
+    }
+  }
+
+  /** v8.6 Render named Hero & exclusive 1-to-1 Voice Picker on Title + Council screens */
+  renderHeroVoiceSelectors(selectedHeroId: string): void {
+    this.currentAvatarHero = selectedHeroId;
+    const zh = this.lang === 'zh';
+    const voicedOrder: VoicedHeroId[] = [
+      'guanyu',
+      'zhaoyun',
+      'lubu',
+      'zhangfei',
+      'zhangliao',
+      'xiahoudun',
+      'xuchu',
+    ];
+    const heroMap = HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>;
+    const unvoicedOrder = Object.keys(heroMap).filter((id) => !VOICED_HERO_IDS.has(id));
+    const selProfile = heroMap[selectedHeroId] ?? HERO_PROFILES.guanyu;
+    const selCount = VOICED_HERO_IDS.has(selectedHeroId)
+      ? VOICED_HERO_CLIP_COUNTS[selectedHeroId as VoicedHeroId]
+      : 0;
+    const selWep = WEAPON_SPECS[selProfile.weapon]?.nameZh ?? '';
+
+    const cap = document.getElementById('title-voice-caption');
+    if (cap) {
+      cap.textContent = selCount > 0
+        ? `当前：${selProfile.nameZh}（推荐 ${selWep} · ${selCount} 句专属配音）`
+        : `当前：${selProfile.nameZh}（无专属配音 · 保持静默）`;
+    }
+    const prevBtn = document.getElementById('btn-title-voice-preview') as HTMLButtonElement | null;
+    if (prevBtn) prevBtn.disabled = selCount === 0;
+
+    // 1) Title quick strip (7 voiced heroes)
+    const strip = document.getElementById('title-hero-strip');
+    if (strip) {
+      strip.innerHTML = '';
+      for (const hid of voicedOrder) {
+        const hp = heroMap[hid];
+        if (!hp) continue;
+        const cnt = VOICED_HERO_CLIP_COUNTS[hid];
+        const wepName = WEAPON_SPECS[hp.weapon]?.nameZh ?? '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `thp-card${hid === selectedHeroId ? ' selected' : ''}`;
+        btn.dataset.hero = hid;
+        btn.innerHTML = `
+          <span class="thp-name">${zh ? hp.nameZh : hp.nameEn}</span>
+          <span class="thp-wep">${wepName}</span>
+          <span class="thp-cnt">${cnt}句</span>
+        `;
+        btn.title = `${hp.nameZh} · ${hp.titleZh}（${cnt}句独立配音 · 点击选中并试听）`;
+        btn.addEventListener('click', () => {
+          this.cb.onSelectHeroVoice?.(hid);
+          const res = this.cb.onPreviewHeroVoice?.(hid);
+          const c = document.getElementById('title-voice-caption');
+          if (res?.ok && c) c.textContent = `${res.speaker}：「${res.zh}」`;
+        });
+        strip.appendChild(btn);
+      }
+    }
+
+    // 2) Council full 14-hero selector (7 voiced with inline 试听 + 7 unvoiced clearly tagged)
+    const grid = document.getElementById('council-hero-list');
+    if (grid) {
+      grid.innerHTML = '';
+      for (const hid of [...voicedOrder, ...unvoicedOrder]) {
+        const hp = heroMap[hid];
+        if (!hp) continue;
+        const isVoiced = VOICED_HERO_IDS.has(hid);
+        const cnt = isVoiced ? VOICED_HERO_CLIP_COUNTS[hid as VoicedHeroId] : 0;
+        const wepName = WEAPON_SPECS[hp.weapon]?.nameZh ?? '';
+        const row = document.createElement('div');
+        row.className = `hv-card${hid === selectedHeroId ? ' selected' : ''}${isVoiced ? '' : ' unvoiced'}`;
+        row.dataset.hero = hid;
+        row.setAttribute('role', 'button');
+        row.tabIndex = 0;
+        row.innerHTML = `
+          <div class="hv-meta">
+            <span class="hv-name">${zh ? hp.nameZh : hp.nameEn}<em class="hv-badge${isVoiced ? '' : ' silent'}">${isVoiced ? `${cnt}句` : '无配音'}</em></span>
+            <span class="hv-sub">${hp.titleZh} · ${wepName}</span>
+          </div>
+          ${isVoiced ? '<button type="button" class="hv-play">试听</button>' : ''}
+        `;
+        row.addEventListener('click', (ev) => {
+          if ((ev.target as HTMLElement)?.closest('.hv-play')) return;
+          this.cb.onSelectHeroVoice?.(hid);
+        });
+        row.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            this.cb.onSelectHeroVoice?.(hid);
+          }
+        });
+        row.querySelector('.hv-play')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.cb.onSelectHeroVoice?.(hid);
+          const res = this.cb.onPreviewHeroVoice?.(hid);
+          const line = document.getElementById('council-voice-preview-line');
+          if (res?.ok && line) {
+            line.textContent = `${res.speaker}：「${res.zh}」`;
+            line.classList.remove('hidden');
+          }
+        });
+        grid.appendChild(row);
+      }
+    }
   }
 
   setPointerLockHint(show: boolean): void {
@@ -395,12 +653,14 @@ export class ThreeKingdomsHUD {
     battleId: BattleId,
     roleId: RoleId,
     weaponId: WeaponId,
-    customSwordsmithId?: string
+    customSwordsmithId?: string,
+    avatarHeroId?: string
   ): void {
     this.currentBattle = battleId;
     this.currentRole = roleId;
     this.currentWeapon = weaponId;
     this.currentCustomSw = customSwordsmithId;
+    if (avatarHeroId) this.currentAvatarHero = avatarHeroId;
     const zh = this.lang === 'zh';
 
     // 1. Campaigns
@@ -443,16 +703,22 @@ export class ThreeKingdomsHUD {
       rList.appendChild(btn);
     }
 
+    // 2. Named Hero & Exclusive Voice Selector (1-to-1 voice pack binding)
+    this.renderHeroVoiceSelectors(this.currentAvatarHero);
+
     // 3. Stage captions
     const bDef = BATTLE_DEFS[battleId];
-    const allyHero = HERO_PROFILES[bDef.allyHero];
+    const pHero = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[this.currentAvatarHero] ?? HERO_PROFILES.guanyu;
+    const pVoCnt = VOICED_HERO_IDS.has(this.currentAvatarHero)
+      ? VOICED_HERO_CLIP_COUNTS[this.currentAvatarHero as VoicedHeroId]
+      : 0;
     const foeBoss = HERO_PROFILES[bDef.foeBoss];
     el('stage-battle-badge').textContent = zh
       ? `${bDef.nameZh} · ${bDef.yearZh}`
       : `${bDef.nameEn} · ${bDef.yearZh}`;
     el('stage-hero-caption').textContent = zh
-      ? `友军名将：${allyHero.nameZh}（${allyHero.titleZh}）  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
-      : `Ally: ${allyHero.nameEn}  VS  Enemy: ${foeBoss.nameEn}`;
+      ? `我方出战：${pHero.nameZh}（${pVoCnt > 0 ? `${pVoCnt}句专属配音` : '无配音'}）  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
+      : `Player: ${pHero.nameEn}  VS  Enemy: ${foeBoss.nameEn}`;
 
     // 4. Role dossier
     const role = ROLE_DEFS[roleId];
@@ -815,6 +1081,97 @@ export class ThreeKingdomsHUD {
   flashParry(): void {
     this.parryFlashTimer = 0.24;
     el('parry-flash').style.opacity = '1';
+    this.flashRiposte(620);
+  }
+
+  /** v8.6 / v9.9 Crisp steel-contact crosshair X-flash (independent of slow-mo/hitstop) */
+  private killStreakTimeout: number | null = null;
+  flashHitmarker(kind: 'normal' | 'armor' | 'kill' | 'crit' = 'normal'): void {
+    const hm = document.getElementById('hud-hitmarker');
+    if (!hm) return;
+    hm.classList.remove('hit-show', 'hit-kill', 'hit-armor', 'hit-crit');
+    void hm.offsetWidth;
+    if (kind === 'kill') hm.classList.add('hit-kill');
+    else if (kind === 'armor') hm.classList.add('hit-armor');
+    else if (kind === 'crit') hm.classList.add('hit-crit');
+    hm.classList.add('hit-show');
+    if (this.hitmarkerTimeout !== null) window.clearTimeout(this.hitmarkerTimeout);
+    this.hitmarkerTimeout = window.setTimeout(() => {
+      hm.classList.remove('hit-show', 'hit-kill', 'hit-armor', 'hit-crit');
+      this.hitmarkerTimeout = null;
+    }, kind === 'kill' || kind === 'crit' ? 230 : 120);
+  }
+
+  /** v9.9 Snappy Han ink-seal rapid kill-streak stamp (off-center, auto-fades, zero center obstruction). */
+  pushKillStreak(count: number, multiCleave = false): void {
+    const box = document.getElementById('hud-kill-streak');
+    const numEl = document.getElementById('hks-num');
+    const titleEl = document.getElementById('hks-title');
+    if (!box || !numEl || !titleEl || count < 2) return;
+    const zh = this.lang === 'zh';
+    numEl.textContent = `×${count}`;
+    let rank = zh ? (multiCleave ? '一斩双落' : '连斩') : 'STREAK';
+    let tier: 'base' | 'hot' | 'legend' = 'base';
+    if (count >= 20) {
+      rank = zh ? '鬼神无双' : 'GOD OF WAR';
+      tier = 'legend';
+    } else if (count >= 10) {
+      rank = zh ? '一骑当千' : 'UNSTOPPABLE';
+      tier = 'legend';
+    } else if (count >= 5) {
+      rank = zh ? '势如破竹' : 'RAMPAGE';
+      tier = 'hot';
+    } else if (count >= 3) {
+      rank = zh ? (multiCleave ? '横扫千军' : '连斩破阵') : 'CLEAVE';
+      tier = 'hot';
+    }
+    titleEl.textContent = rank;
+    box.classList.remove('hidden', 'pop', 'tier-hot', 'tier-legend');
+    if (tier === 'hot') box.classList.add('tier-hot');
+    else if (tier === 'legend') box.classList.add('tier-legend');
+    void box.offsetWidth;
+    box.classList.add('pop');
+    if (this.killStreakTimeout !== null) window.clearTimeout(this.killStreakTimeout);
+    this.killStreakTimeout = window.setTimeout(() => {
+      box.classList.add('hidden');
+      box.classList.remove('pop');
+      this.killStreakTimeout = null;
+    }, 3000);
+  }
+
+  /** v9.8: Soft golden reticle feedback when target enters weapon cutting/sweet-spot reach */
+  private lastRangeState: 'none' | 'range' | 'sweet' = 'none';
+  setCrosshairRangeState(state: 'none' | 'range' | 'sweet'): void {
+    if (state === this.lastRangeState) return;
+    this.lastRangeState = state;
+    const ch = document.getElementById('hud-crosshair');
+    if (!ch) return;
+    ch.classList.toggle('ch-in-range', state === 'range' || state === 'sweet');
+    ch.classList.toggle('ch-sweet', state === 'sweet');
+  }
+
+  /** v9.8: 4-way low-saturation directional threat arc (gold=parryable, red=heavy/hit, white=flank) */
+  flashThreatArc(dir: 'top' | 'right' | 'bottom' | 'left', kind: 'parry' | 'danger' | 'hit' = 'hit'): void {
+    const arc = document.querySelector<HTMLElement>(`#hud-threat-arcs i[data-dir="${dir}"]`);
+    if (!arc) return;
+    arc.classList.remove('show', 'parry', 'danger', 'hit');
+    void arc.offsetWidth;
+    arc.classList.add('show', kind);
+  }
+
+  /** v9.8: Crisp golden 「反」 Riposte window badge right next to reticle after perfect parry */
+  private riposteTimeout: number | null = null;
+  flashRiposte(durationMs = 580): void {
+    const tag = document.getElementById('hud-riposte-tag');
+    if (!tag) return;
+    tag.classList.remove('show');
+    void tag.offsetWidth;
+    tag.classList.add('show');
+    if (this.riposteTimeout !== null) window.clearTimeout(this.riposteTimeout);
+    this.riposteTimeout = window.setTimeout(() => {
+      tag.classList.remove('show');
+      this.riposteTimeout = null;
+    }, durationMs);
   }
 
   showOutcome(opts: {
@@ -853,24 +1210,95 @@ export class ThreeKingdomsHUD {
     this.setScreen('outcome');
   }
 
-  setVoiceSubtitle(speaker: string, zh: string, visible: boolean): void {
+  setVoiceSubtitle(
+    speaker: string,
+    zh: string,
+    visible: boolean,
+    opts?: { distMeters?: number; isFoe?: boolean; isPlayer?: boolean; speakerHeroId?: string; pan?: number }
+  ): void {
     const box = document.getElementById('voice-subtitle');
     if (!box) return;
     if (!visible || !zh) {
       box.classList.remove('show');
+      box.textContent = '';
       return;
     }
     // Suppress overlapping silent war-cry toast while real voiced subtitle is on screen!
-    document.getElementById('hud-cry')?.classList.remove('show');
-    const isFoe = speaker !== '赵云';
+    document.getElementById('hud-cry')?.classList.add('hidden');
+    const isPlayer = !!opts?.isPlayer;
+    const isFoe = !isPlayer && (opts?.isFoe ?? false);
     box.classList.toggle('spk-foe', isFoe);
+    box.classList.toggle('spk-guanyu', !isFoe && (speaker === '关羽' || opts?.speakerHeroId === 'guanyu'));
+    box.classList.toggle('spk-lubu', speaker === '吕布' || opts?.speakerHeroId === 'lubu');
+    box.classList.toggle('spk-zhangfei', speaker === '张飞' || opts?.speakerHeroId === 'zhangfei');
+    box.classList.toggle('spk-zhangliao', speaker === '张辽' || opts?.speakerHeroId === 'zhangliao');
     box.textContent = '';
+    const roleTag = document.createElement('span');
+    roleTag.className = `vs-role ${isPlayer ? 'role-self' : isFoe ? 'role-foe' : 'role-ally'}`;
+    roleTag.textContent = isPlayer ? '主将' : isFoe ? '敌将' : '友将';
+    box.appendChild(roleTag);
     const sp = document.createElement('span');
     sp.className = 'vs-spk';
     sp.textContent = `${speaker}：`;
     box.appendChild(sp);
     box.appendChild(document.createTextNode(zh));
+    if (!isPlayer && opts?.distMeters !== undefined && opts.distMeters >= 1) {
+      const tag = document.createElement('span');
+      tag.className = 'vs-dist';
+      const p = opts.pan ?? 0;
+      const dir = p < -0.28 ? '◀ ' : p > 0.28 ? ' ▶' : '';
+      tag.textContent = p < -0.28 ? `${dir}${Math.round(opts.distMeters)}m` : `${Math.round(opts.distMeters)}m${dir}`;
+      box.appendChild(tag);
+    }
     box.classList.add('show');
+  }
+
+  /** A2: Blade-Lock Clash (锷迫拼刀角力) tug-of-war HUD bar */
+  setClashOverlay(active: boolean, progress01 = 0.5, remainSec = 0): void {
+    const box = document.getElementById('hud-clash');
+    if (!box) return;
+    box.classList.toggle('hidden', !active);
+    if (!active) return;
+    const pct = Math.max(2, Math.min(98, progress01 * 100));
+    const fill = document.getElementById('clash-fill');
+    const spark = document.getElementById('clash-spark');
+    const timer = document.getElementById('clash-timer');
+    if (fill) fill.style.width = `${pct.toFixed(1)}%`;
+    if (spark) spark.style.left = `${pct.toFixed(1)}%`;
+    if (timer) timer.textContent = `${Math.max(0, remainSec).toFixed(1)}s`;
+  }
+
+  /** B1 / B3: Unified [T] interactive battlefield prompt */
+  setInteractPrompt(title: string | null, sub = ''): void {
+    const box = document.getElementById('hud-interact');
+    if (!box) return;
+    if (!title) {
+      box.classList.add('hidden');
+      return;
+    }
+    const tEl = document.getElementById('int-title');
+    const sEl = document.getElementById('int-sub');
+    if (tEl) tEl.textContent = title;
+    if (sEl) sEl.textContent = sub;
+    box.classList.remove('hidden');
+  }
+
+  /** A1: Weapon Archetype Signature Art [X] indicator */
+  setSignatureArtStatus(nameZh: string, cdSec: number): void {
+    const box = document.getElementById('hud-sig-art');
+    if (!box) return;
+    const nEl = document.getElementById('sa-name');
+    const cEl = document.getElementById('sa-cd');
+    if (nEl) nEl.textContent = nameZh;
+    const ready = cdSec <= 0.05;
+    box.classList.toggle('ready', ready);
+    box.classList.toggle('cooling', !ready);
+    if (cEl) cEl.textContent = ready ? '就绪' : `${cdSec.toFixed(1)}s`;
+  }
+
+  /** B2: Show/hide 5-way Quick Command Radial Wheel ([G]) */
+  setCommandWheelOpen(open: boolean): void {
+    document.getElementById('cmd-wheel')?.classList.toggle('hidden', !open);
   }
 
   showSkillBanner(actorZh: string, skillZh: string, colorHex: number, isAwaken = false): void {
@@ -926,6 +1354,7 @@ export class ThreeKingdomsHUD {
       camLabel: string;
       bases?: StrongholdBase[];
       gateZ?: number;
+      perfInfo?: { fps: number; calls: number; show: boolean };
       gateHpPct?: number;
       gateOpen?: boolean;
       gateNameZh?: string;
@@ -1054,7 +1483,7 @@ export class ThreeKingdomsHUD {
     }
     const gateBadge = el('siege-gate-badge');
     if (data.gateOpen) {
-      gateBadge.textContent = '城门已破 · 可直入';
+      gateBadge.textContent = '城门已破';
       gateBadge.classList.add('breached');
     } else {
       const pct = Math.max(0, Math.round((data.gateHpPct ?? 1) * 100));
@@ -1068,23 +1497,24 @@ export class ThreeKingdomsHUD {
       const dist = Math.hypot(data.activeBoss.pos.x - data.playerPos.x, data.activeBoss.pos.z - data.playerPos.z);
       if (dist < 38 || data.isDueling) {
         bossCard.classList.remove('hidden');
+        document.body.classList.add('has-boss-bar');
         el('boss-name').textContent = zh ? data.activeBoss.profile.nameZh : data.activeBoss.profile.nameEn;
         el('boss-epithet').textContent = zh ? data.activeBoss.profile.titleZh : data.activeBoss.profile.titleEn;
         const pTag = el('boss-phase-tag');
         pTag.textContent =
           data.activeBoss.bossPhase === 3
-            ? '三阶·鬼神'
+            ? '鬼神'
             : data.activeBoss.bossPhase === 2
-              ? '二阶·觉醒'
-              : '一阶';
-        pTag.className = `boss-phase-tag p${data.activeBoss.bossPhase}`;
+              ? '觉醒'
+              : '';
+        pTag.className = `boss-phase-tag p${data.activeBoss.bossPhase}${data.activeBoss.bossPhase <= 1 ? ' hidden' : ''}`;
         const mTag = document.getElementById('boss-mount-tag');
         const mTrack = document.getElementById('boss-horse-track');
         const mFill = document.getElementById('boss-horse-fill');
         const bossMounted = data.activeBoss.isMounted && data.activeBoss.daisHoldY === null;
         if (mTag) {
           mTag.classList.toggle('hidden', !bossMounted);
-          if (bossMounted) mTag.textContent = `骑乘·${data.activeBoss.mountRig?.nameZh ?? '战马'}`;
+          if (bossMounted) mTag.textContent = data.activeBoss.mountRig?.nameZh ?? '骑乘';
         }
         if (mTrack && mFill) {
           mTrack.classList.toggle('hidden', !bossMounted);
@@ -1095,16 +1525,21 @@ export class ThreeKingdomsHUD {
         el('boss-dist').textContent = `${Math.round(dist)}m`;
         el('boss-hp-fill').style.width = `${(data.activeBoss.hp / data.activeBoss.maxHp) * 100}%`;
         el('boss-fort-fill').style.width = `${(data.activeBoss.fortitude / data.activeBoss.maxFortitude) * 100}%`;
-        el('boss-intent').textContent = zh ? data.activeBoss.intentZh : data.activeBoss.intentEn;
-        el('boss-intent').style.color = data.activeBoss.unblockable ? '#ff694e' : data.activeBoss.state === 'broken' ? '#62f2ab' : '#f7d996';
+        const intentEl = el('boss-intent');
+        const urgentIntent = data.activeBoss.unblockable || data.activeBoss.state === 'broken' || data.activeBoss.state === 'staggered';
+        intentEl.textContent = urgentIntent ? (zh ? data.activeBoss.intentZh : data.activeBoss.intentEn) : '';
+        intentEl.classList.toggle('active', urgentIntent);
+        intentEl.style.color = data.activeBoss.unblockable ? '#ff694e' : '#6ef2b2';
         (['helm', 'cuirass', 'lPauldron', 'rPauldron'] as const).forEach((z) => {
           el(`az-${z}`).classList.toggle('broken', data.activeBoss!.armorBroken[z]);
         });
       } else {
         bossCard.classList.add('hidden');
+        document.body.classList.remove('has-boss-bar');
       }
     } else {
       bossCard.classList.add('hidden');
+      document.body.classList.remove('has-boss-bar');
     }
 
     // Player vitals
@@ -1198,9 +1633,12 @@ export class ThreeKingdomsHUD {
           hPill.classList.toggle('couched', Boolean(hs.couched));
           const hSub = document.getElementById('horse-sub-txt');
           if (hSub) {
+            const isMob = document.body.classList.contains('mobile-mode');
             hSub.textContent = hs.couched
               ? '【冲锋骑枪/拖刀】+115%破防 · 撞击敌将可斩马落鞍！'
-              : 'WASD 控马 · 按住 RMB 骑枪冲锋 · [G] 回正 · [H] 下马';
+              : isMob
+                ? '左摇杆控马 · 按住「刺」骑枪冲锋 · 点击「上马」下马'
+                : 'WASD 控马 · 按住 RMB 骑枪冲锋 · [G] 回正 · [H] 下马';
           }
         }
       }
@@ -1212,7 +1650,12 @@ export class ThreeKingdomsHUD {
 
     const perfEl = document.getElementById('hud-perf-tag');
     if (perfEl) {
-      perfEl.textContent = `千军 ${data.army.lastSimMs.toFixed(1)}ms · 备军 ${data.army.allyReserves}/${data.army.foeReserves}`;
+      const show = data.perfInfo ? data.perfInfo.show : true;
+      perfEl.classList.toggle('hidden', !show);
+      if (show) {
+        const fpsPart = data.perfInfo && data.perfInfo.fps > 0 ? `${Math.round(data.perfInfo.fps)} FPS · ${data.perfInfo.calls} DC · ` : '';
+        perfEl.textContent = `${fpsPart}千军 ${data.army.lastSimMs.toFixed(1)}ms · 备军 ${data.army.allyReserves}/${data.army.foeReserves}`;
+      }
     }
 
     // Blade Clash (锷迫り合い) Slow-Mo Struggle Meter!

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { TKMaterialBank } from '../scene/tkMaterials.ts';
+import { getHorseCoatTextures, type TKMaterialBank } from '../scene/tkMaterials.ts';
 import { WARHORSE_SPECS, type HorseId } from './tkWarhorse.ts';
+import { mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
 
 /**
  * Full-body articulated 3rd-person Han-armored Warhorse Rig for enemy & allied generals
@@ -37,25 +38,38 @@ export function buildNpcWarhorseRig(horseId: HorseId, mats: TKMaterialBank): Npc
     return m;
   };
 
+  const coatTex = getHorseCoatTextures();
   const coatMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: spec.coatColor,
-      roughness: 0.62,
-      metalness: 0.08,
+      map: coatTex.map,
+      normalMap: coatTex.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: coatTex.roughnessMap,
+      roughness: 0.54,
+      metalness: 0.12,
+      envMapIntensity: 1.2,
     })
   );
   const darkCoatMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: new THREE.Color(spec.coatColor).multiplyScalar(0.72),
-      roughness: 0.68,
-      metalness: 0.06,
+      color: new THREE.Color(spec.coatColor).multiplyScalar(0.76),
+      map: coatTex.map,
+      normalMap: coatTex.normalMap,
+      normalScale: new THREE.Vector2(0.95, 0.95),
+      roughnessMap: coatTex.roughnessMap,
+      roughness: 0.62,
+      metalness: 0.08,
     })
   );
   const maneMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: spec.maneColor,
-      roughness: 0.85,
-      metalness: 0.04,
+      map: coatTex.map,
+      normalMap: coatTex.normalMap,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.80,
+      metalness: 0.06,
     })
   );
   const armorMat = trackMat(
@@ -311,6 +325,13 @@ export function buildNpcWarhorseRig(horseId: HorseId, mats: TKMaterialBank): Npc
   let stridePhase = Math.random() * Math.PI * 2;
   const baseCoatCol = new THREE.Color(spec.coatColor);
   const flashCol = new THREE.Color(0xff9b7a);
+
+  // v9.0 Batch rigid sub-parts on body/neck/head pivots so mounted cavalry generals cost ~70% fewer draw calls!
+  const stopHorse = new Set<THREE.Object3D>([neckPivot, headPivot, tailPivot, ...legs.map((l) => l.upper)]);
+  const keepHorse = new Set<THREE.BufferGeometry>(ownedGeos);
+  mergeRigidPivotByMaterial(bodyPivot, { stopGroups: stopHorse, keepGeos: keepHorse });
+  mergeRigidPivotByMaterial(neckPivot, { stopGroups: new Set([headPivot]), keepGeos: keepHorse });
+  mergeRigidPivotByMaterial(headPivot, { keepGeos: keepHorse });
 
   return {
     horseId,

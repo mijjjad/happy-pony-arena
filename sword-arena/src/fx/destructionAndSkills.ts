@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TKMaterialBank } from '../scene/tkMaterials';
+import { InkFlameFXSystem, createTelegraphShaderMaterial, createWeaponFlameMaterial } from './inkFlameVfx';
 
 export type PropKind = 'crate' | 'barricade' | 'jar' | 'oil_jar' | 'rack' | 'brazier' | 'pillar';
 
@@ -65,6 +66,28 @@ export interface ActiveShockwave {
   hitHeroIds: Set<string>;
   scorchCd: number;
   alive: boolean;
+  shaderMats?: THREE.ShaderMaterial[];
+  ownedGeos?: THREE.BufferGeometry[];
+  isArrow?: boolean;
+}
+
+export interface ActiveHazardRing {
+  id: number;
+  side: 'ally' | 'foe';
+  sourceHeroId: string;
+  x: number;
+  z: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  damage: number;
+  colorHex: number;
+  hitPlayer: boolean;
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  age: number;
+  maxAge: number;
+  alive: boolean;
 }
 
 interface ExpandingRingVFX {
@@ -79,8 +102,8 @@ interface ExpandingRingVFX {
 }
 
 interface TelegraphDisc {
-  outer: THREE.Mesh;
-  fill: THREE.Mesh;
+  mesh: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
   lastUsedFrame: number;
 }
 
@@ -146,9 +169,11 @@ function createCraterTexture(accentHex: number): THREE.CanvasTexture {
  */
 export class SiegePhysicsAndMusouFX {
   readonly group = new THREE.Group();
+  readonly inkFx: InkFlameFXSystem;
   readonly props: DestructibleProp[] = [];
   readonly pickups: PickupItem[] = [];
   readonly shockwaves: ActiveShockwave[] = [];
+  readonly hazardRings: ActiveHazardRing[] = [];
 
   private debris: DebrisPiece[] = [];
   private craters: THREE.Group[] = [];
@@ -186,6 +211,8 @@ export class SiegePhysicsAndMusouFX {
   });
   onOilJarExplode: ((pos: THREE.Vector3) => void) | null = null;
   onFirePatchTick: ((x: number, z: number, radius: number, dt: number) => void) | null = null;
+  private fireSheetGeo = new THREE.CylinderGeometry(0.38, 1.0, 1.0, 8, 2, true);
+  private fireGlowGeo = new THREE.CircleGeometry(1.0, 18);
   private firePatches: Array<{
     group: THREE.Group;
     x: number;
@@ -194,6 +221,8 @@ export class SiegePhysicsAndMusouFX {
     age: number;
     maxAge: number;
     flames: THREE.Mesh[];
+    baseScales: Array<{ r: number; h: number }>;
+    flameMat: THREE.ShaderMaterial;
     glow: THREE.Mesh;
     chainChecked: boolean;
   }> = [];
@@ -204,12 +233,32 @@ export class SiegePhysicsAndMusouFX {
   private heightAt: (x: number, z: number) => number;
   private scene: THREE.Scene;
 
+  private telePlaneGeo = new THREE.PlaneGeometry(2, 2);
+  private maxFirePatches = 12;
+
+  setVfxQuality(tier: 'high' | 'medium' | 'low'): void {
+    this.maxFirePatches = tier === 'high' ? 12 : tier === 'medium' ? 8 : 5;
+    this.inkFx.setVfxScale(tier === 'high' ? 1.0 : tier === 'medium' ? 0.68 : 0.38);
+    while (this.firePatches.length > this.maxFirePatches) {
+      const old = this.firePatches.shift()!;
+      this.group.remove(old.group);
+      old.flameMat.dispose();
+      (old.glow.material as THREE.Material).dispose();
+    }
+  }
+
+  setLightBudget(count: number): void {
+    this.inkFx.setLightBudget(count);
+  }
+
   constructor(scene: THREE.Scene, mats: TKMaterialBank, heightAt: (x: number, z: number) => number) {
     this.scene = scene;
     this.heightAt = heightAt;
     this.woodMat = mats.hanTimber;
     this.darkWoodMat = mats.lacquerTimber;
     this.bronzeMat = mats.agedBronze;
+    this.inkFx = new InkFlameFXSystem(heightAt);
+    this.group.add(this.inkFx.group);
     this.scene.add(this.group);
   }
 
@@ -544,45 +593,53 @@ export class SiegePhysicsAndMusouFX {
     }
   }
 
-  /** Spawns a persistent burning Fire-Oil Sea that scorches enemies & chain-ignites nearby oil jars! */
+  /** Spawns a persistent burning Fire-Oil Sea using live GLSL flowing thermodynamic flame shaders! */
   spawnFirePatch(x: number, z: number, radius = 4.4, maxAge = 9.0): void {
+    // Pool cap keeps multi-pass Lu Bu cavalry fire trails silky smooth!
+    if (this.firePatches.length >= this.maxFirePatches) {
+      const old = this.firePatches.shift()!;
+      this.group.remove(old.group);
+      old.flameMat.dispose();
+      (old.glow.material as THREE.Material).dispose();
+    }
     const g = new THREE.Group();
     const gy = this.heightAt(x, z);
-    g.position.set(x, gy + 0.06, z);
+    g.position.set(x, gy + 0.08, z);
 
     const glowMat = new THREE.MeshBasicMaterial({
-      color: 0xff5814,
+      color: 0xd8320e,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), glowMat);
+    const glow = new THREE.Mesh(this.fireGlowGeo, glowMat);
+    glow.scale.setScalar(radius);
     glow.rotation.x = -Math.PI * 0.5;
     g.add(glow);
 
+    // Share ONE cached ShaderMaterial & unit CylinderGeometry across all sheets in this patch (zero GPU buffer churn!)
+    const flameMat = createWeaponFlameMaterial(0xff4612);
     const flames: THREE.Mesh[] = [];
-    const count = Math.max(7, Math.round(radius * 2.8));
+    const baseScales: Array<{ r: number; h: number }> = [];
+    const count = Math.min(7, Math.max(4, Math.round(radius * 1.35)));
     for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + (i % 3) * 0.3;
-      const dist = i === 0 ? 0 : (0.28 + ((i * 37) % 100) / 145) * radius * 0.85;
-      const h = 1.18 + (i % 4) * 0.42;
-      const fMat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? 0xffd25a : i % 2 === 0 ? 0xff6a1a : 0xe82e12,
-        transparent: true,
-        opacity: 0.86,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42 + (i % 3) * 0.16, h, 5), fMat);
-      cone.position.set(Math.cos(a) * dist, h * 0.44, Math.sin(a) * dist);
-      g.add(cone);
-      flames.push(cone);
+      const a = (i / count) * Math.PI * 2 + (i % 3) * 0.37;
+      const dist = i === 0 ? 0 : (0.28 + ((i * 37) % 100) / 145) * radius * 0.72;
+      const h = 1.45 + (i % 3) * 0.48;
+      const rBot = 0.52 + (i % 3) * 0.18;
+      const sheet = new THREE.Mesh(this.fireSheetGeo, flameMat);
+      sheet.scale.set(rBot, h, rBot);
+      sheet.position.set(Math.cos(a) * dist, h * 0.44, Math.sin(a) * dist);
+      sheet.rotation.y = a;
+      g.add(sheet);
+      flames.push(sheet);
+      baseScales.push({ r: rBot, h });
     }
 
     this.group.add(g);
-    this.firePatches.push({ group: g, x, z, radius, age: 0, maxAge, flames, glow, chainChecked: false });
+    this.firePatches.push({ group: g, x, z, radius, age: 0, maxAge, flames, baseScales, flameMat, glow, chainChecked: false });
   }
 
   spawnDebrisBurst(
@@ -942,120 +999,23 @@ export class SiegePhysicsAndMusouFX {
     this.spawnDebrisBurst(x, y + 0.35, z, 1, 0, 12, 'rock', 9.2 + radius * 0.8);
   }
 
-  /** Multi-ring expanding ground slam shockwave + central eruption pillar */
-  spawnSlamRing(origin: THREE.Vector3, radius: number, colorHex: number, duration = 0.52): void {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.55, 1.0, 36),
-      new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.92,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    ring.rotation.x = -Math.PI * 0.5;
-    ring.position.set(origin.x, this.heightAt(origin.x, origin.z) + 0.16, origin.z);
-    this.group.add(ring);
-    this.rings.push({
-      mesh: ring,
-      age: 0,
-      maxAge: duration,
-      startScale: 0.35,
-      endScale: radius * 1.12,
-      riseSpeed: 0.2,
-      spinSpeed: 2.5,
-      baseOpacity: 0.92,
-    });
-
-    // Vertical luminous burst ring tilted slightly
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.85, 0.11, 8, 28),
-      new THREE.MeshBasicMaterial({
-        color: 0xffe6a8,
-        transparent: true,
-        opacity: 0.78,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    halo.rotation.x = Math.PI * 0.5;
-    halo.position.set(origin.x, this.heightAt(origin.x, origin.z) + 0.35, origin.z);
-    this.group.add(halo);
-    this.rings.push({
-      mesh: halo,
-      age: 0,
-      maxAge: duration * 0.82,
-      startScale: 0.25,
-      endScale: radius * 0.95,
-      riseSpeed: 1.8,
-      spinSpeed: -4.2,
-      baseOpacity: 0.78,
-    });
+  /** AAA Dual-pass GLSL sumi-e ink + molten thermodynamic ground slam shockwave */
+  spawnSlamRing(origin: THREE.Vector3, radius: number, colorHex: number, duration = 0.56): void {
+    this.inkFx.spawnSlamShockwave(origin, radius, colorHex, duration);
   }
 
-  /** Double-helix spinning blade tornado rings (Lu Bu Crimson Hurricane / Zhao Yun Cyclone) */
+  /** Sculpted 3D counter-spinning ink-flame crescent blade hurricane! */
   spawnCycloneVFX(origin: THREE.Vector3, radius: number, colorHex: number): void {
-    for (let k = 0; k < 2; k++) {
-      const arc = new THREE.Mesh(
-        new THREE.RingGeometry(0.45, 1.0, 32, 1, 0, Math.PI * 1.65),
-        new THREE.MeshBasicMaterial({
-          color: k === 0 ? colorHex : 0xffdf99,
-          transparent: true,
-          opacity: k === 0 ? 0.88 : 0.65,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      arc.rotation.x = -Math.PI * 0.5 + (k === 0 ? 0.14 : -0.14);
-      arc.rotation.z = k * Math.PI;
-      arc.position.set(origin.x, origin.y + 0.95 + k * 0.36, origin.z);
-      this.group.add(arc);
-      this.rings.push({
-        mesh: arc,
-        age: 0,
-        maxAge: 0.38,
-        startScale: radius * 0.55,
-        endScale: radius * 1.15,
-        riseSpeed: 0.35,
-        spinSpeed: k === 0 ? 18 : -16,
-        baseOpacity: k === 0 ? 0.88 : 0.65,
-      });
-    }
+    this.inkFx.spawnCycloneVortex(origin, radius, colorHex);
   }
 
-  /** Dramatic Musou Awakening expanding energy dome! */
+  /** Dramatic Musou Awakening towering helical flame & dark sumi-e vortex pillar! */
   spawnMusouDome(origin: THREE.Vector3, radius: number, colorHex: number): void {
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.44,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-    dome.position.set(origin.x, this.heightAt(origin.x, origin.z), origin.z);
-    this.group.add(dome);
-    this.rings.push({
-      mesh: dome,
-      age: 0,
-      maxAge: 0.68,
-      startScale: 0.6,
-      endScale: radius,
-      riseSpeed: 0,
-      spinSpeed: 3.5,
-      baseOpacity: 0.44,
-    });
-    this.spawnSlamRing(origin, radius * 1.1, colorHex, 0.72);
+    this.inkFx.spawnFlamePillar(origin, radius, colorHex, 0.86);
     this.spawnCrater(origin.x, origin.z, Math.min(4.8, radius * 0.48), colorHex);
   }
 
-  /** Launch a physical travelling 3D crescent blade-energy shockwave across the battlefield! */
+  /** Launch a physical travelling sculpted 3D GLSL ink-flame crescent (horizontal, vertical, or X-cross wave!) */
   spawnShockwaveArc(opts: {
     side: 'ally' | 'foe';
     sourceHeroId: string;
@@ -1069,6 +1029,7 @@ export class SiegePhysicsAndMusouFX {
     fortDamage?: number;
     colorHex: number;
     vertical?: boolean;
+    crossWave?: boolean;
     unblockable?: boolean;
   }): void {
     const len = Math.hypot(opts.dirX, opts.dirZ) || 1;
@@ -1076,63 +1037,26 @@ export class SiegePhysicsAndMusouFX {
     const dz = opts.dirZ / len;
     const yaw = Math.atan2(dx, dz);
 
-    const g = new THREE.Group();
-    const outerArc = new THREE.Mesh(
-      new THREE.RingGeometry(opts.width * 0.46, opts.width * 0.76, 22, 1, -Math.PI * 0.36, Math.PI * 0.72),
-      new THREE.MeshBasicMaterial({
-        color: opts.colorHex,
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
+    const style = opts.crossWave ? 'cross' : opts.vertical ? 'vertical' : 'horizontal';
+    const { group: g, mats: shaderMats, geos: ownedGeos } = this.inkFx.buildTravelingArcGroup(
+      opts.width,
+      opts.colorHex,
+      style
     );
-    const coreArc = new THREE.Mesh(
-      new THREE.RingGeometry(opts.width * 0.56, opts.width * 0.68, 22, 1, -Math.PI * 0.32, Math.PI * 0.64),
-      new THREE.MeshBasicMaterial({
-        color: 0xfff6d8,
-        transparent: true,
-        opacity: 0.95,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      })
-    );
-
-    if (opts.vertical) {
-      outerArc.rotation.y = Math.PI * 0.5;
-      coreArc.rotation.y = Math.PI * 0.5;
-      outerArc.position.y = 1.25;
-      coreArc.position.y = 1.25;
-    } else {
-      outerArc.rotation.x = -Math.PI * 0.5;
-      outerArc.rotation.z = -Math.PI * 0.5;
-      coreArc.rotation.x = -Math.PI * 0.5;
-      coreArc.rotation.z = -Math.PI * 0.5;
-      outerArc.position.y = 1.05;
-      coreArc.position.y = 1.05;
-      // Add vertical ground-carving wake fin!
-      const wake = new THREE.Mesh(
-        new THREE.ConeGeometry(opts.width * 0.18, 1.3, 5),
-        new THREE.MeshBasicMaterial({
-          color: opts.colorHex,
-          transparent: true,
-          opacity: 0.55,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      wake.rotation.x = Math.PI * 0.5;
-      wake.position.set(0, 0.4, -0.35);
-      g.add(wake);
-    }
-
-    g.add(outerArc, coreArc);
     const y = this.heightAt(opts.origin.x, opts.origin.z);
     g.position.set(opts.origin.x, y, opts.origin.z);
     g.rotation.y = yaw;
     this.group.add(g);
+
+    this.inkFx.spawnEmbers(
+      new THREE.Vector3(opts.origin.x, y + 1.1, opts.origin.z),
+      10,
+      opts.colorHex,
+      7.5,
+      2.6,
+      opts.width * 0.25
+    );
+    this.inkFx.spawnFlashLight(opts.origin.x, y + 1.2, opts.origin.z, opts.colorHex, 14, 15, 0.2);
 
     this.shockwaves.push({
       id: this.nextId++,
@@ -1156,65 +1080,154 @@ export class SiegePhysicsAndMusouFX {
       hitHeroIds: new Set<string>(),
       scorchCd: 0,
       alive: true,
+      shaderMats,
+      ownedGeos,
     });
   }
 
-  /** Render a pulsing 3D expanding ground hazard circle while a boss charges an AoE slam/roar */
+  /** Launch a blazing heavy war arrow (`辕门射戟` — dodgeable or `[E]` parryable!) */
+  spawnFlamingArrow(opts: {
+    side: 'ally' | 'foe';
+    sourceHeroId: string;
+    origin: THREE.Vector3;
+    dirX: number;
+    dirZ: number;
+    speed: number;
+    range: number;
+    damage: number;
+    colorHex?: number;
+  }): void {
+    const len = Math.hypot(opts.dirX, opts.dirZ) || 1;
+    const dx = opts.dirX / len;
+    const dz = opts.dirZ / len;
+    const col = opts.colorHex ?? 0xff4a18;
+    const g = new THREE.Group();
+    const shaftGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.45, 5);
+    shaftGeo.rotateX(Math.PI * 0.5);
+    const tipGeo = new THREE.ConeGeometry(0.11, 0.42, 5);
+    tipGeo.rotateX(Math.PI * 0.5);
+    const trailGeo = new THREE.ConeGeometry(0.24, 2.2, 6);
+    trailGeo.rotateX(-Math.PI * 0.5);
+
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff3cc });
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: col,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const shaft = new THREE.Mesh(shaftGeo, coreMat);
+    const tip = new THREE.Mesh(tipGeo, coreMat);
+    tip.position.z = 0.82;
+    const trail = new THREE.Mesh(trailGeo, glowMat);
+    trail.position.z = -0.95;
+    g.add(shaft, tip, trail);
+
+    const y = this.heightAt(opts.origin.x, opts.origin.z);
+    g.position.set(opts.origin.x, y + 1.55, opts.origin.z);
+    g.rotation.y = Math.atan2(dx, dz);
+    this.group.add(g);
+
+    this.shockwaves.push({
+      id: this.nextId++,
+      side: opts.side,
+      sourceHeroId: opts.sourceHeroId,
+      mesh: g,
+      x: opts.origin.x,
+      y,
+      z: opts.origin.z,
+      dx,
+      dz,
+      speed: opts.speed,
+      width: 1.45,
+      damage: opts.damage,
+      fortDamage: 16,
+      colorHex: col,
+      age: 0,
+      maxAge: opts.range / Math.max(4, opts.speed),
+      unblockable: false, // Players CAN deflect Lu Bu's flaming arrows with [E]!
+      hitPlayer: false,
+      hitHeroIds: new Set<string>(),
+      scorchCd: 0,
+      alive: true,
+      ownedGeos: [shaftGeo, tipGeo, trailGeo],
+      isArrow: true,
+    });
+  }
+
+  /** Launch a low expanding molten shockwave ring (Lu Bu `灭世赤环` — dodge or jump over it!) */
+  spawnExpandingHazardRing(opts: {
+    side: 'ally' | 'foe';
+    sourceHeroId: string;
+    origin: THREE.Vector3;
+    maxRadius: number;
+    speed: number;
+    damage: number;
+    colorHex: number;
+  }): void {
+    const mat = createTelegraphShaderMaterial(opts.colorHex);
+    const mesh = new THREE.Mesh(this.telePlaneGeo, mat);
+    mesh.rotation.x = -Math.PI * 0.5;
+    const gy = this.heightAt(opts.origin.x, opts.origin.z);
+    mesh.position.set(opts.origin.x, gy + 0.24, opts.origin.z);
+    mesh.scale.setScalar(1.2);
+    this.group.add(mesh);
+
+    this.inkFx.spawnSlamShockwave(opts.origin, opts.maxRadius * 0.42, opts.colorHex, 0.45);
+    this.hazardRings.push({
+      id: this.nextId++,
+      side: opts.side,
+      sourceHeroId: opts.sourceHeroId,
+      x: opts.origin.x,
+      z: opts.origin.z,
+      radius: 1.2,
+      maxRadius: opts.maxRadius,
+      speed: opts.speed,
+      damage: opts.damage,
+      colorHex: opts.colorHex,
+      hitPlayer: false,
+      mesh,
+      mat,
+      age: 0,
+      maxAge: opts.maxRadius / Math.max(3, opts.speed),
+      alive: true,
+    });
+  }
+
+  /** Render a custom GLSL ink-brush ground hazard telegraph ring (supports white/red/gold color codes!) */
   showTelegraphCircle(key: string, x: number, z: number, radius: number, progress: number, colorHex: number): void {
     let entry = this.telegraphs.get(key);
     if (!entry) {
-      const outer = new THREE.Mesh(
-        new THREE.RingGeometry(0.90, 1.0, 42),
-        new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.85,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      outer.rotation.x = -Math.PI * 0.5;
-      const fill = new THREE.Mesh(
-        new THREE.CircleGeometry(1, 36),
-        new THREE.MeshBasicMaterial({
-          color: colorHex,
-          transparent: true,
-          opacity: 0.28,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        })
-      );
-      fill.rotation.x = -Math.PI * 0.5;
-      this.group.add(outer, fill);
-      entry = { outer, fill, lastUsedFrame: this.frameCounter };
+      const mat = createTelegraphShaderMaterial(colorHex);
+      const mesh = new THREE.Mesh(this.telePlaneGeo, mat);
+      mesh.rotation.x = -Math.PI * 0.5;
+      this.group.add(mesh);
+      entry = { mesh, mat, lastUsedFrame: this.frameCounter };
       this.telegraphs.set(key, entry);
     }
     entry.lastUsedFrame = this.frameCounter;
-    const y = this.heightAt(x, z) + 0.14;
-    entry.outer.visible = true;
-    entry.fill.visible = true;
-    entry.outer.position.set(x, y, z);
-    entry.fill.position.set(x, y + 0.02, z);
-    entry.outer.scale.setScalar(radius);
-    const rFill = Math.max(0.08, Math.min(1, progress)) * radius;
-    entry.fill.scale.setScalar(rFill);
-    (entry.outer.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
-    (entry.fill.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
-    (entry.outer.material as THREE.MeshBasicMaterial).opacity = 0.45 + progress * 0.5;
-    (entry.fill.material as THREE.MeshBasicMaterial).opacity = 0.14 + progress * 0.26;
+    const y = this.heightAt(x, z) + 0.16;
+    entry.mesh.visible = true;
+    entry.mesh.position.set(x, y, z);
+    entry.mesh.scale.setScalar(radius);
+    (entry.mat.uniforms.uColor as { value: THREE.Color }).value.setHex(colorHex);
+    (entry.mat.uniforms.uProgress as { value: number }).value = Math.max(0.02, Math.min(1, progress));
+    (entry.mat.uniforms.uTime as { value: number }).value = this.frameCounter * 0.016;
   }
 
-  /** Step all debris physics, pickups, shockwaves, ring VFX & auto-hide stale telegraph discs */
+  /** Step all debris physics, pickups, shockwaves, hazard rings, GLSL ink VFX & auto-hide stale telegraph discs */
   update(
     dt: number,
     t: number,
     playerPos: THREE.Vector3,
     onCollectBun: () => void,
-    onWaveCheck: (w: ActiveShockwave) => void
+    onWaveCheck: (w: ActiveShockwave) => void,
+    cameraPos?: THREE.Vector3,
+    onHazardRingCheck?: (hr: ActiveHazardRing) => void
   ): void {
     this.frameCounter++;
+    this.inkFx.update(dt, t, cameraPos ?? playerPos);
 
     // Prop shake decay
     for (const p of this.props) {
@@ -1287,23 +1300,33 @@ export class SiegePhysicsAndMusouFX {
       }
     }
 
-    // Travelling 3D crescent shockwaves
+    // Travelling 3D sculpted GLSL crescent shockwaves & flaming arrows
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const w = this.shockwaves[i];
       w.age += dt;
       if (w.age >= w.maxAge || !w.alive) {
         this.group.remove(w.mesh);
+        w.shaderMats?.forEach((m) => m.dispose());
+        w.ownedGeos?.forEach((g) => g.dispose());
         this.shockwaves.splice(i, 1);
         continue;
       }
       w.x += w.dx * w.speed * dt;
       w.z += w.dz * w.speed * dt;
       w.y = this.heightAt(w.x, w.z);
-      w.mesh.position.set(w.x, w.y, w.z);
+      w.mesh.position.set(w.x, w.isArrow ? w.y + 1.55 : w.y, w.z);
       const lifeRatio = w.age / w.maxAge;
-      const grow = 1 + lifeRatio * 0.48;
-      w.mesh.scale.set(grow, 1 + lifeRatio * 0.15, grow);
-      if (lifeRatio > 0.72) {
+      if (!w.isArrow) {
+        const grow = 1 + lifeRatio * 0.42;
+        w.mesh.scale.set(grow, 1 + lifeRatio * 0.14, grow);
+      }
+      if (w.shaderMats) {
+        const dissolve = lifeRatio > 0.65 ? (lifeRatio - 0.65) / 0.35 : 0;
+        for (const m of w.shaderMats) {
+          m.uniforms.uTime.value = t;
+          m.uniforms.uProgress.value = dissolve;
+        }
+      } else if (lifeRatio > 0.72) {
         const op = Math.max(0, (1 - lifeRatio) / 0.28);
         w.mesh.traverse((o) => {
           if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial) {
@@ -1313,13 +1336,37 @@ export class SiegePhysicsAndMusouFX {
       }
 
       // Smash destructible crates / barricades / pillars straight in its path!
-      this.damagePropsInRadius(w.x, w.z, w.width * 0.62, w.damage * 1.4, 12.5);
+      if (!w.isArrow) {
+        this.damagePropsInRadius(w.x, w.z, w.width * 0.62, w.damage * 1.4, 12.5);
+      }
       w.scorchCd -= dt;
       if (w.scorchCd <= 0) {
-        w.scorchCd = 0.12;
-        this.spawnDebrisBurst(w.x, w.y + 0.15, w.z, w.dx, w.dz, 2, 'rock', 5.8);
+        w.scorchCd = w.isArrow ? 0.06 : 0.10;
+        if (w.isArrow) {
+          this.inkFx.spawnEmbers(new THREE.Vector3(w.x, w.y + 1.55, w.z), 3, w.colorHex, 2.2, 1.2, 0.15);
+        } else {
+          this.spawnDebrisBurst(w.x, w.y + 0.15, w.z, w.dx, w.dz, 2, 'rock', 5.8);
+          this.inkFx.spawnEmbers(new THREE.Vector3(w.x, w.y + 0.65, w.z), 3, w.colorHex, 3.6, 2.5, w.width * 0.28);
+        }
       }
       onWaveCheck(w);
+    }
+
+    // Expanding low molten hazard rings (Lu Bu `灭世赤环` — dodge or jump over!)
+    for (let i = this.hazardRings.length - 1; i >= 0; i--) {
+      const hr = this.hazardRings[i];
+      hr.age += dt;
+      if (hr.age >= hr.maxAge || !hr.alive) {
+        this.group.remove(hr.mesh);
+        hr.mat.dispose();
+        this.hazardRings.splice(i, 1);
+        continue;
+      }
+      hr.radius += hr.speed * dt;
+      hr.mesh.scale.setScalar(hr.radius);
+      (hr.mat.uniforms.uTime as { value: number }).value = t * 2.2;
+      (hr.mat.uniforms.uProgress as { value: number }).value = 0.94;
+      onHazardRingCheck?.(hr);
     }
 
     // Expanding rings & domes
@@ -1347,11 +1394,7 @@ export class SiegePhysicsAndMusouFX {
       fp.age += dt;
       if (fp.age >= fp.maxAge) {
         this.group.remove(fp.group);
-        fp.flames.forEach((m) => {
-          m.geometry.dispose();
-          (m.material as THREE.Material).dispose();
-        });
-        fp.glow.geometry.dispose();
+        fp.flameMat.dispose();
         (fp.glow.material as THREE.Material).dispose();
         this.firePatches.splice(i, 1);
         continue;
@@ -1361,13 +1404,15 @@ export class SiegePhysicsAndMusouFX {
         this.damagePropsInRadius(fp.x, fp.z, fp.radius + 1.35, 34, 6.5);
       }
       const env = Math.min(1, fp.age * 4) * Math.min(1, (fp.maxAge - fp.age) * 0.85);
-      (fp.glow.material as THREE.MeshBasicMaterial).opacity = (0.34 + Math.sin(fp.age * 11 + i) * 0.08) * env;
+      (fp.glow.material as THREE.MeshBasicMaterial).opacity = (0.28 + Math.sin(fp.age * 11 + i) * 0.06) * env;
+      fp.flameMat.uniforms.uTime.value = fp.age * 1.45 + i * 1.7;
+      fp.flameMat.uniforms.uIntensity.value = 1.05 * env;
       for (let k = 0; k < fp.flames.length; k++) {
         const fl = fp.flames[k];
-        const flicker = 0.72 + Math.sin(fp.age * (12 + (k % 5) * 2.6) + k * 1.7) * 0.34;
-        fl.scale.set(0.88 + (flicker - 0.72) * 0.25, flicker * env, 0.88);
-        fl.rotation.y += dt * (k % 2 === 0 ? 1.8 : -1.5);
-        (fl.material as THREE.MeshBasicMaterial).opacity = 0.78 * env;
+        const bs = fp.baseScales[k];
+        const flicker = 0.86 + Math.sin(fp.age * (9 + (k % 4) * 2.2) + k * 1.7) * 0.18;
+        fl.scale.set(bs.r, bs.h * flicker * env, bs.r);
+        fl.rotation.y += dt * (k % 2 === 0 ? 0.9 : -0.8);
       }
       this.onFirePatchTick?.(fp.x, fp.z, fp.radius, dt);
     }
@@ -1375,20 +1420,31 @@ export class SiegePhysicsAndMusouFX {
     // Hide any telegraph disc not refreshed this frame
     for (const entry of this.telegraphs.values()) {
       if (entry.lastUsedFrame < this.frameCounter - 1) {
-        entry.outer.visible = false;
-        entry.fill.visible = false;
+        entry.mesh.visible = false;
       }
     }
   }
 
   hideAllTelegraphs(): void {
     for (const entry of this.telegraphs.values()) {
-      entry.outer.visible = false;
-      entry.fill.visible = false;
+      entry.mesh.visible = false;
     }
   }
 
   dispose(): void {
+    this.inkFx.dispose();
+    this.telePlaneGeo.dispose();
+    for (const entry of this.telegraphs.values()) entry.mat.dispose();
+    this.telegraphs.clear();
+    for (const hr of this.hazardRings) hr.mat.dispose();
+    this.hazardRings.length = 0;
+    for (const fp of this.firePatches) {
+      fp.flameMat.dispose();
+      (fp.glow.material as THREE.Material).dispose();
+    }
+    this.firePatches.length = 0;
+    this.fireSheetGeo.dispose();
+    this.fireGlowGeo.dispose();
     this.scene.remove(this.group);
     this.plankGeo.dispose();
     this.chunkGeo.dispose();

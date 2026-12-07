@@ -2,7 +2,9 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>三国 · 铁血誓 | THREE KINGDOMS: IRON VOW</title>
   </head>
   <body>
@@ -23,6 +25,8 @@
             <span data-i18n="eraTag">东汉末年 · 物理刀剑 × 兵法沙盘</span>
           </div>
           <div class="topbar-actions">
+            <button id="btn-mode-title" class="tk-btn ghost sm" type="button" title="一键切换电脑键鼠版 / 手机触屏轻阵版">电脑版</button>
+            <button id="btn-gfx-title" class="tk-btn ghost sm">画面设置</button>
             <button id="btn-lang-title" class="tk-btn ghost sm">中文 / EN</button>
           </div>
         </div>
@@ -33,6 +37,17 @@
           <p class="title-lead" data-i18n="titleLead">
             240Hz 物理挥刃格挡 · 立体沙盘排兵布阵 · 高智商名将单挑与军团攻伐
           </p>
+
+          <!-- v8.6 Pre-Battle Named Hero & Exclusive Voice Selector (封面一键择将与试听) -->
+          <div id="title-hero-picker" class="title-hero-picker lacquer-panel">
+            <div class="thp-head">
+              <span class="thp-label"><em class="meta-seal-tag">将</em>择选出战名将 · 专属独立配音</span>
+              <span id="title-voice-caption" class="thp-caption">当前：关羽（青龙偃月刀 · 68 句专属配音）</span>
+              <button id="btn-title-voice-preview" class="tk-btn ghost xs" type="button">试听语音</button>
+            </div>
+            <div id="title-hero-strip" class="thp-strip"></div>
+          </div>
+
           <div class="title-cta-row">
             <button id="btn-enter-council" class="tk-btn primary lg" data-i18n="enterCouncil">
               点将布阵 · 出征
@@ -40,14 +55,20 @@
             <button id="btn-quick-battle" class="tk-btn secondary lg" data-i18n="quickBattle">
               虎牢关即刻开战
             </button>
+            <button id="btn-standoff-title" class="tk-btn standoff-cta lg" type="button" title="对马岛风格电影级「孤刃一闪」五将连斩试炼（支持毫秒反应记录与水墨战报卡导出）">
+              孤刃一闪 · 五将试炼 <em>NEW</em>
+            </button>
             <button id="btn-open-armory-title" class="tk-btn ghost lg" data-i18n="openArmory">
               神兵宝库 (53)
             </button>
+            <button id="btn-open-meta-title" class="tk-btn ghost lg">
+              淬炼 · 演武 · 战史
+            </button>
           </div>
           <div class="title-pills">
-            <span data-i18n="pill1">三大战役：虎牢关 / 长坂坡 / 官渡</span>
-            <span data-i18n="pill2">五大职业 · 六道兵法奇谋</span>
-            <span data-i18n="pill3">百人甲阵 · 破甲断刃</span>
+            <span data-i18n="pill1">六大战役 · 无尽血战 · 天下擂台单挑</span>
+            <span data-i18n="pill2">七大名将 425 条 3D 空间语音 · 功勋淬炼</span>
+            <span data-i18n="pill3">62 种神兵正刃重势物理 · 动态天气战乐</span>
           </div>
         </div>
       </section>
@@ -62,7 +83,11 @@
             <span class="cinnabar-seal sm">帅</span>
             <h2 data-i18n="councilTitle">中军大帐 · 点将议兵</h2>
           </div>
-          <button id="btn-lang-council" class="tk-btn ghost sm">中文 / EN</button>
+          <div class="topbar-actions">
+            <button id="btn-mode-council" class="tk-btn ghost sm" type="button" title="一键切换电脑键鼠版 / 手机触屏轻阵版">电脑版</button>
+            <button id="btn-gfx-council" class="tk-btn ghost sm">画面设置</button>
+            <button id="btn-lang-council" class="tk-btn ghost sm">中文 / EN</button>
+          </div>
         </header>
 
         <div class="council-body">
@@ -73,7 +98,15 @@
               <div id="campaign-list" class="card-stack"></div>
             </div>
             <div class="panel-sec">
-              <div class="sec-label" data-i18n="selectRole">二 · 择选职业</div>
+              <div class="sec-label-row">
+                <span class="sec-label">二 · 出战名将（配专属兵器 · 可混搭）</span>
+                <button id="btn-council-voice-scope" class="tk-link" type="button" title="切换战场语音范围：全军名将对话 vs 仅播当前主将配音">全场语音</button>
+              </div>
+              <div id="council-hero-list" class="hero-voice-grid"></div>
+              <div id="council-voice-preview-line" class="voice-preview-line hidden"></div>
+            </div>
+            <div class="panel-sec">
+              <div class="sec-label" data-i18n="selectRole">三 · 战术职业（属性与奇谋，自由搭配）</div>
               <div id="role-list" class="role-grid"></div>
             </div>
           </aside>
@@ -120,6 +153,9 @@
               </button>
               <button id="btn-go-fight" class="tk-btn secondary full" data-i18n="goFight">
                 按默认阵型鸣鼓开战
+              </button>
+              <button id="btn-standoff-council" class="tk-btn standoff-cta full" type="button">
+                孤刃一闪 · 五将连斩 <em>BETA</em>
               </button>
             </div>
           </aside>
@@ -253,6 +289,7 @@
           <div id="hud-skill-banner" class="hud-skill-banner hidden"></div>
 
           <!-- Tactical Alert Feed (non-blocking thin banner) -->
+          <div id="hud-onboard-pill" class="hud-onboard-pill hidden" role="status"></div>
           <div id="hud-alert" class="hud-alert hidden"></div>
         </div>
 
@@ -265,42 +302,121 @@
             <span><b>Z</b> 无双技</span>
             <span><b>R</b> 水墨奥义</span>
             <span><b>H</b> 唤马/下马</span>
-            <span><b>G</b> 视角回正/振血</span>
+            <span><b>G</b> 军令轮盘</span>
             <span><b>[ ]</b> 换兵</span>
             <span><b>F</b> 锁定</span>
             <span><b>SPACE</b> 垫步</span>
             <span><b>SHIFT</b> 冲刺/下蹲</span>
-            <span><b>X</b> 半剑</span>
-            <span><b>T</b> 慢镜</span>
-            <span><b>U</b> 映画净屏</span>
+            <span><b>X</b> 兵器战技</span>
+            <span><b>T</b> 器械/云梯/计策</span>
+            <span><b>O</b> 画面设置</span>
+            <span><b>P</b> 演武/淬炼/战史</span>
+            <span><b>U / F9</b> 映画净屏</span>
+            <span><b>J</b> 孤刃一闪对峙</span>
             <span><b>TAB</b> 沙盘</span>
           </div>
           <div class="hud-icon-row">
             <button id="btn-hud-plan" class="tk-btn ghost xs">沙盘</button>
             <button id="btn-hud-horse" class="tk-btn ghost xs" title="吹哨召唤名驹骑战 / 下马 [H]">唤马 [H]</button>
             <button id="btn-hud-duel" class="tk-btn ghost xs">单挑 [V]</button>
+            <button id="btn-hud-standoff" class="tk-btn standoff-mini xs" title="向最近敌将发起电影级「孤刃一闪」拔刀对峙 [J]">一闪 [J]</button>
             <button id="btn-hud-armory" class="tk-btn ghost xs">换装 [B]</button>
+            <button id="btn-hud-meta" class="tk-btn ghost xs" title="功勋淬炼 / 无尽血战 / 自由单挑 / 战史功绩录 [P]">演武·淬炼</button>
             <button id="btn-hud-keys" class="tk-btn ghost xs" title="显示 / 隐藏操作键位说明 [K]">键位 [K]</button>
             <button id="btn-hud-feel" class="tk-btn ghost xs">手感 [L]</button>
+            <button id="btn-hud-gfx" class="tk-btn ghost xs" title="打开独立光影与画质设置面板 [O]">设置·高</button>
+            <button id="btn-hud-music" class="tk-btn ghost xs" title="开关动态多轨战场配乐与战鼓">战乐</button>
+            <button id="btn-hud-voice-scope" class="tk-btn ghost xs" title="切换战场语音：全军名将语音 / 仅当前主将语音">全军声</button>
             <button id="btn-hud-mute" class="tk-btn ghost xs">音效</button>
             <button id="btn-hud-menu" class="tk-btn ghost xs">大帐</button>
           </div>
+          <div id="hud-mode-badge" class="mode-wave-badge hidden"></div>
           <div id="hud-perf-tag" class="perf-tag">千军模拟 0.0ms · 备军 0/0</div>
         </div>
 
         <!-- Center Dynamic Feedback: Lock Diamond, Collapsing Parry Ring, Streak, Callout, Battle Cry -->
-        <div id="hud-lock-diamond" class="lock-diamond hidden" aria-hidden="true"></div>
+        <div id="hud-lock-diamond" class="lock-diamond hidden" aria-hidden="true">
+          <div class="ld-reticle">
+            <i class="ld-c tl"></i><i class="ld-c tr"></i><i class="ld-c bl"></i><i class="ld-c br"></i>
+            <span class="ld-core"></span>
+          </div>
+          <div class="ld-tag">
+            <div class="ld-row">
+              <span id="ld-name" class="ld-name">敌将</span>
+              <span id="ld-dist" class="ld-dist">0m</span>
+            </div>
+            <div class="ld-bars">
+              <div class="ld-bar hp"><i id="ld-hp-fill" style="width:100%"></i></div>
+              <div class="ld-bar pos"><i id="ld-pos-fill" style="width:0%"></i></div>
+            </div>
+            <div id="ld-switch" class="ld-switch hidden">滚轮/[N] 1/2</div>
+          </div>
+        </div>
         <div id="hud-parry-cue" class="parry-cue" style="opacity:0" aria-hidden="true">
           <div id="hud-parry-cue-text" class="parry-cue-text">迎刃弹反</div>
         </div>
         <div id="hud-streak-badge" class="streak-badge hidden"></div>
         <div id="hud-callout" class="hud-callout hidden"></div>
         <div id="hud-cry" class="hud-cry hidden"></div>
+
+        <!-- A2: Blade-Lock Clash (锷迫拼刀角力) Tug-of-War Overlay -->
+        <div id="hud-clash" class="hud-clash hidden" aria-live="assertive">
+          <div class="clash-title">锷迫 · 拼刀角力！</div>
+          <div class="clash-track">
+            <div id="clash-fill" class="clash-fill" style="width:50%"></div>
+            <div class="clash-spark" id="clash-spark" style="left:50%"></div>
+          </div>
+          <div class="clash-hint">快速连点 <b>左键 / [E]</b> 压碎敌将架势 · <span id="clash-timer">1.8s</span></div>
+        </div>
+
+        <!-- B1 / B3: Unified [T] Interactive Battlefield Prompt (Siege Engine / Ladder / Winch / Stratagem) -->
+        <div id="hud-interact" class="hud-interact hidden">
+          <span class="int-key">T</span>
+          <div class="int-meta">
+            <div id="int-title" class="int-title">发射「霹雳火石车」</div>
+            <div id="int-sub" class="int-sub">朝镜头前方抛射爆裂火石</div>
+          </div>
+        </div>
+
+        <!-- A1: Weapon Archetype Signature Art [X] Indicator -->
+        <div id="hud-sig-art" class="hud-sig-art" title="兵器专属破防战技 [X]">
+          <span class="sa-key">X</span>
+          <span id="sa-name" class="sa-name">七进穿云</span>
+          <span id="sa-cd" class="sa-cd">就绪</span>
+        </div>
+
+        <!-- B2: Quick Command 5-Way Radial Wheel (Hold [G]) -->
+        <div id="cmd-wheel" class="cmd-wheel hidden" role="menu" aria-label="快捷军令轮盘">
+          <div class="cw-core">
+            <div class="cw-core-t">军令</div>
+            <div class="cw-core-s">点击或按 1-5</div>
+          </div>
+          <button class="cw-btn cw-n" data-order="charge"><b>1</b><span>全军冲锋</span></button>
+          <button class="cw-btn cw-ne" data-order="focus_boss"><b>2</b><span>集火敌将</span></button>
+          <button class="cw-btn cw-se" data-order="volley"><b>3</b><span>万箭齐发</span></button>
+          <button class="cw-btn cw-sw" data-order="shield"><b>4</b><span>铁壁盾阵</span></button>
+          <button class="cw-btn cw-nw" data-order="follow"><b>5</b><span>随我护卫</span></button>
+        </div>
+
         <div id="hud-lock-hint" class="lock-hint hidden">
-          移动鼠标即可物理挥刃与迎刃弹反 · 点击锁定鼠标 · <b>LMB</b> 重挥 · <b>RMB</b> 突刺 · <b>[E]</b> 盾反 · <b>[F]</b> 锁定 · <b>[TAB]</b> 沙盘
+          移动鼠标挥刃 · <b>LMB</b> 重挥 · <b>RMB</b> 突刺 · <b>[X]</b> 战技 · <b>[E]</b> 弹反 · <b>[F]/中键</b> 锁定敌将 · <b>滚轮/[N]</b> 切将 · <b>[Shift+G]</b> 振血
         </div>
         <div id="hud-crosshair" class="crosshair" aria-hidden="true">
+          <span class="ch-range-ring"></span>
           <span class="ch-dot"></span>
+          <span id="hud-riposte-tag" class="ch-riposte" aria-hidden="true">反</span>
+          <span id="hud-threat-arcs" class="ch-threat-arcs" aria-hidden="true">
+            <i data-dir="top"></i><i data-dir="right"></i><i data-dir="bottom"></i><i data-dir="left"></i>
+          </span>
+          <span id="hud-hitmarker" class="hitmarker" aria-hidden="true">
+            <i class="hm-tl"></i><i class="hm-tr"></i><i class="hm-bl"></i><i class="hm-br"></i>
+          </span>
+        </div>
+
+        <!-- v9.9 Rapid Kill-Streak / Multi-Cleave Stamp (non-blocking side accent) -->
+        <div id="hud-kill-streak" class="hud-kill-streak hidden" aria-hidden="true">
+          <strong id="hks-num">×3</strong>
+          <span id="hks-title">三连斩 · 破阵</span>
         </div>
 
         <!-- Optional Feel Tuning Lab Drawer [L] -->
@@ -386,6 +502,13 @@
               <span class="strat-name" id="strat-r-name">水墨奥义</span>
               <span class="strat-cd" id="strat-r-cd"></span>
             </div>
+
+            <div class="strat-slot lock-slot" id="strat-f-btn" title="锁定敌方武将（不含小兵）；滚轮 / [N] / Shift+F 切换敌将；中键快速开关">
+              <span class="strat-key">F</span>
+              <span class="strat-glyph">锁</span>
+              <span class="strat-name" id="strat-f-name">锁定敌将</span>
+              <span class="strat-cd" id="strat-f-cd"></span>
+            </div>
           </div>
         </div>
 
@@ -461,7 +584,14 @@
            ═══════════════════════════════════════════════ -->
       <section id="screen-outcome" class="screen">
         <div class="outcome-card lacquer-panel">
-          <div id="outcome-seal" class="cinnabar-seal xl">胜</div>
+          <div class="outcome-top-row">
+            <div id="outcome-seal" class="cinnabar-seal xl">胜</div>
+            <div id="outcome-grade-badge" class="outcome-grade grade-A hidden">
+              <span class="og-label">战评</span>
+              <strong id="outcome-grade-letter">A</strong>
+              <small id="outcome-merit-gain">+0 功勋</small>
+            </div>
+          </div>
           <h2 id="outcome-title" class="outcome-title">大获全胜 · 威震华夏</h2>
           <p id="outcome-sub" class="outcome-sub">虎牢关敌阵溃散，主将伏诛</p>
           <div id="outcome-stats" class="outcome-stats"></div>
@@ -510,6 +640,221 @@
 
         <button id="btn-ougi-skip" class="ougi-skip-btn">跳过 [SPACE]</button>
       </div>
+
+      <!-- ═══════════════════════════════════════════════
+           8. STANDALONE GRAPHICS, LIGHTING & SHADOW SETTINGS MODAL [O]
+           ═══════════════════════════════════════════════ -->
+      <div id="gfx-settings-modal" class="gfx-modal hidden" role="dialog" aria-label="画面与光影设置">
+        <div class="gfx-card lacquer-panel">
+          <header class="gfx-head">
+            <div class="gfx-head-title">
+              <span class="cinnabar-seal sm">画</span>
+              <div>
+                <h3>画面与光影设置</h3>
+                <p>实时生效 · 兼顾千军流畅与写实光影 [O / ESC]</p>
+              </div>
+            </div>
+            <button id="btn-close-gfx" class="tk-btn ghost sm">关闭 &times;</button>
+          </header>
+
+          <!-- Preset bar -->
+          <div class="gfx-presets-row">
+            <span class="gfx-preset-label">综合档位</span>
+            <div class="gfx-seg" data-gfx-group="preset">
+              <button class="gfx-chip" data-preset="ultra">极高</button>
+              <button class="gfx-chip" data-preset="high">高</button>
+              <button class="gfx-chip" data-preset="medium">中 · 推荐</button>
+              <button class="gfx-chip" data-preset="low">低 · 极速</button>
+              <button class="gfx-chip" data-preset="mobile">手机 · 省电</button>
+              <span id="gfx-custom-badge" class="gfx-custom-pill hidden">自定义</span>
+            </div>
+          </div>
+
+          <!-- Dual-mode device & touch control bar (PC vs Mobile single-package switch) -->
+          <div class="gfx-presets-row gfx-device-row">
+            <span class="gfx-preset-label">操控模式</span>
+            <div class="gfx-seg" id="gfx-mode-seg">
+              <button class="gfx-chip" type="button" data-ctrl-mode="desktop">电脑键鼠</button>
+              <button class="gfx-chip" type="button" data-ctrl-mode="mobile">手机触屏（轻阵）</button>
+            </div>
+            <label class="gfx-toggle gfx-mini-toggle" title="仅影响上下抬头/低头方向；左右始终自然转向">
+              <input id="gfx-chk-invert-y" type="checkbox" />
+              <span>反转上下视角</span>
+            </label>
+            <label class="gfx-toggle gfx-mini-toggle" title="关闭步行晃动与色差、大幅柔化受击震屏与FOV缩放，长时间游玩更护眼防晕3D">
+              <input id="gfx-chk-comfort" type="checkbox" />
+              <span>防眩晕舒适</span>
+            </label>
+            <span id="gfx-gpu-badge" class="gfx-gpu-pill">显卡识别中…</span>
+          </div>
+
+          <div class="gfx-grid">
+            <!-- Left column: Lighting & Shadows -->
+            <div class="gfx-section">
+              <div class="gfx-sec-title">一 · 光影与阴影</div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>阴影模式</b>
+                  <small>「静态+主将」参考骑砍2，可大幅提帧</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="shadowMode">
+                  <button class="gfx-chip" data-val="full">全动态</button>
+                  <button class="gfx-chip" data-val="static_hero">静态+主将</button>
+                  <button class="gfx-chip" data-val="off">关闭</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>阴影贴图精度</b>
+                  <small>城墙/将士日照阴影锐度</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="shadowRes">
+                  <button class="gfx-chip" data-val="2048">2048 高</button>
+                  <button class="gfx-chip" data-val="1024">1024 中</button>
+                  <button class="gfx-chip" data-val="512">512 低</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>动态光源池</b>
+                  <small>恒定就近火盆+技能光（切关不卡顿）</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="dynamicLights">
+                  <button class="gfx-chip" data-val="high">高 · 7源</button>
+                  <button class="gfx-chip" data-val="medium">中 · 4源</button>
+                  <button class="gfx-chip" data-val="low">低 · 1源</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>环境光遮蔽 (GTAO)</b>
+                  <small>半分辨率折痕接触阴影，核显可关</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="ao">
+                  <button class="gfx-chip" data-val="true">开启</button>
+                  <button class="gfx-chip" data-val="false">关闭</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>辉光泛光 (Bloom)</b>
+                  <small>半分辨率火盆/刀气/炎浪柔光</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="bloom">
+                  <button class="gfx-chip" data-val="true">开启</button>
+                  <button class="gfx-chip" data-val="false">关闭</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right column: Resolution, Battlefield Crowd & VFX -->
+            <div class="gfx-section">
+              <div class="gfx-sec-title">二 · 分辨率与战场细节</div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>渲染倍率上限</b>
+                  <small>高分屏/Retina 降倍率提帧最明显</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="dprCap">
+                  <button class="gfx-chip" data-val="1.75">超清</button>
+                  <button class="gfx-chip" data-val="1.5">1.5×</button>
+                  <button class="gfx-chip" data-val="1.25">1.25×</button>
+                  <button class="gfx-chip" data-val="1">1.0×</button>
+                  <button class="gfx-chip" data-val="0.8">0.8×</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>草地与芦苇密度</b>
+                  <small>即时增减实例数，零重绘卡顿</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="foliageDensity">
+                  <button class="gfx-chip" data-val="1">100%</button>
+                  <button class="gfx-chip" data-val="0.7">70%</button>
+                  <button class="gfx-chip" data-val="0.35">35%</button>
+                  <button class="gfx-chip" data-val="0">关闭</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>特效与天气粒子</b>
+                  <small>保留完整招式预警与水墨刀气</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="vfxDensity">
+                  <button class="gfx-chip" data-val="high">高</button>
+                  <button class="gfx-chip" data-val="medium">中</button>
+                  <button class="gfx-chip" data-val="low">低</button>
+                </div>
+              </div>
+
+              <div class="gfx-row">
+                <div class="gfx-meta">
+                  <b>远景士卒 LOD</b>
+                  <small>分距降频动画与合批模型（骑砍/全战）</small>
+                </div>
+                <div class="gfx-seg" data-gfx-key="lodBias">
+                  <button class="gfx-chip" data-val="quality">高细节</button>
+                  <button class="gfx-chip" data-val="balanced">智能</button>
+                  <button class="gfx-chip" data-val="performance">性能</button>
+                </div>
+              </div>
+
+              <div class="gfx-row gfx-row-inline">
+                <label class="gfx-toggle">
+                  <input id="gfx-chk-autotune" type="checkbox" checked />
+                  <span>帧率偏低时自动微调后处理</span>
+                </label>
+                <label class="gfx-toggle">
+                  <input id="gfx-chk-perf" type="checkbox" checked />
+                  <span>右上角显示帧率与渲染监控</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <footer class="gfx-foot">
+            <div id="gfx-live-stats" class="gfx-stats">画布 --×-- · Draw Calls -- · 着色器 --</div>
+            <div class="gfx-foot-actions">
+              <button id="btn-gfx-mute" class="tk-btn ghost xs">音效：开启</button>
+              <button id="btn-gfx-reset" class="tk-btn ghost xs">恢复默认</button>
+              <button id="btn-gfx-done" class="tk-btn primary sm">完成并返回</button>
+            </div>
+          </footer>
+        </div>
+      </div>
+
+      <!-- C1 / D1 / D2 Unified Meta Hub Modal: 兵刃淬炼 & 战印 / 无尽血战 & 天下擂台单挑 / 战史功绩录 -->
+      <div id="meta-hub-modal" class="gfx-modal hidden" role="dialog" aria-modal="true" aria-label="演武淬炼与战史">
+        <div class="gfx-dialog meta-hub-dialog lacquer-panel">
+          <header class="gfx-head">
+            <div class="gfx-head-title">
+              <span class="cinnabar-seal sm">勋</span>
+              <div>
+                <h3>武库淬炼 · 群英演武 · 战史录</h3>
+                <p id="meta-rank-line">白身义士 · 累计功勋 0 · 可用功勋 200</p>
+              </div>
+            </div>
+            <button id="btn-meta-close" class="tk-btn ghost xs" aria-label="关闭">× 关闭</button>
+          </header>
+          <div class="meta-tabs">
+            <button class="meta-tab active" data-meta-tab="forge">兵刃淬炼 · 战印</button>
+            <button class="meta-tab" data-meta-tab="modes">无尽血战 · 单挑擂台</button>
+            <button class="meta-tab" data-meta-tab="chronicle">战史功绩录</button>
+          </div>
+          <div id="meta-tab-body" class="meta-tab-body"></div>
+        </div>
+      </div>
+
+      <!-- Subtle non-blocking warmup toast during initial shader link -->
+      <div id="gfx-warmup-toast" class="gfx-warmup-toast hidden">正在预热战场着色器与光影…</div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

@@ -212,7 +212,7 @@ export type HeroId =
   | 'taishici'
   | 'ganning';
 
-export type ArmyScaleId = 'smooth' | 'grand' | 'epic';
+export type ArmyScaleId = 'mobile' | 'smooth' | 'grand' | 'epic';
 
 export interface ArmyScaleSpec {
   id: ArmyScaleId;
@@ -229,6 +229,15 @@ export interface ArmyScaleSpec {
 }
 
 export const ARMY_SCALE_SPECS: Record<ArmyScaleId, ArmyScaleSpec> = {
+  mobile: {
+    id: 'mobile',
+    labelZh: '轻阵 · 240实兵',
+    descZh: '240实时碰撞士兵 + 320远景大阵（手机/平板省电稳帧推荐）',
+    mult: 0.92,
+    horizonCount: 320,
+    reservePerSide: 120,
+    approxTotalZh: '560+',
+  },
   smooth: {
     id: 'smooth',
     labelZh: '流畅 · 600实兵',

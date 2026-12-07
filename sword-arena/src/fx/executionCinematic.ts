@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getSoftParticleSpriteTexture } from '../scene/tkMaterials.ts';
 import { HERO_PROFILES } from '../data/threeKingdoms.ts';
 import type { HeroId, HeroVisualProfile } from '../data/threeKingdoms.ts';
 import type { WeaponId } from '../weapons/specs.ts';
@@ -91,20 +92,20 @@ export const OUGI_CATALOG: Record<OugiStyleId, OugiMeta> = {
   },
   overlord: {
     id: 'overlord',
-    titleZh: '霸王裂空',
-    subtitleZh: '水墨绝杀 · 铁誓斩山',
-    speakerZh: '主将',
-    quoteZh: '「铁誓如山，此刃所指，万军皆破！」',
-    sealZh: '铁誓',
+    titleZh: '当阳震天',
+    subtitleZh: '声震长坂 · 双波裂地',
+    speakerZh: '张飞',
+    quoteZh: '「燕人张翼德在此，谁敢来决一死战！」',
+    sealZh: '万人敌',
     imgUrl: ougiOverlordUrl,
     accentHex: '#ffd166',
     accentNum: 0xffbf3c,
     secondaryNum: 0xe6392e,
     textSide: 'left',
-    durationSec: 8.4,
-    impactStart: 3.25,
-    impactEnd: 4.55,
-    cardStart: 5.85,
+    durationSec: 8.6,
+    impactStart: 3.45,
+    impactEnd: 4.70,
+    cardStart: 6.10,
   },
 };
 
@@ -115,13 +116,16 @@ export function resolveOugiStyle(
   customSw?: string
 ): OugiStyleId {
   if (pref !== 'auto') return pref;
-  if (customSw) return 'overlord';
-  if (weaponId === 'guandao' || weaponId === 'yanling_dao') return 'dragon';
-  if (weaponId === 'silver_spear' || weaponId === 'serpent_spear') return 'spear';
-  if (weaponId === 'fangtian' || weaponId === 'war_axe') return 'crimson';
+  // Honor the 4 iconic named generals first so their chosen character ALWAYS performs their signature CG!
   if (avatarHeroId === 'guanyu') return 'dragon';
   if (avatarHeroId === 'zhaoyun') return 'spear';
   if (avatarHeroId === 'lubu') return 'crimson';
+  if (avatarHeroId === 'zhangfei') return 'overlord';
+  if (customSw) return 'overlord';
+  if (weaponId === 'guandao' || weaponId === 'yanling_dao') return 'dragon';
+  if (weaponId === 'silver_spear') return 'spear';
+  if (weaponId === 'fangtian' || weaponId === 'war_axe') return 'crimson';
+  if (weaponId === 'serpent_spear') return 'overlord';
   return 'overlord';
 }
 
@@ -214,10 +218,11 @@ export class ExecutionCinematicDirector {
   private headDetached = false;
   private headBounces = 0;
 
-  // Dramatic 3-point chiaroscuro lighting + ground aura disc
-  private keyLight = new THREE.SpotLight(0xffdfb0, 8.5, 22, Math.PI * 0.36, 0.55, 1.1);
-  private rimLight = new THREE.PointLight(0xd9f2ff, 6.2, 18, 1.2);
-  private crimsonLight = new THREE.PointLight(0xff2b22, 0, 14, 1.3);
+  // 3-point theatrical chiaroscuro driven through the scene's existing pooled PointLights
+  // (keeps NUM_SPOT_LIGHTS=0 & NUM_POINT_LIGHTS constant so landing a finisher NEVER triggers shader recompile stutter!)
+  public onDriveLight: ((slot: number, x: number, y: number, z: number, colorHex: number, intensity: number, distance: number) => void) | null = null;
+  private rimAccentHex = 0xd9f2ff;
+  private tmpLightPos = new THREE.Vector3();
   private stageBackdropSphere: THREE.Mesh;
   private stageBackdropMat: THREE.MeshBasicMaterial;
   private groundVignette: THREE.Mesh;
@@ -227,6 +232,17 @@ export class ExecutionCinematicDirector {
   private shockRingMat: THREE.MeshBasicMaterial;
   private spearStreak: THREE.Mesh;
   private spearStreakMat: THREE.MeshBasicMaterial;
+  /** v9.0 Layered action-driven 3D VFX meshes (Lu Bu vortex rings, Zhang Fei roar waves & twin golden crescents, ground dust!) */
+  private vortexInner: THREE.Mesh;
+  private vortexInnerMat: THREE.MeshBasicMaterial;
+  private vortexOuter: THREE.Mesh;
+  private vortexOuterMat: THREE.MeshBasicMaterial;
+  private dustRing: THREE.Mesh;
+  private dustRingMat: THREE.MeshBasicMaterial;
+  private roarRings: Array<{ mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }> = [];
+  private twinWaves: Array<{ group: THREE.Group; coreMat: THREE.MeshBasicMaterial; auraMat: THREE.MeshBasicMaterial }> = [];
+  /** Optional hook driving PostFX GPU Selective-Crimson Kurosawa monochrome [0..1]! */
+  public onSetKurosawa?: (amount: number) => void;
 
   // 3D particles: tumbling blood drops & frozen gold-ink dust embers
   private bloodDrops: BloodDrop3D[] = [];
@@ -269,20 +285,6 @@ export class ExecutionCinematicDirector {
 
     this.stageRoot.visible = false;
     this.scene.add(this.stageRoot);
-
-    // 3-point theatrical chiaroscuro lighting locked to paired stage (front-key illuminates faces looking toward -Z!)
-    this.keyLight.position.set(-2.4, 4.2, -3.2);
-    this.keyLight.intensity = 3.2;
-    this.keyLight.target.position.set(0, 1.75, 2.2);
-    this.stageRoot.add(this.keyLight, this.keyLight.target);
-    this.rimLight.position.set(2.8, 3.6, 5.4);
-    this.rimLight.intensity = 2.8;
-    this.stageRoot.add(this.rimLight);
-    this.crimsonLight.position.set(0, 2.1, 0.2);
-    this.stageRoot.add(this.crimsonLight);
-    const faceFill = new THREE.PointLight(0xffead2, 2.6, 12, 1.4);
-    faceFill.position.set(-0.9, 2.15, 0.8);
-    this.stageRoot.add(faceFill);
 
     // Dark ink sky-dome shell during the Kurosawa monochrome blood-splatter freeze frame!
     this.stageBackdropMat = new THREE.MeshBasicMaterial({
@@ -348,11 +350,11 @@ export class ExecutionCinematicDirector {
     this.shockRing.visible = false;
     this.stageRoot.add(this.shockRing);
 
-    // Spear piercing lightning cylinder streak (Zhao Yun!)
-    const streakGeo = new THREE.CylinderGeometry(0.03, 0.24, 8.2, 12, 1, true);
+    // Spear piercing razor-thin silver trail (Zhao Yun — slim needle, NEVER hides his sprinting body!)
+    const streakGeo = new THREE.CylinderGeometry(0.012, 0.055, 3.6, 10, 1, true);
     streakGeo.rotateX(Math.PI * 0.5);
     this.spearStreakMat = new THREE.MeshBasicMaterial({
-      color: 0xd6f4ff,
+      color: 0xbfeaff,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0,
@@ -362,6 +364,117 @@ export class ExecutionCinematicDirector {
     this.spearStreak = new THREE.Mesh(streakGeo, this.spearStreakMat);
     this.spearStreak.visible = false;
     this.stageRoot.add(this.spearStreak);
+
+    // v9.0 Lu Bu counter-rotating layered crimson vortex rings (thin, crisp — frames silhouette without obscuring face!)
+    this.vortexInnerMat = new THREE.MeshBasicMaterial({
+      color: 0xffc864,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.vortexInner = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.38, 40, 1, 0, Math.PI * 1.48), this.vortexInnerMat);
+    this.vortexInner.visible = false;
+    this.stageRoot.add(this.vortexInner);
+
+    this.vortexOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xff2b1c,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.vortexOuter = new THREE.Mesh(new THREE.RingGeometry(1.62, 2.08, 44, 1, 0, Math.PI * 1.65), this.vortexOuterMat);
+    this.vortexOuter.visible = false;
+    this.stageRoot.add(this.vortexOuter);
+
+    // Ground launch / stomp / sprint dust shock ring
+    this.dustRingMat = new THREE.MeshBasicMaterial({
+      color: 0xe8d5b0,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.dustRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 1.12, 28), this.dustRingMat);
+    this.dustRing.rotation.x = -Math.PI * 0.5;
+    this.dustRing.visible = false;
+    this.stageRoot.add(this.dustRing);
+
+    // Zhang Fei 当阳桥 3-layer concentric acoustic roar shockwave rings!
+    const roarGeo = new THREE.TorusGeometry(0.62, 0.032, 8, 36);
+    for (let i = 0; i < 3; i++) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: i === 0 ? 0xfff2c6 : 0xffbe4a,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const rMesh = new THREE.Mesh(roarGeo, rMat);
+      rMesh.visible = false;
+      this.stageRoot.add(rMesh);
+      this.roarRings.push({ mesh: rMesh, mat: rMat });
+    }
+
+    // Zhang Fei TWO sculpted 3D double-layered tapered golden-amber crescent moon-wave blades!
+    // (Bow lies in XZ/XY curved cleanly forward toward -Z with sharp pointed crescent tips — zero boxy bloom!)
+    const buildCrescentWaveGeo = (radius: number, maxChord: number, arcRad: number, thickness: number): THREE.BufferGeometry => {
+      const segs = 28;
+      const pos: number[] = [];
+      const idx: number[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const ang = (u - 0.5) * arcRad;
+        const taper = Math.pow(Math.sin(u * Math.PI), 0.85); // crisp pointed tips at both ends!
+        const x = Math.sin(ang) * radius;
+        const zFront = -(Math.cos(ang) - Math.cos(arcRad * 0.5)) * radius * 0.95; // sharp forward-curved crescent bow (-Z)!
+        const zBack = zFront + maxChord * taper;
+        const th = thickness * taper;
+        // 0: razor front leading edge, 1: upper trailing ridge, 2: lower trailing ridge
+        pos.push(
+          x, 0, zFront,
+          x * 0.94, th, zBack,
+          x * 0.94, -th, zBack
+        );
+        if (i < segs) {
+          const b = i * 3;
+          idx.push(b, b + 1, b + 3, b + 1, b + 4, b + 3);
+          idx.push(b, b + 3, b + 2, b + 2, b + 3, b + 5);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    };
+    const waveCoreGeo = buildCrescentWaveGeo(1.65, 0.34, Math.PI * 0.78, 0.045);
+    const waveAuraGeo = buildCrescentWaveGeo(1.78, 0.72, Math.PI * 0.86, 0.11);
+    for (let i = 0; i < 2; i++) {
+      const wg = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: 0xffd978,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const auraMat = new THREE.MeshBasicMaterial({
+        color: i === 0 ? 0xd97d14 : 0xc84e12,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      wg.add(new THREE.Mesh(waveAuraGeo, auraMat), new THREE.Mesh(waveCoreGeo, coreMat));
+      wg.visible = false;
+      this.stageRoot.add(wg);
+      this.twinWaves.push({ group: wg, coreMat, auraMat });
+    }
 
     // Pool of 42 gleaming 3D crimson blood droplets (for decapitation fountain & Chiburi blood-flick!)
     const dropGeo = new THREE.SphereGeometry(0.042, 6, 5);
@@ -387,9 +500,11 @@ export class ExecutionCinematicDirector {
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
     const dustMat = new THREE.PointsMaterial({
       color: 0xffd890,
-      size: 0.065,
+      size: 0.085,
+      map: getSoftParticleSpriteTexture(),
+      alphaTest: 0.02,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.80,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -561,9 +676,14 @@ export class ExecutionCinematicDirector {
     this.slashRibbonMat.color.setHex(meta.accentNum);
     this.shockRing.visible = false;
     this.spearStreak.visible = false;
+    this.vortexInner.visible = false;
+    this.vortexOuter.visible = false;
+    this.dustRing.visible = false;
+    for (const r of this.roarRings) r.mesh.visible = false;
+    for (const w of this.twinWaves) w.group.visible = false;
+    this.onSetKurosawa?.(0);
     this.stageBackdropMat.opacity = 0;
-    this.crimsonLight.intensity = 0;
-    this.rimLight.color.setHex(meta.accentNum);
+    this.rimAccentHex = meta.accentNum;
     for (const d of this.bloodDrops) {
       d.active = false;
       d.mesh.visible = false;
@@ -576,22 +696,30 @@ export class ExecutionCinematicDirector {
       this.overlayEl.style.setProperty('--ougi-accent', meta.accentHex);
     }
     if (this.cardImgEl) this.cardImgEl.src = meta.imgUrl;
-    if (this.titleEl) this.titleEl.textContent = meta.titleZh;
-    if (this.subEl) this.subEl.textContent = `${meta.subtitleZh} · ${this.isKill ? '斩杀' : '重创'} ${this.victimNameZh}`;
+    const isZhangFeiStyle = params.style === 'overlord' && (attProf.id === 'zhangfei' || useWeaponId === 'serpent_spear');
+    if (this.titleEl) {
+      this.titleEl.textContent = params.style === 'overlord' && !isZhangFeiStyle ? '霸王裂空' : meta.titleZh;
+    }
+    if (this.subEl) {
+      const subBase = params.style === 'overlord' && !isZhangFeiStyle ? '水墨绝杀 · 铁誓斩山' : meta.subtitleZh;
+      this.subEl.textContent = `${subBase} · ${this.isKill ? '斩杀' : '重创'} ${this.victimNameZh}`;
+    }
     if (this.sealEl) {
-      this.sealEl.textContent = meta.sealZh;
+      this.sealEl.textContent = params.style === 'overlord' && !isZhangFeiStyle ? '铁誓' : meta.sealZh;
       this.sealEl.classList.remove('stamped');
     }
     if (this.quoteSpeakerEl) this.quoteSpeakerEl.textContent = attProf.nameZh;
     if (this.quoteTextEl) {
       this.quoteTextEl.textContent =
-        params.style === 'overlord' && attProf.battleCriesZh[0]
+        params.style === 'overlord' && !isZhangFeiStyle && attProf.battleCriesZh[0]
           ? `「${attProf.battleCriesZh[0]}」`
           : meta.quoteZh;
     }
     if (this.cardWrapEl) this.cardWrapEl.classList.remove('show');
     if (this.monochromeEl) this.monochromeEl.style.opacity = '0';
     this.resizeCanvas();
+    // Always wipe any leftover 2D ink-slash pixels from a prior execution/preview!
+    if (this.ctx && this.canvasEl) this.ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
 
     this.audio.onTimeStop();
     // Apply t=0 immediately so the very first rendered frame is framed cleanly
@@ -615,6 +743,13 @@ export class ExecutionCinematicDirector {
     this.currentTime = Math.max(0, Math.min(meta.durationSec - 0.05, tSec));
     this.inkStrokes = [];
     this.inkSplashes = [];
+    if (this.ctx && this.canvasEl) {
+      this.ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
+    }
+    this.shockRing.visible = false;
+    this.slashRibbon.visible = false;
+    this.spearStreak.visible = false;
+    this.hideOptionalStageVfx();
 
     const inImpact = this.currentTime >= meta.impactStart && this.currentTime < meta.impactEnd;
     if (inImpact) {
@@ -645,6 +780,10 @@ export class ExecutionCinematicDirector {
       this.firedCues.add('card');
     }
     this.applyPoseAndCamera(this.currentTime, 0.016);
+    if (inImpact) {
+      // Advance 3D blood droplets slightly so scrub previews show the live erupting crimson fountain!
+      for (let k = 0; k < 6; k++) this.step3DParticles(0.08);
+    }
     this.render2DInkCanvas(0.02);
   }
 
@@ -847,15 +986,33 @@ export class ExecutionCinematicDirector {
     rig.lKnee.rotation.set(lerp(1.56, 0.24, e), 0, 0);
   }
 
-  /** Analytical beard-stroke pose for Guan Yu (left hand glides below chin across ebony beard — clearly visible, ZERO clipping!) */
+  /**
+   * v9.0 Natural articulated beard-stroke pose for Guan Yu:
+   * Slow gliding pinch from chin down through long ebony beard strands with realistic shoulder roll,
+   * wrist draw-out at the tip, slight proud nod, and two-axis beard displacement (ZERO robotic waving!).
+   */
   private poseLeftHandStrokeBeard(rig: HeroCharacterRig, phase: number): void {
-    const stroke = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2); // 0 -> 1 -> 0 downward sweep
-    rig.lShoulder.rotation.set(-1.12 - stroke * 0.14, 0.10, 0.26);
-    rig.lElbow.rotation.set(-1.02 + stroke * 0.30, 0.16, -0.82 + stroke * 0.12);
+    const cyc = phase - Math.floor(phase);
+    // Asymmetric human rhythm: deliberate downward comb (0..0.68), smooth unhurried return (0.68..1.0)
+    const down = cyc < 0.68
+      ? smooth(cyc / 0.68)
+      : 1 - smooth((cyc - 0.68) / 0.32);
+    const contact = cyc < 0.68 ? Math.sin((cyc / 0.68) * Math.PI) : 0;
+    rig.lShoulder.rotation.set(-1.16 - down * 0.12 + contact * 0.04, 0.14 + contact * 0.08, 0.24 - down * 0.05);
+    rig.lElbow.rotation.set(-1.08 + down * 0.36, 0.18 + contact * 0.10, -0.84 + down * 0.16);
     if (rig.beardPivot) {
-      rig.beardPivot.rotation.x = 0.06 + stroke * 0.16;
-      rig.beardPivot.rotation.z = Math.sin(phase * Math.PI * 2) * 0.04;
+      // Beard actually follows the descending fingers forward & down, then settles gently!
+      rig.beardPivot.rotation.x = 0.04 + contact * 0.22 + down * 0.06;
+      rig.beardPivot.rotation.z = Math.sin(phase * Math.PI * 2) * 0.035;
     }
+  }
+
+  private hideOptionalStageVfx(): void {
+    this.vortexInner.visible = false;
+    this.vortexOuter.visible = false;
+    this.dustRing.visible = false;
+    for (const r of this.roarRings) r.mesh.visible = false;
+    for (const w of this.twinWaves) w.group.visible = false;
   }
 
   private resetAttackerNeutral(rig: HeroCharacterRig): void {
@@ -893,6 +1050,7 @@ export class ExecutionCinematicDirector {
     attr.needsUpdate = true;
 
     // Monochrome Kurosawa black-and-crimson blood-splatter freeze frame control!
+    let crimsonInt = 0;
     if (this.overlayEl && this.monochromeEl) {
       if (inImpact) {
         this.overlayEl.classList.add('mono-active');
@@ -900,15 +1058,51 @@ export class ExecutionCinematicDirector {
           (1 - seg(t, meta.impactEnd - 0.16, meta.impactEnd));
         this.monochromeEl.style.opacity = String(clamp01(fade));
         this.stageBackdropMat.opacity = clamp01(fade * 0.94);
-        this.crimsonLight.intensity = 11.5 * fade;
+        crimsonInt = 11.5 * fade;
       } else {
         this.overlayEl.classList.remove('mono-active');
         this.monochromeEl.style.opacity = '0';
         // Dramatic dark-ink atmospheric time-stop isolation (dissolves background clutter/tents into moody sumi-e shadow!)
         this.stageBackdropMat.opacity = t >= meta.cardStart ? 0.96 : 0.72;
-        this.crimsonLight.intensity = 0;
       }
     }
+    if (this.onDriveLight) {
+      this.stageRoot.updateMatrixWorld(false);
+      // Warm sculpted 3-point key light positioned for crisp cheekbones, brows, nose ridge & beard contour!
+      const attZ = att.root.position.z;
+      this.tmpLightPos.set(-1.25, 2.75, attZ - 1.85).applyMatrix4(this.stageRoot.matrixWorld);
+      this.onDriveLight(0, this.tmpLightPos.x, this.tmpLightPos.y, this.tmpLightPos.z, 0xffe8c4, inImpact ? 6.2 : 5.8, 22);
+      // Crisp hero-signature rim edge separation behind attacker's shoulders, crown & plumes!
+      this.tmpLightPos.set(2.45, 3.45, attZ + 2.65).applyMatrix4(this.stageRoot.matrixWorld);
+      this.onDriveLight(1, this.tmpLightPos.x, this.tmpLightPos.y, this.tmpLightPos.z, this.rimAccentHex, 4.4, 22);
+      // Stark silver-white rim contrast fill during Kurosawa impact (so armor/stone stay crisp B&W ink,
+      // letting ONLY real 3D crimson blood bursts blaze pure scarlet — zero muddy red floodlight!)
+      this.tmpLightPos.set(0.15, 2.25, inImpact ? 0.35 : attZ - 1.15).applyMatrix4(this.stageRoot.matrixWorld);
+      this.onDriveLight(
+        2,
+        this.tmpLightPos.x,
+        this.tmpLightPos.y,
+        this.tmpLightPos.z,
+        inImpact ? 0xe4eeff : 0xffd2a0,
+        inImpact ? Math.min(3.2, 2.2 + crimsonInt * 0.12) : 1.45,
+        18
+      );
+    }
+    // Drive TRUE GPU Selective-Crimson Kurosawa monochrome in PostFX (3D red blood stays blazing crimson!)
+    if (this.onSetKurosawa) {
+      const kuroFade = inImpact
+        ? Math.min(1, seg(t, meta.impactStart, meta.impactStart + 0.06) * 1.4) *
+          Math.min(1, seg(meta.impactEnd, t, meta.impactEnd - 0.12) * 1.1 || 1)
+        : 0;
+      const kuroVal = inImpact
+        ? Math.min(1, seg(t, meta.impactStart, meta.impactStart + 0.05) * 1.5) *
+          Math.min(1, (meta.impactEnd - t) / 0.14)
+        : 0;
+      this.onSetKurosawa(meta.id === 'spear' ? Math.min(1, kuroVal * 1.05) : kuroVal * 0.92);
+      void kuroFade;
+    }
+    this.hideOptionalStageVfx();
+    att.setEyeGlow?.(meta.id === 'crimson' ? 0.95 : meta.id === 'overlord' ? 0.45 : meta.id === 'spear' ? 0.25 : 0.12);
 
     // Naruto-Mobile final ink-wash splash card transition (declarative classes so BOTH live play & scrub work 100%!)
     const showCard = t >= meta.cardStart;
@@ -981,64 +1175,76 @@ export class ExecutionCinematicDirector {
         lerp(38, 34, smooth(p))
       );
     } else if (t < 2.65) {
-      // Shot 2 · 拖刀蓄势（双雄对峙低机位：前景跪地敌将，远端关羽沉腰拖刀！）
-      const p = smooth(seg(t, 1.55, 2.65));
-      this.cue('drag_drum', true, () => this.audio.onDrum(1, 0.55));
-      att.root.position.set(0, -0.12 * p, lerp(3.2, 3.45, p));
-      att.torsoPivot.rotation.set(0.20 * p, -0.78 * p, 0);
-      att.headPivot.rotation.set(-0.08 * p, 0.72 * p, 0);
-      att.rHip.rotation.set(-0.42 * p, 0, -0.18 * p);
-      att.lHip.rotation.set(0.45 * p, 0, 0.14 * p);
-      att.rKnee.rotation.set(0.58 * p, 0, 0);
-      att.lKnee.rotation.set(0.42 * p, 0, 0);
-      // Sweeping Guandao back behind right hip ready to cleave!
-      att.rShoulder.rotation.set(0.48 * p, -0.45 * p, -0.78 * p);
-      att.rElbow.rotation.set(-0.22, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.58, 0, -0.25);
-      att.lShoulder.rotation.set(-0.62 * p, 0.35 * p, 0.25);
-      att.lElbow.rotation.set(-0.75 * p, 0, 0);
+      // Shot 2 · 沉腰抬刀（双雄对峙低机位：关羽沉髋蓄力、腰背转肩、双手托举青龙偃月刀的真实重量感！）
+      const pRaw = seg(t, 1.55, 2.65);
+      const sink = smooth(seg(pRaw, 0.0, 0.42));      // 1st beat: sink hips & coil right
+      const raise = smooth(seg(pRaw, 0.36, 1.0));     // 2nd beat: weighty hip-driven Guandao lift!
+      this.cue('drag_drum', true, () => this.audio.onDrum(1, 0.62));
+      att.root.position.set(0, -0.15 * sink + 0.05 * raise, lerp(3.2, 3.42, sink));
+      att.torsoPivot.rotation.set(0.24 * sink - 0.14 * raise, -0.82 * sink - 0.14 * raise, -0.06 * raise);
+      att.headPivot.rotation.set(-0.10 * sink + 0.06 * raise, 0.78 * sink + 0.12 * raise, 0);
+      att.rHip.rotation.set(-0.46 * sink, 0, -0.20 * sink);
+      att.lHip.rotation.set(0.48 * sink, 0, 0.16 * sink);
+      att.rKnee.rotation.set(0.66 * sink - 0.12 * raise, 0, 0);
+      att.lKnee.rotation.set(0.46 * sink - 0.08 * raise, 0, 0);
+      // Heavy polearm arc: starts dropped behind hip, heaves upward behind right shoulder with delayed blade inertia!
+      const bladeLag = smooth(seg(pRaw, 0.48, 1.0));
+      att.rShoulder.rotation.set(lerp(0.52 * sink, -1.68, raise), -0.48 * sink, lerp(-0.82 * sink, -0.58, raise));
+      att.rElbow.rotation.set(lerp(-0.20, -0.46, raise), 0, 0);
+      att.weapon.root.rotation.set(lerp(Math.PI * 0.62, Math.PI * 0.24, bladeLag), 0, lerp(-0.28, -0.12, bladeLag));
+      // Left hand grips up toward shaft middle to support the steel weight
+      att.lShoulder.rotation.set(lerp(-0.58 * sink, -1.28, raise), lerp(0.32 * sink, 0.62, raise), 0.28);
+      att.lElbow.rotation.set(lerp(-0.68 * sink, -0.86, raise), 0, 0);
 
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '二 · 拖刀蓄势';
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '二 · 沉腰抬刀';
+      // Wide clean OTS left angle: kneeling victim tucked at far right edge while Guan Yu + towering Guandao shine 100% unobstructed!
       this.setCameraLocal(
-        lerp(1.25, 0.88, p),
-        lerp(0.95, 1.12, p),
-        lerp(-1.55, -1.25, p),
-        0.0, 1.18, 2.35,
-        42
+        lerp(1.92, 1.56, smooth(pRaw)),
+        lerp(1.06, 1.18, smooth(pRaw)),
+        lerp(-1.42, -0.95, smooth(pRaw)),
+        -0.12, lerp(1.22, 1.56, raise), 2.75,
+        lerp(44, 41, raise)
       );
     } else if (t < meta.impactStart) {
-      // Shot 3 · 一刀绝斩（暴冲贴近 + 200° 青金半月横斩！）
+      // Shot 3 · 低角一刀绝斩（干脆利落，低机位仰拍无遮挡展现青龙偃月刀一击斩首！）
       const p = seg(t, 2.65, meta.impactStart);
-      const dash = easeOutCubic(clamp01(p * 1.35));
-      const swing = smooth(seg(p, 0.25, 0.96));
+      const dash = easeOutCubic(clamp01(p * 1.38));
+      const swing = easeInQuart(clamp01(seg(p, 0.20, 0.96)));
       this.cue('drag_whoosh', true, () => this.audio.onWhoosh(true));
 
-      att.root.position.set(lerp(0, -0.35, dash), -0.08, lerp(3.45, 1.62, dash));
-      att.torsoPivot.rotation.set(0.22, lerp(-0.92, 1.12, swing), 0);
-      att.headPivot.rotation.set(-0.08, lerp(0.8, -0.82, swing), 0);
-      att.rHip.rotation.set(-0.48, 0, -0.15);
-      att.lHip.rotation.set(0.52, 0, 0.15);
-      att.rKnee.rotation.set(0.52, 0, 0);
-      att.rShoulder.rotation.set(-1.12, lerp(-0.95, 1.28, swing), -1.32);
+      att.root.position.set(lerp(0, -0.34, dash), -0.09, lerp(3.42, 1.56, dash));
+      att.torsoPivot.rotation.set(lerp(0.10, 0.24, swing), lerp(-0.98, 1.16, swing), 0);
+      att.headPivot.rotation.set(-0.06, lerp(0.86, -0.88, swing), 0);
+      att.rHip.rotation.set(-0.50, 0, -0.16);
+      att.lHip.rotation.set(0.54, 0, 0.16);
+      att.rKnee.rotation.set(0.54, 0, 0);
+      att.rShoulder.rotation.set(lerp(-1.62, -1.06, swing), lerp(-0.88, 1.32, swing), lerp(-0.62, -1.34, swing));
       att.rElbow.rotation.set(-0.14, 0, 0);
       att.weapon.root.rotation.set(Math.PI * 0.50, 0, 0);
-      att.lShoulder.rotation.set(-0.85, 0.65, 0.45);
+      att.lShoulder.rotation.set(-0.88, 0.68, 0.45);
       att.lElbow.rotation.set(-0.62, 0, 0);
 
-      // Emerald-gold sweeping crescent slash ribbon across victim's collar height!
-      this.slashRibbon.visible = swing > 0.18;
-      this.slashRibbon.position.set(0, 1.18, 0.32);
-      this.slashRibbon.rotation.set(0.16, lerp(1.6, -0.8, swing), -0.14);
-      this.slashRibbonMat.opacity = Math.sin(swing * Math.PI) * 0.92;
+      // Clean ground pivot dust & single razor-crisp emerald-gold crescent ribbon (never buries characters!)
+      this.dustRing.visible = p < 0.55;
+      this.dustRing.position.set(0, 0.04, 3.0);
+      this.dustRing.scale.setScalar(0.5 + dash * 2.2);
+      this.dustRingMat.opacity = Math.max(0, 1 - p * 1.9) * 0.34;
 
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '三 · 偃月绝斩';
+      this.slashRibbon.visible = swing > 0.14;
+      this.slashRibbon.position.set(0, 1.22, 0.28);
+      this.slashRibbon.rotation.set(0.14, lerp(1.65, -0.82, swing), -0.16);
+      this.slashRibbonMat.color.setHex(meta.accentNum);
+      this.slashRibbonMat.opacity = Math.sin(swing * Math.PI) * 0.88;
+
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '三 · 青龙斩将';
+      // Lower heroic angle (y=0.96 -> 1.08) so towering Guan Yu + gleaming Guandao arc read unmistakably!
       this.setCameraLocal(
-        lerp(2.75, 2.15, dash),
-        lerp(1.26, 1.38, dash),
-        lerp(1.45, 0.42, dash),
-        0.0, 1.18, 0.55,
-        lerp(44, 52, swing),
-        swing > 0.72 ? 0.10 : 0
+        lerp(2.72, 2.08, dash),
+        lerp(0.96, 1.08, dash),
+        lerp(1.42, 0.38, dash),
+        -0.02, 1.24, 0.52,
+        lerp(43, 49, swing),
+        swing > 0.76 ? 0.09 : 0
       );
     } else if (t < meta.impactEnd) {
       // Shot 4 · 墨血断首定格（黑底 + 猩红飞溅血渍水墨定格 1.40s + 战盔头颅慢镜翻滚弹地！）
@@ -1082,10 +1288,10 @@ export class ExecutionCinematicDirector {
       this.shockRing.visible = true;
       this.shockRing.position.set(0, 1.22, 0);
       this.shockRing.rotation.set(Math.PI * 0.42, 0, 0);
-      const rScale = 0.6 + easeOutCubic(p) * 3.8;
+      const rScale = 0.55 + easeOutCubic(p) * 2.3;
       this.shockRing.scale.setScalar(rScale);
-      this.shockRingMat.color.setHex(0xff2b2b);
-      this.shockRingMat.opacity = (1 - p) * 0.65;
+      this.shockRingMat.color.setHex(0xd4141e);
+      this.shockRingMat.opacity = (1 - p) * 0.42;
 
       if (this.shotCaptionEl) this.shotCaptionEl.textContent = '';
       this.setCameraLocal(
@@ -1131,13 +1337,14 @@ export class ExecutionCinematicDirector {
       // Calm, dignified second beard stroke!
       this.poseLeftHandStrokeBeard(att, seg(p, 0.32, 0.98) * 1.1);
 
-      if (this.shotCaptionEl && t < meta.cardStart) this.shotCaptionEl.textContent = '四 · 踏步拂须';
+      // Tighter dignified 3/4 portrait close-up showing face, eyes, tall Guandao & calm second beard stroke!
+      if (this.shotCaptionEl && t < meta.cardStart) this.shotCaptionEl.textContent = '四 · 立刀拂须';
       this.setCameraLocal(
-        lerp(-1.05, -0.78, smooth(p)),
-        lerp(hY - 0.34, hY - 0.12, smooth(p)),
-        lerp(-1.68, -1.32, smooth(p)),
-        -0.12, hY - 0.16, lerp(1.18, 0.55, stepP),
-        lerp(39, 34, smooth(p))
+        lerp(-0.96, -0.60, smooth(p)),
+        lerp(hY - 0.30, hY - 0.08, smooth(p)),
+        lerp(-1.46, -1.04, smooth(p)),
+        -0.14, hY - 0.15, lerp(1.12, 0.56, stepP),
+        lerp(37, 30, smooth(p))
       );
     }
   }
@@ -1149,97 +1356,122 @@ export class ExecutionCinematicDirector {
   private choreographSpear(t: number, att: HeroCharacterRig, vic: HeroCharacterRig, meta: OugiMeta): void {
     this.poseVictimKneel(vic, t, 0.34, 0.26);
 
-    if (t < 1.60) {
-      // Shot 1 · 敌背过肩仰望：敌人跪在前景，赵云在远处 (z = +6.4m) 猛然止步凝煞！
-      const p = seg(t, 0, 1.60);
-      const halt = easeOutCubic(clamp01(p * 3.0));
-      att.root.position.set(0, -0.05 * (1 - halt), lerp(7.0, 6.25, halt));
-      att.torsoPivot.rotation.set(0.06, -0.28, 0);
-      att.headPivot.rotation.set(0.04, 0.26, 0);
-      // Hold Dragon Spear poised low-diagonal, crimson tassel ruffling in silence
-      att.rShoulder.rotation.set(0.18, -0.2, -0.26);
-      att.rElbow.rotation.set(-0.35, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.44, 0, 0.12);
-      att.lShoulder.rotation.set(-0.32, 0.18, 0.22);
+    if (t < 1.50) {
+      // Shot 1 · 远距凝煞 · 长枪前指（敌背过肩深景走廊：前景跪地敌将，远端 z=+7.35m 白袍赵云平静止步，银枪笔直前指！）
+      const p = seg(t, 0, 1.50);
+      const halt = easeOutCubic(clamp01(p * 2.6));
+      const point = smooth(seg(p, 0.38, 0.88));
+      att.root.position.set(0, -0.05 * (1 - halt), lerp(7.85, 7.35, halt));
+      att.torsoPivot.rotation.set(0.06, -0.24, 0);
+      att.headPivot.rotation.set(0.03, 0.22, 0);
+      // Calm, understated, dead-straight forward spear point (no heavy bloated over-charge!)
+      att.rShoulder.rotation.set(lerp(0.14, -1.16, point), -0.10, lerp(-0.26, -0.08, point));
+      att.rElbow.rotation.set(lerp(-0.36, -0.14, point), 0, 0);
+      att.weapon.root.rotation.set(lerp(Math.PI * 0.42, Math.PI * 0.50, point), 0, lerp(0.10, 0, point));
+      att.lShoulder.rotation.set(lerp(-0.30, -0.52, point), 0.20, 0.22);
       att.lElbow.rotation.set(-0.48, 0, 0);
-      att.capePivot.rotation.x = 0.42 * (1 - halt) + 0.18 + Math.sin(t * 3.4) * 0.06;
+      att.capePivot.rotation.x = 0.42 * (1 - halt) + 0.16 + Math.sin(t * 3.4) * 0.05;
 
       this.spearStreak.visible = false;
       this.shockRing.visible = false;
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '一 · 止步凝煞';
-      // Camera tucked over left shoulder of kneeling enemy (right-third foreground) so distant silver Zhao Yun stands 100% UNOBSTRUCTED!
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '一 · 远距指枪';
+      // Dramatic deep corridor OTS over left shoulder of kneeling victim -> distant silver Zhao Yun 100% unobstructed!
       this.setCameraLocal(
-        lerp(-1.26, -1.10, smooth(p)),
-        lerp(1.56, 1.48, smooth(p)),
-        lerp(-2.42, -2.18, smooth(p)),
-        0.22, 1.32, 5.2,
-        lerp(40, 35, smooth(p))
+        lerp(-1.32, -1.12, smooth(p)),
+        lerp(1.56, 1.44, smooth(p)),
+        lerp(-2.48, -2.18, smooth(p)),
+        0.22, 1.28, 5.9,
+        lerp(39, 34, smooth(p))
       );
-    } else if (t < 2.50) {
-      // Shot 2 · 龙胆寒眸 · 银枪平架特写（极窄 25° 长焦切镜！）
-      const p = smooth(seg(t, 1.60, 2.50));
+    } else if (t < 2.22) {
+      // Shot 2 · 龙胆寒眸 · 平枪蓄势（利落近景切镜 + 轻微屈膝蹬地！）
+      const p = smooth(seg(t, 1.50, 2.22));
       this.cue('spear_lock', true, () => this.audio.onSteelRing(880));
-      att.root.position.set(0, -0.10 * p, 6.25);
-      att.torsoPivot.rotation.set(0.14 * p, -0.52 * p, 0);
-      att.headPivot.rotation.set(-0.04, 0.50 * p, 0);
-      att.rShoulder.rotation.set(-0.78 * p, -0.15, -0.18);
-      att.rElbow.rotation.set(-0.42 * p, 0, 0);
+      att.root.position.set(0, -0.16 * p, 7.35);
+      att.torsoPivot.rotation.set(0.24 * p, -0.44 * p, 0);
+      att.headPivot.rotation.set(-0.14 * p, 0.42 * p, 0);
+      att.rHip.rotation.set(-0.42 * p, 0, 0);
+      att.lHip.rotation.set(0.46 * p, 0, 0);
+      att.rKnee.rotation.set(0.58 * p, 0, 0);
+      att.lKnee.rotation.set(0.42 * p, 0, 0);
+      att.rShoulder.rotation.set(-1.12, -0.12, -0.12);
+      att.rElbow.rotation.set(-0.22, 0, 0);
       att.weapon.root.rotation.set(Math.PI * 0.50, 0, 0);
-      att.lShoulder.rotation.set(-0.88 * p, 0.58 * p, 0.12);
+      att.lShoulder.rotation.set(-0.88 * p, 0.54 * p, 0.12);
       att.lElbow.rotation.set(-0.55 * p, 0, 0);
 
-      // Subtle glowing charging ring around spear shaft
+      // Subtle hairline wind-condense ring at spear tip
       this.shockRing.visible = true;
-      this.shockRing.position.set(0.18, 1.32, 5.15);
+      this.shockRing.position.set(0.14, 1.26, 6.05);
       this.shockRing.rotation.set(0, 0, t * 4);
-      this.shockRing.scale.setScalar(lerp(0.75, 0.22, p));
-      this.shockRingMat.color.setHex(0xb8ecff);
-      this.shockRingMat.opacity = 0.55 * p;
+      this.shockRing.scale.setScalar(lerp(0.58, 0.16, p));
+      this.shockRingMat.color.setHex(0xd4f4ff);
+      this.shockRingMat.opacity = 0.48 * p;
 
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '二 · 枪尖聚芒';
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '二 · 枪尖凝芒';
       const sHY = (att.profile.heightScale || 1.08) * 1.695;
       this.setCameraLocal(
-        lerp(0.52, 0.36, p),
-        sHY - 0.10,
-        lerp(4.15, 4.55, p),
-        0.04, sHY - 0.12, 6.25,
-        lerp(32, 27, p)
+        lerp(0.52, 0.34, p),
+        sHY - 0.10 - 0.10 * p,
+        lerp(5.22, 5.65, p),
+        0.04, sHY - 0.14 - 0.10 * p, 7.35,
+        lerp(31, 26, p)
       );
     } else if (t < meta.impactStart) {
-      // Shot 3 · 疾电贯胸（暴冲 6.25m 直线穿透跪地敌将！）
-      const p = seg(t, 2.50, meta.impactStart);
-      const rush = easeInQuart(clamp01(p * 1.15));
-      this.cue('spear_whoosh', true, () => this.audio.onWhoosh(true));
+      // Shot 3 · 疾步贯阵（完整可见 7.35m 爆发奔袭突刺 — 绝不瞬移！真实蹬地扬尘 + 高频步幅 + 低位跟拍！）
+      const p = seg(t, 2.22, meta.impactStart);
+      // Smooth readable acceleration (p^1.65) so EVERY stride across the corridor is crisp & exhilarating!
+      const rush = Math.pow(clamp01(p), 1.65);
+      this.cue('spear_whoosh', true, () => { this.audio.onWhoosh(true); this.audio.onDrum(1, 0.52); });
 
-      // Slight +0.26m lateral pass-by keeps armor plates clean while spear drives straight through victim chest!
-      att.root.position.set(lerp(0, 0.28, rush), -0.16, lerp(6.25, 0.85, rush));
-      att.torsoPivot.rotation.set(0.42, -0.25, 0);
-      att.headPivot.rotation.set(-0.26, 0.22, 0);
-      att.rHip.rotation.set(-0.62, 0, 0);
-      att.lHip.rotation.set(0.68, 0, 0);
-      att.rKnee.rotation.set(0.55, 0, 0);
-      att.rShoulder.rotation.set(-1.38, 0.08, -0.05);
-      att.rElbow.rotation.set(-0.08, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.48, 0, 0);
-      att.lShoulder.rotation.set(0.45, 0.15, 0.35);
+      // Takeoff ground dust burst right where Zhao Yun launched (z=7.35)
+      this.dustRing.visible = p < 0.42;
+      this.dustRing.position.set(0, 0.05, 7.35);
+      this.dustRing.scale.setScalar(0.45 + easeOutCubic(p * 2.4) * 2.9);
+      this.dustRingMat.opacity = Math.max(0, 1 - p * 2.4) * 0.55;
 
-      this.spearStreak.visible = true;
-      this.spearStreak.position.set(0.06, 0.96, lerp(4.2, 0.4, rush));
-      this.spearStreakMat.opacity = clamp01(p * 1.6) * 0.82;
-      this.shockRing.visible = p > 0.65;
-      this.shockRing.position.set(0, 0.96, 0.2);
+      const curZ = lerp(7.35, 0.82, rush);
+      // Real alternating explosive sprint strides (3 full driving strides while rushing toward enemy, locking into lunge at end!)
+      const strideEnv = 1 - smooth(seg(p, 0.72, 0.96));
+      const stride = Math.sin(p * Math.PI * 5.5) * strideEnv;
+      const bounceY = Math.abs(Math.cos(p * Math.PI * 5.5)) * 0.08 * strideEnv;
+
+      att.root.position.set(lerp(0, 0.28, rush), -0.18 + bounceY, curZ);
+      att.torsoPivot.rotation.set(lerp(0.36, 0.48, p), lerp(-0.18, -0.28, p), 0);
+      att.headPivot.rotation.set(-0.28, 0.22, 0);
+      att.rHip.rotation.set(-0.62 * (1 - strideEnv) + stride * 0.78, 0, 0);
+      att.lHip.rotation.set(0.68 * (1 - strideEnv) - stride * 0.78, 0, 0);
+      att.rKnee.rotation.set(0.48 + Math.max(0, -stride) * 0.65, 0, 0);
+      att.lKnee.rotation.set(0.42 + Math.max(0, stride) * 0.65, 0, 0);
+      att.rShoulder.rotation.set(-1.38, 0.08, -0.04);
+      att.rElbow.rotation.set(-0.06, 0, 0);
+      att.weapon.root.rotation.set(Math.PI * 0.49, 0, 0);
+      att.lShoulder.rotation.set(0.42 - stride * 0.28, 0.14, 0.32);
+      att.capePivot.rotation.x = 0.95 + Math.sin(t * 24) * 0.10;
+
+      this.spearStreak.visible = p > 0.16;
+      // Slim icy needle trailing cleanly BEHIND Zhao Yun's spear shaft so his sprinting armor & legs are 100% crystal clear!
+      this.spearStreak.position.set(att.root.position.x + 0.18, 1.02, curZ + 1.15);
+      this.spearStreak.scale.set(0.75, 0.75, lerp(0.5, 1.05, p));
+      this.spearStreakMat.color.setHex(0xbfeaff);
+      this.spearStreakMat.opacity = clamp01((p - 0.16) * 2.0) * 0.34;
+
+      this.shockRing.visible = p > 0.72;
+      this.shockRing.position.set(0, 0.96, 0.28);
       this.shockRing.rotation.set(0, 0, 0);
-      this.shockRing.scale.setScalar(0.5 + (p - 0.65) * 6.5);
-      this.shockRingMat.opacity = 0.85;
+      this.shockRing.scale.setScalar(0.35 + (p - 0.72) * 4.5);
+      this.shockRingMat.color.setHex(0xd8f4ff);
+      this.shockRingMat.opacity = 0.62;
 
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '三 · 游龙贯胸';
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '三 · 疾步贯阵';
+      // True dynamic lateral tracking shot flying directly BESIDE sprinting Zhao Yun so EVERY stride + victim ahead read unmistakably!
       this.setCameraLocal(
-        lerp(0.95, 2.55, rush),
-        lerp(0.98, 1.06, rush),
-        lerp(-1.95, -0.55, rush),
-        0.04, 1.02, lerp(1.6, 0.1, rush),
-        lerp(42, 56, rush),
-        p > 0.78 ? 0.12 : 0
+        lerp(3.25, 2.75, rush),
+        lerp(1.16, 1.08, rush),
+        curZ - lerp(1.45, 0.95, p),
+        0.10, 1.04, lerp(curZ - 0.55, 0.25, p * p),
+        lerp(45, 52, rush),
+        p > 0.80 ? 0.09 : 0
       );
     } else if (t < meta.impactEnd) {
       // Shot 4 · 墨血贯穿定格（黑白红水墨冲击帧 1.35s！背部炸出猩红血瀑！）
@@ -1276,9 +1508,9 @@ export class ExecutionCinematicDirector {
       this.shockRing.visible = true;
       this.shockRing.position.set(0, 0.96, -0.25);
       this.shockRing.rotation.set(0, 0, 0);
-      this.shockRing.scale.setScalar(0.8 + easeOutCubic(p) * 4.2);
-      this.shockRingMat.color.setHex(0xff262e);
-      this.shockRingMat.opacity = (1 - p) * 0.75;
+      this.shockRing.scale.setScalar(0.55 + easeOutCubic(p) * 2.2);
+      this.shockRingMat.color.setHex(0xd4141e);
+      this.shockRingMat.opacity = (1 - p) * 0.44;
 
       if (this.shotCaptionEl) this.shotCaptionEl.textContent = '';
       this.setCameraLocal(
@@ -1304,13 +1536,15 @@ export class ExecutionCinematicDirector {
       att.lShoulder.rotation.set(-0.22, 0.12, 0.18);
       att.lElbow.rotation.set(-0.42, 0, 0);
 
-      // Crisp two-beat spear blood-flick (`血振`)!
-      const flick1 = Math.sin(clamp01(seg(p, 0.24, 0.44)) * Math.PI);
-      const flick2 = Math.sin(clamp01(seg(p, 0.48, 0.68)) * Math.PI);
-      const flick = flick1 * 0.75 + flick2 * 1.15;
-      att.rShoulder.rotation.set(-0.42 - flick * 0.35, -0.15 + flick * 0.55, -0.45 - flick * 0.48);
-      att.rElbow.rotation.set(-0.38 + flick * 0.32, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.52 + flick * 0.24, 0, -0.15 - flick * 0.32);
+      // Crisp two-beat inertial spear blood-flick (`振枪甩血`) + damped shaft tremor settle!
+      const flick1 = Math.sin(clamp01(seg(p, 0.24, 0.43)) * Math.PI);
+      const flick2 = Math.sin(clamp01(seg(p, 0.47, 0.65)) * Math.PI);
+      const settleP = seg(p, 0.64, 0.92);
+      const shaftTremor = settleP > 0 && settleP < 1 ? Math.sin(settleP * Math.PI * 6.5) * Math.exp(-settleP * 5.0) * 0.10 : 0;
+      const flick = flick1 * 0.78 + flick2 * 1.18 + shaftTremor;
+      att.rShoulder.rotation.set(-0.42 - flick * 0.36, -0.15 + flick * 0.56, -0.45 - flick * 0.50);
+      att.rElbow.rotation.set(-0.38 + flick * 0.34, 0, 0);
+      att.weapon.root.rotation.set(Math.PI * 0.52 + flick * 0.28, shaftTremor * 0.8, -0.15 - flick * 0.34);
 
       this.cue('chiburi_1', p >= 0.30, () => {
         this.audio.onWhoosh(false);
@@ -1351,187 +1585,447 @@ export class ExecutionCinematicDirector {
     }
   }
 
-  /** 3. 赤焰旋斩（吕布 / 方天画戟 / 宣花大斧） */
+  /** 3. 鬼神灭世 / 赤焰旋斩（吕布 / 方天画戟 — 爆发蹬地腾空 + 惯性旋戟 + 分层猩红旋环收束 + 甩戟背负 + 脸部霸气近景！） */
   private choreographCrimson(t: number, att: HeroCharacterRig, vic: HeroCharacterRig, meta: OugiMeta): void {
-    this.poseVictimKneel(vic, t, 0.12, 0.16); // enemy looks up in terror!
+    this.poseVictimKneel(vic, t, 0.10, 0.16); // enemy looks up in terror!
+    const lHY = (att.profile.heightScale || 1.19) * 1.695;
 
     if (t < 1.45) {
-      const p = smooth(seg(t, 0, 1.45));
-      att.root.position.set(0, 0, 2.85);
-      att.headPivot.rotation.set(lerp(0.18, -0.06, p), 0.12, 0);
-      att.rShoulder.rotation.set(-0.32, -0.18, -0.38);
+      // Shot 1 · 魔神俯瞰 · 蓄势深蹲蹬地
+      const p = seg(t, 0, 1.45);
+      const sp = smooth(p);
+      const crouch = smooth(seg(p, 0.62, 1.0));
+      att.root.position.set(0, -0.26 * crouch, 2.95);
+      att.torsoPivot.rotation.set(0.30 * crouch, -0.14 * crouch, 0);
+      att.headPivot.rotation.set(lerp(0.18, -0.22, sp), 0.12, 0);
+      att.rHip.rotation.set(-0.52 * crouch, 0, -0.18 * crouch);
+      att.lHip.rotation.set(0.32 * crouch, 0, 0.18 * crouch);
+      att.rKnee.rotation.set(0.86 * crouch, 0, 0);
+      att.lKnee.rotation.set(0.74 * crouch, 0, 0);
+      att.rShoulder.rotation.set(lerp(-0.32, 0.35, crouch), -0.18, -0.38);
       att.rElbow.rotation.set(-0.42, 0, 0);
-      att.weapon.root.rotation.set(0.28, 0, 0.14);
-      att.lShoulder.rotation.set(-0.18, 0, 0.28);
+      att.weapon.root.rotation.set(lerp(0.28, 0.72, crouch), 0, 0.14);
+      att.lShoulder.rotation.set(lerp(-0.18, -0.58, crouch), 0, 0.34);
+      att.capePivot.rotation.x = 0.22 + crouch * 0.45 + Math.sin(t * 4.5) * 0.06;
       if (this.shotCaptionEl) this.shotCaptionEl.textContent = '一 · 魔神俯瞰';
-      const lHY = (att.profile.heightScale || 1.19) * 1.695;
-      this.setCameraLocal(lerp(0.72, 0.48, p), lerp(lHY - 0.65, lHY - 0.35, p), lerp(0.85, 1.15, p), 0, lHY - 0.04, 2.85, 36);
+      this.setCameraLocal(
+        lerp(0.74, 0.44, sp),
+        lerp(lHY - 0.62, lHY - 0.36 - crouch * 0.18, sp),
+        lerp(0.88, 1.24, sp),
+        0, lHY - 0.06 - crouch * 0.22, 2.95,
+        lerp(36, 31, sp)
+      );
     } else if (t < 2.55) {
+      // Shot 2 · 爆发腾空 + 重惯性方天画戟旋斩 + 双层猩红金焰旋环（中空不遮挡人物轮廓！）
       const p = seg(t, 1.45, 2.55);
-      this.cue('lu_jump', true, () => { this.audio.onWhoosh(true); this.audio.onDrum(1, 0.58); });
-      const arc = Math.sin(clamp01(p * 0.92) * Math.PI * 0.5);
-      att.root.position.set(0, arc * 3.25, lerp(2.85, 1.25, smooth(p)));
-      att.root.rotation.set(0, Math.PI + p * Math.PI * 2, 0);
-      att.torsoPivot.rotation.set(0.25, 0, 0);
-      att.rShoulder.rotation.set(-2.45, 0, -0.45);
-      att.rElbow.rotation.set(-0.22, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.38, 0, 0);
-      att.lShoulder.rotation.set(-1.95, 0.3, 0.5);
+      this.cue('lu_jump', true, () => { this.audio.onWhoosh(true); this.audio.onDrum(1, 0.68); });
+      const arc = Math.sin(clamp01(p * 0.94) * Math.PI * 0.5);
+      // Launch dust ring on ground at z=2.95
+      this.dustRing.visible = p < 0.48;
+      this.dustRing.position.set(0, 0.05, 2.95);
+      this.dustRing.scale.setScalar(0.6 + easeOutCubic(p * 2.1) * 3.8);
+      this.dustRingMat.opacity = Math.max(0, 1 - p * 2.1) * 0.55;
+
+      // Heavy inertial spinning cadence (accelerates rapidly then hangs briefly at apex!)
+      const spinAngle = Math.PI + (p * 1.15 - 0.15 * Math.sin(p * Math.PI)) * Math.PI * 2.2;
+      att.root.position.set(0, arc * 3.45, lerp(2.95, 1.25, smooth(p)));
+      att.root.rotation.set(0, spinAngle, 0.14 * Math.sin(p * Math.PI));
+      att.torsoPivot.rotation.set(0.28, 0.18 * Math.cos(p * 10), 0);
+      // Dynamic mid-air bent knee martial-god tuck
+      att.rHip.rotation.set(-0.58, 0, -0.14);
+      att.lHip.rotation.set(0.32, 0, 0.14);
+      att.rKnee.rotation.set(0.88, 0, 0);
+      att.lKnee.rotation.set(0.42, 0, 0);
+      att.rShoulder.rotation.set(-2.38 + Math.sin(p * 12) * 0.16, 0, -0.52);
+      att.rElbow.rotation.set(-0.20, 0, 0);
+      // Heavy precession tilt makes 方天画戟 read as a massive weighted steel polearm!
+      att.weapon.root.rotation.set(Math.PI * 0.42, p * 6.5, 0.22 * Math.sin(p * 9));
+      att.lShoulder.rotation.set(-1.85, 0.34, 0.54);
+      att.capePivot.rotation.x = 0.85 + Math.sin(t * 16) * 0.14;
+
+      // Layered hollow crimson & gold energy rings (clean aperture around Lu Bu!)
       this.slashRibbon.visible = true;
-      this.slashRibbon.position.set(0, att.root.position.y + 1.5, att.root.position.z);
+      this.slashRibbon.position.set(0, att.root.position.y + 1.48, att.root.position.z);
       this.slashRibbon.rotation.set(0.32, t * 14, 0.22);
-      this.slashRibbonMat.color.setHex(0xff4c29);
-      this.slashRibbonMat.opacity = 0.85;
+      this.slashRibbonMat.color.setHex(0xff3818);
+      this.slashRibbonMat.opacity = 0.72;
+
+      this.vortexOuter.visible = true;
+      this.vortexOuter.position.set(0, att.root.position.y + 1.32, att.root.position.z);
+      this.vortexOuter.rotation.set(Math.PI * 0.46 + 0.18 * Math.sin(p * 6), 0.16, -t * 11);
+      this.vortexOuter.scale.setScalar(lerp(0.85, 1.38, arc));
+      this.vortexOuterMat.opacity = 0.62 * Math.min(1, p * 4);
+
+      this.vortexInner.visible = true;
+      this.vortexInner.position.set(0, att.root.position.y + 1.52, att.root.position.z);
+      this.vortexInner.rotation.set(Math.PI * 0.54 - 0.15 * Math.cos(p * 7), -0.14, t * 15);
+      this.vortexInner.scale.setScalar(lerp(0.72, 1.16, arc));
+      this.vortexInnerMat.opacity = 0.58 * Math.min(1, p * 4);
+
       if (this.shotCaptionEl) this.shotCaptionEl.textContent = '二 · 腾空旋戟';
-      this.setCameraLocal(2.85 * Math.cos(p * 1.1), 1.15 + arc * 1.4, -1.6 + Math.sin(p) * 1.4, 0, 1.2 + arc * 2.2, 1.5, 48);
+      // Frame ENTIRE leaping Lu Bu silhouette (head, twin pheasant feathers, billowing cape, spinning halberd & both hollow vortex rings!)
+      const midY = att.root.position.y + 1.18;
+      const midZ = att.root.position.z;
+      this.setCameraLocal(
+        4.35 * Math.cos(p * 0.85),
+        midY - 0.45,
+        midZ - 2.65 + Math.sin(p) * 1.1,
+        0, midY + 0.12, midZ,
+        52
+      );
     } else if (t < meta.impactStart) {
-      const p = easeInQuart(seg(t, 2.55, meta.impactStart));
+      // Shot 3 · 猩红涡环收束绞杀 + 裂地天诛急坠！
+      const pRaw = seg(t, 2.55, meta.impactStart);
+      const p = easeInQuart(pRaw);
       this.cue('lu_drop', true, () => this.audio.onWhoosh(true));
-      att.root.position.set(0, lerp(3.25, 0.0, p), lerp(1.25, 1.42, p));
-      att.torsoPivot.rotation.set(lerp(-0.25, 0.48, p), 0, 0);
-      att.rShoulder.rotation.set(lerp(-2.8, -0.78, p), 0.15, -0.15);
+      att.root.position.set(0, lerp(3.45, 0.0, p), lerp(1.25, 1.40, p));
+      att.torsoPivot.rotation.set(lerp(-0.28, 0.52, p), 0, 0);
+      att.rShoulder.rotation.set(lerp(-2.85, -0.78, p), 0.16, -0.14);
       att.weapon.root.rotation.set(Math.PI * 0.58, 0, 0);
+      att.capePivot.rotation.x = 1.05;
+
+      // Constricting crimson ring snaps tight around the kneeling victim right before impact!
+      this.vortexOuter.visible = true;
+      this.vortexOuter.position.set(0, lerp(1.85, 0.95, pRaw), 0.15);
+      this.vortexOuter.rotation.set(Math.PI * 0.5, 0, -t * 16);
+      this.vortexOuter.scale.setScalar(lerp(1.95, 0.42, easeOutCubic(pRaw)));
+      this.vortexOuterMat.opacity = 0.78;
+      this.vortexInner.visible = true;
+      this.vortexInner.position.set(0, lerp(1.55, 0.92, pRaw), 0.15);
+      this.vortexInner.rotation.set(Math.PI * 0.5, 0, t * 20);
+      this.vortexInner.scale.setScalar(lerp(1.45, 0.30, easeOutCubic(pRaw)));
+      this.vortexInnerMat.opacity = 0.72;
+      this.slashRibbon.visible = false;
+
       if (this.shotCaptionEl) this.shotCaptionEl.textContent = '三 · 裂地天诛';
-      this.setCameraLocal(2.35, lerp(2.2, 0.92, p), 0.35, 0, lerp(1.9, 0.8, p), 0.5, 52, p * 0.12);
+      this.setCameraLocal(2.42, lerp(2.25, 0.94, p), 0.32, 0, lerp(1.92, 0.85, p), 0.48, 51, p * 0.12);
     } else if (t < meta.impactEnd) {
+      // Shot 4 · 鬼神断灭（GPU 选择性猩红定格 + 红环炸裂！）
       const p = seg(t, meta.impactStart, meta.impactEnd);
       this.cue('impact', true, () => {
         this.audio.onInkSlash();
-        this.audio.onSteelRing(520);
-        this.audio.onDrum(3, 0.85);
+        this.audio.onSteelRing(480);
+        this.audio.onDrum(3, 0.88);
         this.triggerImpactFrameVfx(meta);
-        this.spawnBloodBurst(new THREE.Vector3(0, 1.1, 0), new THREE.Vector3(0, 1, -0.3).normalize(), 36, 5.4, 3.2, 5.8);
+        this.spawnBloodBurst(new THREE.Vector3(0, 1.12, 0), new THREE.Vector3(0, 1, -0.32).normalize(), 38, 5.6, 3.2, 5.8);
         if (this.severedHeadGroup && this.isKill) {
           this.headDetached = true;
           vic.headPivot.visible = false;
           this.severedHeadGroup.visible = true;
           this.severedHeadGroup.position.set(0, 1.28, 0);
-          this.headVel.set(-0.65, 2.8, -1.1);
-          this.headSpin.set(6.2, -3.1, 4.4);
+          this.headVel.set(-0.68, 2.85, -1.12);
+          this.headSpin.set(6.4, -3.2, 4.6);
         }
       });
-      att.root.position.set(0, -0.14, 1.38);
-      att.torsoPivot.rotation.set(0.45, 0.22, 0);
+      att.root.position.set(0, -0.15, 1.38);
+      att.torsoPivot.rotation.set(0.46, 0.22, 0);
       att.rShoulder.rotation.set(-0.82, 0.2, -0.12);
       att.weapon.root.rotation.set(Math.PI * 0.62, 0, 0);
       this.shockRing.visible = true;
-      this.shockRing.position.set(0, 0.08, 0.25);
+      this.shockRing.position.set(0, 0.10, 0.22);
       this.shockRing.rotation.set(-Math.PI * 0.5, 0, 0);
-      this.shockRing.scale.setScalar(0.8 + easeOutCubic(p) * 5.6);
-      this.shockRingMat.color.setHex(0xff381c);
-      this.shockRingMat.opacity = (1 - p) * 0.85;
+      this.shockRing.scale.setScalar(0.65 + easeOutCubic(p) * 5.8);
+      this.shockRingMat.color.setHex(0xff2c18);
+      this.shockRingMat.opacity = (1 - p) * 0.84;
+      // Shattering ring expands outward in slow-mo!
+      this.vortexOuter.visible = true;
+      this.vortexOuter.position.set(0, 0.92, 0.15);
+      this.vortexOuter.rotation.set(Math.PI * 0.48, 0.12, p * 4);
+      this.vortexOuter.scale.setScalar(0.45 + easeOutCubic(p) * 3.4);
+      this.vortexOuterMat.opacity = (1 - p) * 0.72;
       this.slashRibbon.visible = false;
       if (this.shotCaptionEl) this.shotCaptionEl.textContent = '';
-      this.setCameraLocal(2.4, 0.95, -0.85, 0, 0.95, 0.35, lerp(44, 35, p), p < 0.2 ? 0.18 * (1 - p / 0.2) : 0);
+      this.setCameraLocal(2.42, 0.96, -0.88, 0, 0.98, 0.36, lerp(44, 35, p), p < 0.2 ? 0.18 * (1 - p / 0.2) : 0);
     } else {
-      const p = smooth(seg(t, meta.impactEnd, meta.cardStart));
+      // Shot 5 · 甩戟背负 · 无双近景（吕布新标志性收尾：惯性甩戟 → 斜背于身后沉肩顿响 → 镜头急推赤眸雉翎霸气特写！）
+      const pRaw = seg(t, meta.impactEnd, meta.cardStart);
       this.shockRing.visible = false;
       if (this.isKill) {
-        this.poseVictimCollapse(vic, clamp01(p * 1.5), -1);
+        this.poseVictimCollapse(vic, clamp01(pRaw * 1.45), -1);
       } else {
         this.poseVictimKneel(vic, t, 0.55, 0.42);
       }
-      att.root.position.set(0, 0, lerp(1.38, 0.95, p));
-      att.torsoPivot.rotation.set(lerp(0.42, -0.06, p), lerp(0.22, -0.18, p), 0);
-      att.headPivot.rotation.set(-0.10, 0.22, 0);
-      att.rShoulder.rotation.set(lerp(-0.82, -0.45, p), 0, -0.42);
-      att.weapon.root.rotation.set(lerp(Math.PI * 0.6, 0.22, p), 0, 0.18);
-      att.lShoulder.rotation.set(-0.22, 0, 0.55);
-      att.lElbow.rotation.set(-0.95, 0, 0);
-      if (this.shotCaptionEl && t < meta.cardStart) this.shotCaptionEl.textContent = '四 · 戟指苍穹';
-      this.setCameraLocal(-0.85, lerp(1.02, 1.24, p), lerp(-0.95, -0.68, p), 0, 1.48, 1.0, lerp(39, 32, p));
+      const rise = smooth(seg(pRaw, 0.0, 0.28));
+      const twirl = seg(pRaw, 0.12, 0.44);
+      const sling = smooth(seg(pRaw, 0.36, 0.66));
+      // Subtle damped metallic recoil bounce when heavy halberd settles across back armor!
+      const settleT = seg(pRaw, 0.64, 0.90);
+      const settleBump = settleT > 0 && settleT < 1 ? Math.sin(settleT * Math.PI * 2.5) * Math.exp(-settleT * 4.2) * 0.09 : 0;
+
+      this.cue('lu_twirl', pRaw >= 0.16, () => {
+        this.audio.onWhoosh(false);
+        this.audio.onSteelRing(620);
+      });
+      this.cue('lu_sling_clank', pRaw >= 0.64, () => {
+        this.audio.onSteelRing(340);
+        this.audio.onDrum(1, 0.46);
+      });
+
+      att.root.position.set(0, -0.02 * Math.abs(settleBump), lerp(1.38, 0.88, rise));
+      att.torsoPivot.rotation.set(
+        lerp(0.42, -0.08, rise) + settleBump * 0.45,
+        lerp(0.24, -0.22, smooth(seg(pRaw, 0.0, 0.55))),
+        settleBump * 0.35
+      );
+      att.headPivot.rotation.set(lerp(0.10, -0.06, sling), lerp(-0.12, 0.22, sling), 0);
+      att.capePivot.rotation.x = 0.22 + (1 - sling) * 0.34 + Math.sin(t * 3.8) * 0.05;
+
+      if (pRaw < 0.38) {
+        // Inertial whipping flourish off right side!
+        const sw = smooth(clamp01(twirl));
+        att.rShoulder.rotation.set(lerp(-0.82, -2.05, sw), lerp(0.2, -0.55, sw), lerp(-0.12, -0.78, sw));
+        att.rElbow.rotation.set(lerp(-0.22, -0.55, sw), 0, 0);
+        att.weapon.root.rotation.set(Math.PI * 0.58 + sw * Math.PI * 1.15, sw * 0.8, 0.24);
+      } else {
+        // Sling 方天画戟 diagonally behind right shoulder across back, heavy crescents framing his silhouette!
+        att.rShoulder.rotation.set(lerp(-2.05, -2.42, sling) + settleBump, -0.45, lerp(-0.78, -0.26, sling));
+        att.rElbow.rotation.set(lerp(-0.55, -1.62, sling), 0.18, -0.24);
+        att.weapon.root.rotation.set(lerp(Math.PI * 1.73, Math.PI * 1.18, sling), 0.35, lerp(0.24, -0.62, sling));
+      }
+      att.lShoulder.rotation.set(-0.22, 0.12, 0.48);
+      att.lElbow.rotation.set(-0.92, 0, 0);
+
+      if (this.shotCaptionEl && t < meta.cardStart) this.shotCaptionEl.textContent = '四 · 甩戟背负';
+      // Push from low 3/4 wide into fierce tight close-up on Lu Bu's glowing crimson eyes, helmet & twin pheasant feathers!
+      const push = smooth(seg(pRaw, 0.42, 0.98));
+      this.setCameraLocal(
+        lerp(-0.98, -0.36, push),
+        lerp(1.12, lHY - 0.14, push),
+        lerp(-1.25, -0.42, push),
+        0.02, lerp(1.42, lHY - 0.08, push), lerp(1.02, 0.88, rise),
+        lerp(41, 26, push)
+      );
     }
   }
 
-  /** 4. 霸王裂空（汉剑 / 环首刀 / 全部 53 把自定义 swordsmith 神兵通用！） */
+  /**
+   * 4. 张飞·当阳震天 / 霸王裂空（丈八蛇矛 / 全部自定义神兵）：
+   * 虎视握矛 → 当阳喝断声浪怒吼（三道立体金色声波环！）→ 双重重劈放出两道 3D 立体鎏金月牙波 → 猩红定格 → 扛矛于肩·横眉怒目近景！
+   */
   private choreographOverlord(t: number, att: HeroCharacterRig, vic: HeroCharacterRig, meta: OugiMeta): void {
-    this.poseVictimKneel(vic, t, 0.32, 0.22);
+    const ovHY = (att.profile.heightScale || 1.16) * 1.695;
+    const isZhangFei = att.profile.id === 'zhangfei' || att.profile.weapon === 'serpent_spear';
 
-    if (t < 1.50) {
-      const p = smooth(seg(t, 0, 1.50));
-      att.root.position.set(0, 0, 4.4);
-      att.torsoPivot.rotation.set(0.08, -0.45, 0);
-      att.headPivot.rotation.set(0.02, 0.42, 0);
-      att.rShoulder.rotation.set(-0.45, -0.35, -0.52);
-      att.rElbow.rotation.set(-0.52, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.42, 0, -0.18);
-      att.lShoulder.rotation.set(-0.45, 0.25, 0.25);
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '一 · 执刃对峙';
-      this.setCameraLocal(lerp(0.85, 0.62, p), 1.06, lerp(-1.85, -1.55, p), 0, 1.25, 3.6, 38);
-    } else if (t < 2.45) {
-      // Close-up across your ACTUAL custom swordsmith blade to the hero's face!
-      const p = smooth(seg(t, 1.50, 2.45));
-      this.cue('ov_glint', true, () => this.audio.onSteelRing(760));
-      att.root.position.set(0, -0.06, 4.4);
-      att.torsoPivot.rotation.set(0.06, -0.18, 0);
-      att.rShoulder.rotation.set(-1.12, 0.42, -0.22);
-      att.rElbow.rotation.set(-0.62, 0, 0);
-      att.weapon.root.rotation.set(0.28, 0.2, 0.32);
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '二 · 剑脊映眸';
-      const ovHY = (att.profile.heightScale || 1.12) * 1.695;
-      this.setCameraLocal(lerp(-0.56, -0.34, p), ovHY - 0.08, lerp(2.75, 3.02, p), 0.02, ovHY - 0.10, 4.4, 31);
+    if (t < 1.15) {
+      // Shot 1 · 虎视握矛（宽肩低桩、双手死握蛇矛、猛兽压境！）
+      this.poseVictimKneel(vic, t, 0.28, 0.24);
+      const p = smooth(seg(t, 0, 1.15));
+      att.root.position.set(0, -0.12 * p, 4.35);
+      att.torsoPivot.rotation.set(0.18 * p, -0.36 * p, 0);
+      att.headPivot.rotation.set(-0.08 * p, 0.34 * p, 0);
+      att.rHip.rotation.set(-0.36 * p, 0, -0.24 * p);
+      att.lHip.rotation.set(0.32 * p, 0, 0.24 * p);
+      att.rKnee.rotation.set(0.48 * p, 0, 0);
+      att.lKnee.rotation.set(0.42 * p, 0, 0);
+      att.rShoulder.rotation.set(-0.48, -0.32, -0.58);
+      att.rElbow.rotation.set(-0.56, 0, 0);
+      att.weapon.root.rotation.set(Math.PI * 0.44, 0, -0.22);
+      att.lShoulder.rotation.set(-0.72, 0.42, 0.26);
+      att.lElbow.rotation.set(-0.68, 0, 0);
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = isZhangFei ? '一 · 虎视握矛' : '一 · 执刃对峙';
+      this.setCameraLocal(lerp(0.95, 0.58, p), 1.02, lerp(-1.82, -1.48, p), 0, 1.28, 3.65, lerp(40, 36, p));
+    } else if (t < 2.15) {
+      // Shot 2 · 当阳震吼（仰天怒啸 + 三重立体声波震荡环 + 敌将骇然震颤！）
+      const p = seg(t, 1.15, 2.15);
+      const swell = Math.sin(clamp01(p * 1.2) * Math.PI * 0.5);
+      this.cue('zf_roar', true, () => { this.audio.onDrum(2, 0.78); this.audio.onWhoosh(true); });
+      // Enemy recoils backward from the sheer acoustic shockwave!
+      this.poseVictimKneel(vic, t, 0.65, 0.55);
+      vic.torsoPivot.rotation.x = -0.18 - swell * 0.28 + Math.sin(t * 28) * 0.04;
+
+      att.root.position.set(0, -0.14, 4.35);
+      att.torsoPivot.rotation.set(lerp(0.22, -0.24, swell), 0, 0);
+      att.headPivot.rotation.set(lerp(0.06, -0.28, swell), Math.sin(t * 24) * 0.03, 0);
+      att.rHip.rotation.set(-0.38, 0, -0.28);
+      att.lHip.rotation.set(0.34, 0, 0.28);
+      att.rKnee.rotation.set(0.52, 0, 0);
+      att.lKnee.rotation.set(0.46, 0, 0);
+      // Throws arms & serpent spear wide open in raw unstoppable roar!
+      att.rShoulder.rotation.set(-0.62, -0.58, -0.92);
+      att.rElbow.rotation.set(-0.42, 0, 0);
+      att.weapon.root.rotation.set(Math.PI * 0.34, 0, -0.18);
+      att.lShoulder.rotation.set(-0.78, 0.42, 0.88);
+      att.lElbow.rotation.set(-0.76, 0, 0);
+      att.capePivot.rotation.x = 0.72 + Math.sin(t * 22) * 0.14;
+
+      // 3 staggered concentric acoustic shockwave rings rippling out toward the enemy!
+      for (let i = 0; i < this.roarRings.length; i++) {
+        const rp = (p * 1.45 - i * 0.26);
+        const rr = this.roarRings[i];
+        if (rp > 0 && rp < 1) {
+          rr.mesh.visible = true;
+          rr.mesh.position.set(0, ovHY - 0.12, lerp(4.05, 1.35, rp));
+          rr.mesh.scale.setScalar(0.42 + easeOutCubic(rp) * 3.2);
+          rr.mat.opacity = Math.sin(rp * Math.PI) * 0.72;
+        }
+      }
+      this.dustRing.visible = true;
+      this.dustRing.position.set(0, 0.05, 4.35);
+      this.dustRing.scale.setScalar(0.8 + easeOutCubic(p) * 3.4);
+      this.dustRingMat.opacity = (1 - p) * 0.46;
+
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = isZhangFei ? '二 · 当阳震吼' : '二 · 霸气震岳';
+      // Dynamic 3/4 side-front angle showing Zhang Fei roaring AND all 3 concentric golden acoustic shockwave rings rippling forward!
+      this.setCameraLocal(
+        lerp(-2.25, -2.55, swell),
+        ovHY - 0.22,
+        lerp(1.65, 1.35, swell),
+        0, ovHY - 0.16, 3.35,
+        lerp(42, 46, swell),
+        0.045 * Math.sin(p * Math.PI)
+      );
     } else if (t < meta.impactStart) {
-      const p = seg(t, 2.45, meta.impactStart);
-      const dash = easeInQuart(clamp01(p * 1.15));
-      this.cue('ov_whoosh', true, () => this.audio.onWhoosh(true));
-      att.root.position.set(lerp(0, -0.58, dash), -0.12, lerp(4.4, -1.85, dash));
-      att.torsoPivot.rotation.set(0.32, lerp(-0.85, 1.15, dash), 0);
-      att.rShoulder.rotation.set(-1.05, lerp(-1.0, 1.35, dash), -1.18);
-      att.weapon.root.rotation.set(Math.PI * 0.5, 0, 0);
-      this.slashRibbon.visible = p > 0.25;
-      this.slashRibbon.position.set(0, 1.15, 0.1);
-      this.slashRibbon.rotation.set(0.35, lerp(1.5, -0.9, p), -0.45);
-      this.slashRibbonMat.color.setHex(0xffc94d);
-      this.slashRibbonMat.opacity = Math.sin(p * Math.PI) * 0.95;
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '三 · 居合裂空';
-      this.setCameraLocal(lerp(2.6, 2.1, dash), 1.22, lerp(0.8, -0.8, dash), 0, 1.12, 0, 50, p > 0.72 ? 0.12 : 0);
+      // Shot 3 · 重劈双波（连续两记沉重蛇矛横斩，实体放出两道分层 3D 鎏金月牙气浪呼啸冲杀！）
+      this.poseVictimKneel(vic, t, 0.45, 0.35);
+      const p = seg(t, 2.15, meta.impactStart);
+      const s1 = smooth(seg(p, 0.02, 0.44)); // Wave 1 sweep (right -> left)
+      const s2 = smooth(seg(p, 0.46, 0.88)); // Wave 2 sweep (left -> right, stepping forward!)
+      this.cue('zf_wave1', p >= 0.10, () => { this.audio.onWhoosh(true); this.audio.onDrum(1, 0.64); });
+      this.cue('zf_wave2', p >= 0.50, () => { this.audio.onWhoosh(true); this.audio.onSteelRing(540); this.audio.onDrum(2, 0.72); });
+
+      const stepZ = lerp(4.35, 2.65, smooth(p));
+      att.root.position.set(0, -0.14, stepZ);
+      att.rHip.rotation.set(-0.46, 0, -0.22);
+      att.lHip.rotation.set(0.48, 0, 0.22);
+      att.rKnee.rotation.set(0.58, 0, 0);
+      att.lKnee.rotation.set(0.42, 0, 0);
+
+      if (p < 0.46) {
+        att.torsoPivot.rotation.set(0.24, lerp(-0.98, 1.05, s1), -0.08);
+        att.headPivot.rotation.set(-0.08, lerp(0.82, -0.82, s1), 0);
+        att.rShoulder.rotation.set(-1.12, lerp(-0.92, 1.24, s1), -1.26);
+        att.lShoulder.rotation.set(-0.88, 0.55, 0.42);
+        att.weapon.root.rotation.set(Math.PI * 0.52, 0, -0.16);
+      } else {
+        att.torsoPivot.rotation.set(0.28, lerp(1.05, -1.08, s2), 0.10);
+        att.headPivot.rotation.set(-0.10, lerp(-0.82, 0.86, s2), 0);
+        att.rShoulder.rotation.set(-1.18, lerp(1.24, -1.08, s2), -1.32);
+        att.lShoulder.rotation.set(-0.92, -0.35, 0.52);
+        att.weapon.root.rotation.set(Math.PI * 0.48, 0, 0.20);
+      }
+
+      // Launch TWO sculpted 3D forward-bowed tapered golden crescent moon-waves racing from Zhang Fei's spear straight at the enemy!
+      const w1p = seg(p, 0.12, 0.94);
+      if (w1p > 0 && w1p < 1) {
+        const w1 = this.twinWaves[0];
+        w1.group.visible = true;
+        w1.group.position.set(lerp(0.18, -0.05, w1p), 1.24, lerp(3.15, 0.35, easeOutCubic(w1p)));
+        w1.group.rotation.set(0.06, 0, 0.26); // sleek sweeping golden crescent (slightly angled!)
+        w1.group.scale.set(0.82 + w1p * 0.42, 1.0, 0.85 + w1p * 0.38);
+        const op1 = Math.min(1, w1p * 5) * Math.min(1, (1 - w1p) * 4);
+        w1.coreMat.opacity = 0.88 * op1;
+        w1.auraMat.opacity = 0.48 * op1;
+      }
+      const w2p = seg(p, 0.42, 1.0);
+      if (w2p > 0) {
+        const w2 = this.twinWaves[1];
+        w2.group.visible = true;
+        w2.group.position.set(lerp(-0.18, 0.04, w2p), 1.02, lerp(2.75, 0.65, easeOutCubic(w2p)));
+        w2.group.rotation.set(-0.06, 0, -0.28); // opposing second golden crescent wave!
+        w2.group.scale.set(0.86 + w2p * 0.46, 1.0, 0.88 + w2p * 0.40);
+        const op2 = Math.min(1, w2p * 5);
+        w2.coreMat.opacity = 0.92 * op2;
+        w2.auraMat.opacity = 0.52 * op2;
+      }
+
+      this.dustRing.visible = true;
+      this.dustRing.position.set(0, 0.05, stepZ);
+      this.dustRing.scale.setScalar(0.85 + ((p * 2) % 1) * 1.9);
+      this.dustRingMat.opacity = (1 - ((p * 2) % 1)) * 0.28;
+
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = isZhangFei ? '三 · 双波裂地' : '三 · 双浪裂空';
+      // Elevated dynamic 3/4 wide shot showcasing BOTH Zhang Fei's sweep, BOTH curved golden crescents, and the kneeling target!
+      this.setCameraLocal(
+        lerp(3.65, 3.15, p),
+        lerp(2.15, 1.88, p),
+        lerp(2.15, 0.95, p),
+        0, 1.12, lerp(1.85, 1.25, p),
+        lerp(47, 50, p),
+        p > 0.78 ? 0.08 : 0
+      );
     } else if (t < meta.impactEnd) {
+      // Shot 4 · 震天破阵（双波交汇轰击 + GPU 选择性猩红定格！）
       const p = seg(t, meta.impactStart, meta.impactEnd);
       this.cue('impact', true, () => {
         this.audio.onInkSlash();
-        this.audio.onSteelRing(820);
-        this.audio.onDrum(2, 0.78);
+        this.audio.onSteelRing(460);
+        this.audio.onDrum(3, 0.90);
         this.triggerImpactFrameVfx(meta);
-        this.spawnBloodBurst(new THREE.Vector3(0, 1.22, 0), new THREE.Vector3(-0.35, 0.85, -0.3).normalize(), 32, 4.9, 2.9, 5.2);
+        this.spawnBloodBurst(new THREE.Vector3(0, 1.22, 0), new THREE.Vector3(-0.25, 0.88, -0.45).normalize(), 36, 5.4, 3.1, 5.5);
         if (this.severedHeadGroup && this.isKill) {
           this.headDetached = true;
           vic.headPivot.visible = false;
           this.severedHeadGroup.visible = true;
           this.severedHeadGroup.position.set(0, 1.32, 0);
-          this.headVel.set(0.82, 2.4, -0.65);
-          this.headSpin.set(4.8, 3.2, -5.1);
+          this.headVel.set(0.75, 2.6, -1.05);
+          this.headSpin.set(5.2, 3.4, -5.0);
         }
       });
-      att.root.position.set(-0.58, -0.06, -2.05);
-      att.torsoPivot.rotation.set(0.14, 0.85, 0);
-      att.rShoulder.rotation.set(-0.65, 1.15, -0.85);
-      this.slashRibbon.visible = true;
-      this.slashRibbon.rotation.set(0.35, -0.85, -0.45);
-      this.slashRibbonMat.color.setHex(0xff3322);
-      this.slashRibbonMat.opacity = (1 - p) * 0.88;
-      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '';
-      this.setCameraLocal(2.35, 1.12, -0.75, -0.1, 1.02, -0.45, lerp(41, 34, p), p < 0.18 ? 0.15 : 0);
-    } else {
-      const p = smooth(seg(t, meta.impactEnd, meta.cardStart));
-      this.slashRibbon.visible = false;
-      if (this.isKill) {
-        this.poseVictimCollapse(vic, seg(p, 0.15, 0.78), 1);
-      } else {
-        this.poseVictimKneel(vic, t, 0.52, 0.40);
+      att.root.position.set(-0.22, -0.12, 2.35);
+      att.torsoPivot.rotation.set(0.24, -0.95, 0.08);
+      att.rShoulder.rotation.set(-1.12, -1.02, -1.26);
+      att.weapon.root.rotation.set(Math.PI * 0.5, 0, 0.18);
+      // Both crescent waves cross-shatter right around the target!
+      for (let i = 0; i < 2; i++) {
+        const w = this.twinWaves[i];
+        w.group.visible = true;
+        w.group.position.set(0, 1.18, -0.15 - p * 0.9);
+        w.group.rotation.set(0, 0, i === 0 ? 0.42 : -0.42);
+        w.group.scale.setScalar(1.35 + easeOutCubic(p) * 1.45);
+        w.coreMat.opacity = (1 - p) * 0.88;
+        w.auraMat.opacity = (1 - p) * 0.65;
       }
-      att.root.position.set(-0.35, 0, -2.15);
-      att.root.rotation.set(0, Math.PI * 1.12, 0);
-      att.headPivot.rotation.set(0.04, 0.35, 0);
-      const flick = Math.sin(clamp01(seg(p, 0.25, 0.55)) * Math.PI);
-      att.rShoulder.rotation.set(-0.32, flick * 0.48, -0.45 - flick * 0.45);
-      att.rElbow.rotation.set(-0.35, 0, 0);
-      att.weapon.root.rotation.set(Math.PI * 0.58, 0, -0.25);
-      this.cue('ov_flick', p >= 0.35, () => {
-        this.audio.onSteelRing(1040);
-        this.spawnBloodBurst(new THREE.Vector3(-0.95, 0.88, -2.45), new THREE.Vector3(-0.85, -0.2, -0.4).normalize(), 16, 4.0, 1.3, 9.5);
+      this.shockRing.visible = true;
+      this.shockRing.position.set(0, 0.10, 0.0);
+      this.shockRing.rotation.set(-Math.PI * 0.5, 0, 0);
+      this.shockRing.scale.setScalar(0.8 + easeOutCubic(p) * 5.2);
+      this.shockRingMat.color.setHex(0xffb830);
+      this.shockRingMat.opacity = (1 - p) * 0.82;
+      if (this.shotCaptionEl) this.shotCaptionEl.textContent = '';
+      this.setCameraLocal(2.45, 1.10, -0.82, 0, 1.08, 0.15, lerp(43, 35, p), p < 0.22 ? 0.18 * (1 - p / 0.22) : 0);
+    } else {
+      // Shot 5 · 扛矛怒视（张飞独有标志性收尾！甩起丈八蛇矛重重扛上右肩，左手叉腰，仰拍怒目霸气近景！）
+      const pRaw = seg(t, meta.impactEnd, meta.cardStart);
+      this.shockRing.visible = false;
+      if (this.isKill) {
+        this.poseVictimCollapse(vic, seg(pRaw, 0.08, 0.65), -1);
+      } else {
+        this.poseVictimKneel(vic, t, 0.56, 0.44);
+      }
+      const hoist = smooth(seg(pRaw, 0.05, 0.52));
+      const bumpT = seg(pRaw, 0.50, 0.78);
+      const shoulderBump = bumpT > 0 && bumpT < 1 ? Math.sin(bumpT * Math.PI * 2.2) * Math.exp(-bumpT * 4.5) * 0.08 : 0;
+      this.cue('zf_shoulder_thud', pRaw >= 0.50, () => {
+        this.audio.onSteelRing(310);
+        this.audio.onDrum(1, 0.52);
       });
-      if (this.shotCaptionEl && t < meta.cardStart) this.shotCaptionEl.textContent = '四 · 振刃归势';
-      this.setCameraLocal(lerp(0.65, 0.45, p), 1.34, lerp(-3.85, -3.55, p), -0.22, 1.24, -1.65, lerp(36, 31, p));
+
+      att.root.position.set(0, -0.02 * Math.abs(shoulderBump), lerp(2.35, 1.65, smooth(seg(pRaw, 0, 0.45))));
+      att.root.rotation.set(0, Math.PI * 0.94, 0);
+      att.torsoPivot.rotation.set(lerp(0.22, -0.10, hoist) + shoulderBump * 0.4, lerp(-0.65, -0.16, hoist), shoulderBump * 0.5);
+      att.headPivot.rotation.set(-0.08, 0.20, -0.04);
+      att.rHip.rotation.set(-0.18, 0, -0.18);
+      att.lHip.rotation.set(0.14, 0, 0.18);
+      att.rKnee.rotation.set(0.18, 0, 0);
+      att.lKnee.rotation.set(0.14, 0, 0);
+      // Right hand lifts & rests massive serpent spear comfortably across right shoulder!
+      att.rShoulder.rotation.set(lerp(-1.10, -1.48, hoist) + shoulderBump, lerp(-0.85, 0.14, hoist), lerp(-1.15, -0.32, hoist));
+      att.rElbow.rotation.set(lerp(-0.22, -1.28, hoist), 0.12, -0.16);
+      att.weapon.root.rotation.set(lerp(Math.PI * 0.50, Math.PI * 0.92, hoist), 0.12, lerp(0.18, -0.14, hoist));
+      // Left fist planted boldly on hip (叉腰豪迈势！)
+      att.lShoulder.rotation.set(0.18, 0.15, 0.62);
+      att.lElbow.rotation.set(-1.32, -0.18, -0.36);
+
+      if (this.shotCaptionEl && t < meta.cardStart) this.shotCaptionEl.textContent = isZhangFei ? '四 · 扛矛怒目' : '四 · 扛刃傲视';
+      // Keep serpent spear draped clearly across right shoulder + fierce glared face in frame!
+      const push = smooth(seg(pRaw, 0.32, 0.96));
+      this.setCameraLocal(
+        lerp(-1.18, -0.78, push),
+        lerp(1.26, ovHY - 0.18, push),
+        lerp(-0.65, -0.18, push),
+        0.08, lerp(1.42, ovHY - 0.12, push), lerp(2.05, 1.65, smooth(seg(pRaw, 0, 0.45))),
+        lerp(42, 35, push)
+      );
     }
   }
 
@@ -1613,10 +2107,15 @@ export class ExecutionCinematicDirector {
       ctx.restore();
     }
 
-    // Clear blunt impact strokes immediately once impact freeze-frame ends so Shot 5 stays razor-clean!
+    // Clear blunt impact strokes immediately once impact freeze-frame ends so Shot 5 stays razor-clean
+    // AND hide the full-screen 2D canvas whenever empty (zero GPU compositor blend overhead & zero stale tile flicker!).
     if (!inImpact && t < meta.cardStart) {
       this.inkStrokes = [];
       this.inkSplashes = this.inkSplashes.filter((sp) => sp.isGold);
+      cv.style.visibility = this.inkSplashes.length > 0 ? 'visible' : 'hidden';
+      if (this.inkSplashes.length === 0) return;
+    } else {
+      cv.style.visibility = 'visible';
     }
 
     // Tapered calligraphic dry-brush blade-slash strokes (razor-pointed diamond curves!)
@@ -1697,8 +2196,17 @@ export class ExecutionCinematicDirector {
     this.slashRibbon.visible = false;
     this.shockRing.visible = false;
     this.spearStreak.visible = false;
+    this.hideOptionalStageVfx();
+    this.onSetKurosawa?.(0);
+    if (this.ctx && this.canvasEl) this.ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
+    this.inkStrokes = [];
+    this.inkSplashes = [];
     this.stageBackdropMat.opacity = 0;
-    this.crimsonLight.intensity = 0;
+    if (this.onDriveLight) {
+      this.onDriveLight(0, 0, -100, 0, 0xffe4bc, 0, 14);
+      this.onDriveLight(1, 0, -100, 0, 0xd9f2ff, 0, 14);
+      this.onDriveLight(2, 0, -100, 0, 0xff2b22, 0, 14);
+    }
     for (const d of this.bloodDrops) {
       d.active = false;
       d.mesh.visible = false;
@@ -1753,8 +2261,12 @@ export class ExecutionCinematicDirector {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
           m.geometry?.dispose();
-          if (Array.isArray(m.material)) m.material.forEach((mt) => mt.dispose());
-          else (m.material as THREE.Material)?.dispose();
+          const dropPrivateMat = (mt: THREE.Material | undefined) => {
+            if (!mt || mt === this.mats.brightGold || mt === this.mats.crimsonSilk) return;
+            mt.dispose();
+          };
+          if (Array.isArray(m.material)) m.material.forEach(dropPrivateMat);
+          else dropPrivateMat(m.material as THREE.Material);
         }
       });
       this.severedHeadGroup = null;

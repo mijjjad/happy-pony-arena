@@ -194,14 +194,35 @@ assert.strictEqual(BATTLE_DEFS.changban.foeSquads.length, 8);
 console.log(`✓ Historical Changban (208 AD) extreme 20-rider rear-guard vs 8 Tiger-Leopard squads verified`);
 console.log(`✓ All 6 campaigns, 5 roles, 6 stratagems, 14 heroes, 9 weapons & ${swIds.size} swordsmith assets linked validly`);
 
-// Verify every voice clip referenced by voiceDirector.ts exists as a valid non-empty MP3 under public/voice/changban/
+// Verify every voice clip referenced by voiceDirector.ts exists as a valid non-empty MP3 under its character pack!
 const vdSrc = fs.readFileSync(path.resolve('src/audio/voiceDirector.ts'), 'utf8');
-const clipIds = new Set([...vdSrc.matchAll(/C\('([a-z0-9_]+)'/g)].map((m) => m[1]));
-assert.ok(clipIds.size >= 100, `Expected >=100 curated voice clips, got ${clipIds.size}`);
-for (const cid of clipIds) {
+const cbClipIds = new Set([...vdSrc.matchAll(/\bC\('([a-z0-9_]+)'/g)].map((m) => m[1]));
+const gyClipIds = new Set([...vdSrc.matchAll(/\bCGY\('([a-z0-9_]+)'/g)].map((m) => m[1]));
+assert.ok(cbClipIds.size >= 100, `Expected >=100 changban/zhaoyun voice clips, got ${cbClipIds.size}`);
+assert.ok(gyClipIds.size >= 60, `Expected >=60 guanyu voice clips, got ${gyClipIds.size}`);
+for (const cid of cbClipIds) {
   const fp = path.resolve('public/voice/changban', `${cid}.mp3`);
-  assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1500, `Missing/empty voice clip: ${fp}`);
+  assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1500, `Missing/empty changban clip: ${fp}`);
 }
-console.log(`✓ All ${clipIds.size} active voice clips verified in public/voice/changban/*.mp3`);
+for (const cid of gyClipIds) {
+  const fp = path.resolve('public/voice/guanyu', `${cid}.mp3`);
+  assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1200, `Missing/empty guanyu clip: ${fp}`);
+}
+const nhSrc = fs.readFileSync(path.resolve('src/audio/newHeroVoicePacks.ts'), 'utf8');
+const nhMatches = [...nhSrc.matchAll(/\bmk\('([a-z0-9_]+)',\s*'[^']+',\s*'(lubu|zhangfei|zhangliao)'/g)];
+const nhCounts = { lubu: 0, zhangfei: 0, zhangliao: 0 };
+for (const m of nhMatches) {
+  const [, cid, pack] = m;
+  nhCounts[pack]++;
+  const fp = path.resolve('public/voice', pack, `${cid}.mp3`);
+  assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1200, `Missing/empty ${pack} clip: ${fp}`);
+}
+assert.ok(nhCounts.lubu >= 70 && nhCounts.zhangfei >= 50 && nhCounts.zhangliao >= 70, `Unexpected new pack counts: ${JSON.stringify(nhCounts)}`);
+const grandTotal = cbClipIds.size + gyClipIds.size + nhCounts.lubu + nhCounts.zhangfei + nhCounts.zhangliao;
+console.log(
+  `✓ All ${cbClipIds.size} Changban (赵云/夏侯惇/许褚) + ${gyClipIds.size} Guan Yu (关羽) + ` +
+    `${nhCounts.lubu} Lu Bu (吕布) + ${nhCounts.zhangfei} Zhang Fei (张飞) + ${nhCounts.zhangliao} Zhang Liao (张辽) = ` +
+    `${grandTotal} spatial voice clips verified!`
+);
 
 console.log('\nPASS: All Three Kingdoms tactical, AI, and catalog integrity checks succeeded!');
