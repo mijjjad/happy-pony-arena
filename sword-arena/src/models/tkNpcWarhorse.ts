@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TKMaterialBank } from '../scene/tkMaterials.ts';
 import { WARHORSE_SPECS, type HorseId } from './tkWarhorse.ts';
+import { mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
 
 /**
  * Full-body articulated 3rd-person Han-armored Warhorse Rig for enemy & allied generals
@@ -311,6 +312,13 @@ export function buildNpcWarhorseRig(horseId: HorseId, mats: TKMaterialBank): Npc
   let stridePhase = Math.random() * Math.PI * 2;
   const baseCoatCol = new THREE.Color(spec.coatColor);
   const flashCol = new THREE.Color(0xff9b7a);
+
+  // v9.0 Batch rigid sub-parts on body/neck/head pivots so mounted cavalry generals cost ~70% fewer draw calls!
+  const stopHorse = new Set<THREE.Object3D>([neckPivot, headPivot, tailPivot, ...legs.map((l) => l.upper)]);
+  const keepHorse = new Set<THREE.BufferGeometry>(ownedGeos);
+  mergeRigidPivotByMaterial(bodyPivot, { stopGroups: stopHorse, keepGeos: keepHorse });
+  mergeRigidPivotByMaterial(neckPivot, { stopGroups: new Set([headPivot]), keepGeos: keepHorse });
+  mergeRigidPivotByMaterial(headPivot, { keepGeos: keepHorse });
 
   return {
     horseId,

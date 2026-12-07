@@ -33,6 +33,14 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsInlineLimit: 8192,
-    target: 'es2022',
+    target: 'es2020',
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) return 'vendor-three';
+          if (id.includes('/swordsmith/')) return 'vendor-swordsmith';
+        },
+      },
+    },
   },
 });

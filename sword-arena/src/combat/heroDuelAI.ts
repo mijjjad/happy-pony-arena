@@ -7,6 +7,7 @@ import type { HorseId } from '../models/tkWarhorse.ts';
 import type { TKMaterialBank } from '../scene/tkMaterials.ts';
 import type { WeaponId } from '../weapons/specs.ts';
 import { createTKWeaponRig } from '../weapons/threeKingdomsWeapons.ts';
+import { createWeaponFlameMaterial } from '../fx/inkFlameVfx.ts';
 
 /**
  * High-IQ Named General Duel & Officer Combat AI
@@ -24,6 +25,9 @@ import { createTKWeaponRig } from '../weapons/threeKingdomsWeapons.ts';
 
 export type StrikeDir = 'high_right' | 'high_left' | 'low_right' | 'low_left' | 'overhead' | 'thrust';
 
+/** 3-color combat readability code inspired by Dynasty Warriors: Origins & Wo Long */
+export type TelegraphKind = 'white' | 'red' | 'gold';
+
 export type HeroSkillId =
   | 'leap_slam'
   | 'cyclone'
@@ -37,13 +41,26 @@ export type HeroSkillId =
   | 'flurry_thrust'
   | 'sky_breaker'
   | 'earth_triple'
-  | 'flash_blink';
+  | 'flash_blink'
+  // v8.0 Lu Bu Demon-God exclusive moveset & iconic boss arts
+  | 'lubu_fire_stampede'
+  | 'lubu_bow_volley'
+  | 'lubu_dismount_meteor'
+  | 'lubu_halberd_triad'
+  | 'lubu_flame_impale'
+  | 'lubu_gold_trifan'
+  | 'lubu_whistle_hare'
+  | 'lubu_wushuang_flurry'
+  | 'lubu_apocalypse_rings'
+  | 'xuchu_shoulder_ram'
+  | 'xiahoudun_vengeance';
 
 export interface HeroSkillEvent {
   hero: HeroController;
   skillId: HeroSkillId;
   nameZh: string;
   origin: THREE.Vector3;
+  prevOrigin?: THREE.Vector3;
   dirX: number;
   dirZ: number;
   radius: number;
@@ -52,6 +69,9 @@ export interface HeroSkillEvent {
   waveCount?: number;
   unblockable?: boolean;
   isHigh?: boolean;
+  stepIndex?: number;
+  crossWave?: boolean;
+  igniteTrail?: boolean;
 }
 
 export interface HeroSkillTelegraph {
@@ -62,6 +82,8 @@ export interface HeroSkillTelegraph {
   progress: number;
   colorHex: number;
   nameZh: string;
+  flashKind?: TelegraphKind;
+  overheadY?: number;
 }
 
 export type HeroAIState =
@@ -163,6 +185,21 @@ export class HeroController {
   private skillTickCount = 0;
   private skillTargetPos = new THREE.Vector3();
   private skillStartPos = new THREE.Vector3();
+  private prevBlinkPos = new THREE.Vector3();
+  private activeFlashKind: TelegraphKind = 'red';
+  /** Demon Flame Halberd buff (Wo Long style: ignited by red lunge, extinguished by perfect parry / break!) */
+  flameBuffTimer = 0;
+  /** Environmental frost / flood slow timer (Tongguan ice collapse, Fancheng flood wave) */
+  slowTimer = 0;
+  /** Linked rage flag (e.g. Yan Liang / Wen Chou twin vengeance, Pang De coffin resolve) */
+  enragedLink = false;
+  /** Active execution-ready posture-break window (seconds remaining) */
+  postureBrokenTimer = 0;
+  private weaponFlameMat: THREE.ShaderMaterial | null = null;
+  private weaponFlameMesh: THREE.Mesh | null = null;
+  private hareWhistleUsed = false;
+  private apocalypseUsed = false;
+  private vengeanceTriggered = false;
   private jumpY = 0;
   private spinYaw = 0;
   private lShX = -0.35;
@@ -177,6 +214,42 @@ export class HeroController {
   private diffFortRegenMult = 1.0;
   private diffParryBonus = 0.0;
   private bashPoiseCd = 0;
+
+  /** A2 Posture/Stance direct break damage (weapon signature arts, blade-lock clash wins, siege hits, ice/oil traps!) */
+  applyPostureDamage(amount: number, stunSec = 3.2): boolean {
+    if (this.state === 'dead' || amount <= 0) return false;
+    this.fortitude = Math.max(0, this.fortitude - amount);
+    if (this.fortitude <= 0 && this.postureBrokenTimer <= 0) {
+      this.activeSkill = null;
+      this.unblockable = false;
+      this.state = 'staggered';
+      this.stateTimer = Math.max(this.stateTimer, stunSec);
+      this.postureBrokenTimer = stunSec;
+      this.flameBuffTimer = Math.max(0, this.flameBuffTimer - 8);
+      this.intentZh = '【破防失衡！】速按 [R] 处决重创！';
+      this.intentEn = 'POSTURE BROKEN — PRESS [R] TO EXECUTE!';
+      return true;
+    }
+    return false;
+  }
+
+  /** A3 Linked twin-boss rage awakening (e.g. 颜良/文丑 or 曹仁/庞德) */
+  triggerLinkedRage(fallenNameZh: string): void {
+    if (this.state === 'dead' || this.enragedLink) return;
+    this.enragedLink = true;
+    this.bossPhase = 3;
+    this.flameBuffTimer = Math.max(this.flameBuffTimer, 24);
+    this.diffSkillCdMult = Math.min(this.diffSkillCdMult, 0.72);
+    this.fortitude = this.maxFortitude;
+    this.startSignatureSkill(this.pos, 'musou_awaken');
+    this.onBattleCry?.(this, `${fallenNameZh}！！尔敢伤吾袍泽，今日必碎尸万段！`);
+  }
+
+  /** A3/B1 Frost or flood environmental slow */
+  applySlow(seconds: number): void {
+    if (this.state === 'dead') return;
+    this.slowTimer = Math.max(this.slowTimer, seconds);
+  }
 
   /** Scale enemy general tuning dynamically for 无双 / 铁血 / 修罗 difficulties */
   applyDifficulty(spec: DifficultySpec): void {
@@ -311,6 +384,17 @@ export class HeroController {
     );
     this.auraMesh.position.y = 1.08;
     this.rig.root.add(this.auraMesh);
+
+    // GLSL weapon flame sheath for Lu Bu's Demon Flame Halberd buff (extinguishable by parry / poise break!)
+    if (profile.id === 'lubu') {
+      const fGeo = new THREE.CylinderGeometry(0.15, 0.24, 0.98, 10, 6, true);
+      this.weaponFlameMat = createWeaponFlameMaterial(0xff2e14);
+      this.weaponFlameMesh = new THREE.Mesh(fGeo, this.weaponFlameMat);
+      this.weaponFlameMesh.position.copy(this.rig.weapon.sweetSpotMarker.position);
+      this.weaponFlameMesh.visible = false;
+      this.rig.weapon.root.add(this.weaponFlameMesh);
+    }
+
     this.rig.root.position.copy(this.pos);
     this.rig.root.rotation.y = this.facing;
     this.prevFacing = this.facing;
@@ -549,25 +633,52 @@ export class HeroController {
   /** Force-break any skill with a Player [Z] Musou "发劲破招" interrupt! */
   applyMusouInterrupt(fortDmg = 85, hpDmg = 72): boolean {
     if (!this.alive) return false;
+    const wasGold = this.state === 'skill_windup' && this.activeFlashKind === 'gold';
+    const wasLit = this.flameBuffTimer > 0;
     this.activeSkill = null;
     this.jumpY = 0;
     this.spinYaw = 0;
     this.unblockable = false;
     this.hasStruckThisSwing = true;
-    this.fortitude = Math.max(0, this.fortitude - fortDmg);
-    this.hp = Math.max(1, this.hp - hpDmg);
+    this.flameBuffTimer = 0; // Interrupting Lu Bu extinguishes his Demon Flame Halberd!
+    const bonusFort = (wasGold ? 55 : 0) + (wasLit ? 30 : 0);
+    const bonusHp = wasGold ? 45 : 0;
+    this.fortitude = Math.max(0, this.fortitude - (fortDmg + bonusFort));
+    this.hp = Math.max(1, this.hp - (hpDmg + bonusHp));
     if (this.fortitude <= 0) {
       this.state = 'broken';
       this.stateTimer = 2.9;
-      this.intentZh = '【破招崩防】外功尽碎 · 跪地可处决！';
-      this.intentEn = 'ART BROKEN — EXECUTE NOW!';
+      this.intentZh = wasGold ? '【金光破招 · 崩防！】跪地处决！' : '【破招崩防】外功尽碎 · 跪地可处决！';
+      this.intentEn = 'GOLD ART SHATTERED — EXECUTE NOW!';
       return true;
     }
     this.state = 'staggered';
-    this.stateTimer = 1.25;
-    this.intentZh = '【发劲打断】遭无双震退硬直！';
+    this.stateTimer = wasGold ? 1.85 : 1.25;
+    this.intentZh = wasLit
+      ? '【发劲破招 · 炎戟熄灭！】大硬直！'
+      : wasGold
+        ? '【金光蓄力打断！】重创大硬直！'
+        : '【发劲打断】遭无双震退硬直！';
     this.intentEn = 'INTERRUPTED BY MUSOU!';
     return false;
+  }
+
+  /** Whether hero is currently channeling an interruptible GOLD charge skill */
+  isGoldInterruptible(): boolean {
+    return (
+      (this.state === 'skill_windup' || this.activeSkill === 'lubu_apocalypse_rings') &&
+      this.activeFlashKind === 'gold'
+    );
+  }
+
+  /** Get active 3-color readability hex (`white` parryable / `red` dodge / `gold` interruptible) */
+  getTelegraphColorHex(): number {
+    if (this.state === 'skill_windup' || this.state === 'skill_active') {
+      if (this.activeFlashKind === 'white') return 0xeef5ff;
+      if (this.activeFlashKind === 'gold') return 0xffcc33;
+      return 0xff2b16;
+    }
+    return this.unblockable ? 0xff2b16 : 0xeef5ff;
   }
 
   /**
@@ -619,39 +730,81 @@ export class HeroController {
     return { killed: false, appliedDamage: dealt };
   }
 
-  /** Choose and trigger an authentic, high-tempo signature martial art shaped by general archetype & mount! */
+  /** Choose and trigger an authentic, high-tempo signature martial art shaped by general archetype, phase & mount! */
   startSignatureSkill(targetPos: THREE.Vector3, forcedId?: HeroSkillId): void {
     const id = this.profile.id;
     const style = this.profile.combatStyle ?? 'blade_saint';
+    const distToTarget = Math.hypot(targetPos.x - this.pos.x, targetPos.z - this.pos.z);
     let skill: HeroSkillId = forcedId ?? 'crescent_wave';
     if (!forcedId) {
       const r = Math.random();
-      if (this.isMounted && r < 0.56) {
+      if (id === 'lubu') {
+        if (this.isMounted) {
+          // Phase 1 · 飞将临阵 (Mounted on Red Hare — boomerang fire stampede, bow volley, drag rake, rear slam!)
+          if (distToTarget > 10.5 && r < 0.42) skill = 'lubu_bow_volley';
+          else if (r < 0.44) skill = 'lubu_fire_stampede';
+          else if (r < 0.72) skill = 'cavalry_charge';
+          else if (r < 0.88) skill = 'horse_rear_slam';
+          else skill = 'drag_slash';
+        } else if (this.bossPhase >= 3) {
+          // Phase 3 · 天下无双·焚城 (relentless Wushuang flurry, X-waves, gold trifan, flame impale, apocalypse!)
+          if (!this.apocalypseUsed && this.hp <= this.maxHp * 0.24) {
+            this.apocalypseUsed = true;
+            skill = 'lubu_apocalypse_rings';
+          } else if (r < 0.22) skill = 'lubu_wushuang_flurry';
+          else if (r < 0.38) skill = 'lubu_flame_impale';
+          else if (r < 0.54) skill = 'lubu_gold_trifan';
+          else if (r < 0.68) skill = 'lubu_halberd_triad';
+          else if (r < 0.80) skill = 'sky_breaker';
+          else if (r < 0.90) skill = 'cyclone';
+          else skill = 'leap_slam';
+        } else {
+          // Phase 2 · 鬼神步战 (3-beat快慢刀, flame-buff impale, gold interruptible trifan, whistle Red Hare, bow!)
+          if (!this.hareWhistleUsed && this.hp <= this.maxHp * 0.54) {
+            this.hareWhistleUsed = true;
+            skill = 'lubu_whistle_hare';
+          } else if (distToTarget > 10.0 && r < 0.36) skill = 'lubu_bow_volley';
+          else if (r < 0.22) skill = 'lubu_halberd_triad';
+          else if (r < 0.40 && this.flameBuffTimer <= 2) skill = 'lubu_flame_impale';
+          else if (r < 0.56) skill = 'lubu_gold_trifan';
+          else if (r < 0.70) skill = 'cyclone';
+          else if (r < 0.84) skill = 'leap_slam';
+          else skill = 'flurry_thrust';
+        }
+      } else if (this.isMounted && r < 0.56) {
         // Mounted warlords unleash blistering cavalry passes & rearing hoof shockwaves!
         skill = r < 0.36 ? 'cavalry_charge' : 'horse_rear_slam';
-      } else if (id === 'lubu' || style === 'overlord') {
+      } else if (style === 'overlord') {
         if (r < 0.24) skill = 'sky_breaker';
         else if (r < 0.46) skill = 'leap_slam';
         else if (r < 0.66) skill = 'flurry_thrust';
         else if (r < 0.84) skill = 'cyclone';
         else skill = 'crescent_wave';
       } else if (id === 'zhangliao' || style === 'flash_raider') {
-        if (r < 0.48) skill = 'flash_blink';
-        else if (r < 0.78) skill = 'cyclone';
+        if (r < 0.56) skill = 'flash_blink';
+        else if (r < 0.80) skill = 'cyclone';
         else skill = 'crescent_wave';
       } else if (id === 'zhaoyun' || id === 'machao' || id === 'wenchou' || style === 'dragon_lancer') {
-        if (r < 0.44) skill = 'flurry_thrust';
-        else if (r < 0.78) skill = 'dragon_dash';
+        if (r < 0.46) skill = 'flurry_thrust';
+        else if (r < 0.80) skill = 'dragon_dash';
         else skill = 'cyclone';
-      } else if (id === 'xuchu' || id === 'huaxiong' || id === 'zhangfei' || style === 'juggernaut') {
-        if (r < 0.46) skill = 'earth_triple';
-        else if (r < 0.76) skill = id === 'zhangfei' ? 'thunder_roar' : 'leap_slam';
+      } else if (id === 'xuchu') {
+        if (r < 0.42) skill = 'earth_triple';
+        else if (r < 0.72) skill = 'xuchu_shoulder_ram';
+        else skill = 'leap_slam';
+      } else if (id === 'huaxiong' || id === 'zhangfei' || style === 'juggernaut') {
+        if (r < 0.44) skill = 'earth_triple';
+        else if (r < 0.78) skill = id === 'zhangfei' ? 'thunder_roar' : 'leap_slam';
         else skill = 'thunder_roar';
       } else if (id === 'guanyu') {
-        if (r < 0.38) skill = 'crescent_wave';
-        else if (r < 0.72) skill = 'drag_slash';
+        if (r < 0.44) skill = 'drag_slash';
+        else if (r < 0.76) skill = 'crescent_wave';
         else skill = 'sky_breaker';
-      } else if (id === 'xiahoudun' || id === 'yanliang') {
+      } else if (id === 'xiahoudun') {
+        if (r < 0.38) skill = 'xiahoudun_vengeance';
+        else if (r < 0.68) skill = 'sky_breaker';
+        else skill = 'crescent_wave';
+      } else if (id === 'yanliang') {
         if (r < 0.38) skill = 'sky_breaker';
         else if (r < 0.72) skill = 'crescent_wave';
         else skill = 'drag_slash';
@@ -664,17 +817,17 @@ export class HeroController {
       leap_slam:
         id === 'lubu' ? '裂地天坠' : id === 'guanyu' ? '威震华夏' : id === 'xuchu' ? '虎痴泰山压顶' : '撼岳裂甲劈',
       cyclone:
-        id === 'lubu' ? '无双赤焰旋' : id === 'zhangliao' ? '疾风双月旋' : id === 'zhaoyun' ? '回风扫叶' : '烈风旋斩',
+        id === 'lubu' ? '炎龙回旋破' : id === 'zhangliao' ? '疾风双月旋' : id === 'zhaoyun' ? '回风扫叶' : '烈风旋斩',
       crescent_wave:
         id === 'lubu'
           ? this.bossPhase >= 3 ? '三绝画戟破阵波' : '画戟破阵波'
           : id === 'guanyu'
-            ? '青龙偃月斩'
+            ? '青龙偃月墨斩'
             : id === 'yanliang'
               ? '河北断岳波'
               : '狂涛断岳波',
-      drag_slash: id === 'guanyu' ? '拖刀回马斩' : '回身夺命斩',
-      thunder_roar: id === 'zhangfei' ? '当阳怒喝' : id === 'xuchu' ? '虎痴震山吼' : '八阵震雷',
+      drag_slash: id === 'guanyu' ? '青龙拖刀墨斩' : id === 'lubu' ? '赤兔拖戟刮地斩' : '回身夺命斩',
+      thunder_roar: id === 'zhangfei' ? '当阳怒吼 · 断桥' : id === 'xuchu' ? '虎痴震山吼' : '八阵震雷',
       dragon_dash:
         id === 'machao' ? '锦狮破甲突' : id === 'wenchou' ? '盘蛇穿阵刺' : '七进七出 · 游龙刺',
       musou_awaken:
@@ -698,7 +851,7 @@ export class HeroController {
             ? '锦马超 · 银狮七连枪'
             : id === 'wenchou'
               ? '蛇矛狂乱穿刺'
-              : '龙胆七连枪',
+              : '百鸟朝凤 · 七探蛇盘',
       sky_breaker:
         id === 'lubu'
           ? '天下无双 · 十字裂空'
@@ -707,18 +860,45 @@ export class HeroController {
             : '苍狼十字裂斩',
       earth_triple:
         id === 'xuchu'
-          ? '虎痴撼地三连斧'
+          ? '虎痴撼岳拔岩'
           : id === 'zhangfei'
             ? '狂雷三连震岳'
             : '西凉霸王三连劈',
-      flash_blink: '逍遥津 · 疾影三闪',
+      flash_blink: '逍遥津 · 雷影三闪',
+      // v8.0 Exclusive Boss Signatures
+      lubu_fire_stampede: '赤兔踏炎 · 折返冲阵',
+      lubu_bow_volley: '辕门射戟 · 三连烈火箭',
+      lubu_dismount_meteor: '裂地落鞍 · 天坠',
+      lubu_halberd_triad: '方天三连 · 快慢刀',
+      lubu_flame_impale: '赤炎贯阵 · 燃戟杀',
+      lubu_gold_trifan: '焚天三绝波',
+      lubu_whistle_hare: '啸召赤兔 · 烈焰踏阵',
+      lubu_wushuang_flurry: '鬼神五连 · 无双乱舞',
+      lubu_apocalypse_rings: '灭世赤环 · 焚城',
+      xuchu_shoulder_ram: '虎痴 · 铁山靠',
+      xiahoudun_vengeance: '刚烈 · 拔矢反斩',
     };
 
     this.activeSkill = skill;
     this.activeSkillNameZh = nameMap[skill];
     this.activeSkillColor = this.getSignatureColor();
-    this.unblockable =
-      skill !== 'dragon_dash' && skill !== 'flurry_thrust' && skill !== 'flash_blink' && skill !== 'cavalry_charge';
+    this.vengeanceTriggered = false;
+
+    // 3-color readability classification (WHITE = parryable [E], GOLD = interruptible [Z], RED = dodge [Space]!)
+    const isWhite =
+      skill === 'dragon_dash' ||
+      skill === 'flurry_thrust' ||
+      skill === 'flash_blink' ||
+      skill === 'cavalry_charge' ||
+      skill === 'lubu_halberd_triad' ||
+      skill === 'lubu_bow_volley' ||
+      skill === 'lubu_wushuang_flurry';
+    const isGold =
+      skill === 'lubu_gold_trifan' ||
+      skill === 'lubu_apocalypse_rings' ||
+      skill === 'lubu_whistle_hare';
+    this.activeFlashKind = isGold ? 'gold' : isWhite ? 'white' : 'red';
+    this.unblockable = !isWhite;
     this.hasStruckThisSwing = false;
     this.skillTickCount = 0;
     this.skillElapsed = 0;
@@ -726,20 +906,87 @@ export class HeroController {
     this.jumpY = 0;
     this.mountRearAmt = 0;
     this.skillStartPos.copy(this.pos);
+    this.prevBlinkPos.copy(this.pos);
     this.skillTargetPos.copy(targetPos);
 
     // Snappy, readable, high-intensity boss skill tempos!
     if (skill === 'musou_awaken') {
       this.windupDuration = 0.50;
       this.skillDuration = 0.68;
-      this.activeSkillRadius = id === 'lubu' ? 9.4 : 7.4;
-      this.intentZh = `【${this.activeSkillNameZh}】气浪爆发 · 速退！`;
+      this.activeSkillRadius = id === 'lubu' ? 9.8 : 7.4;
+      this.intentZh = `【红光 · ${this.activeSkillNameZh}】气浪爆发 · 速退！`;
       this.intentEn = 'MUSOU AWAKENING — STAND BACK!';
+    } else if (skill === 'lubu_fire_stampede') {
+      this.windupDuration = 0.56;
+      this.skillDuration = 1.65; // Outbound blazing dash + sharp drift + return kill pass!
+      this.activeSkillRadius = 4.2;
+      this.intentZh = `【红光骑技 · ${this.activeSkillNameZh}】注意二段折返火道！`;
+      this.intentEn = 'RED HARE BOOMERANG STAMPEDE — DODGE TWICE!';
+    } else if (skill === 'lubu_bow_volley') {
+      this.windupDuration = 0.54;
+      this.skillDuration = 0.64;
+      this.activeSkillRadius = 3.2;
+      this.intentZh = `【白光神射 · ${this.activeSkillNameZh}】[E] 可弹飞火箭或侧闪！`;
+      this.intentEn = 'FLAMING ARROW VOLLEY — [E] DEFLECT OR DODGE!';
+    } else if (skill === 'lubu_dismount_meteor') {
+      this.windupDuration = 0.58;
+      this.skillDuration = 0.88;
+      this.activeSkillRadius = 8.4;
+      this.intentZh = `【红光转阶 · ${this.activeSkillNameZh}】人马凌空砸落 · 速闪！`;
+      this.intentEn = 'METEOR DISMOUNT — EVADE IMPACT ZONE!';
+    } else if (skill === 'lubu_halberd_triad') {
+      this.windupDuration = 0.42;
+      this.skillDuration = 1.28; // Beat 1 (0.18), Beat 2 (0.48), DELAYED Beat 3 (0.90) — crisp快慢刀!
+      this.activeSkillRadius = 4.4;
+      this.intentZh = `【白光连招 · ${this.activeSkillNameZh}】[E] 三连弹反 · 小心第三刀延迟！`;
+      this.intentEn = 'HALBERD TRIAD — PARRY 1-2...3!';
+    } else if (skill === 'lubu_flame_impale') {
+      this.windupDuration = 0.58;
+      this.skillDuration = 0.56;
+      this.activeSkillRadius = 4.0;
+      this.intentZh = `【红光燃戟 · ${this.activeSkillNameZh}】速闪或 [Z] 破招防炎戟附魔！`;
+      this.intentEn = 'DEMON FLAME IMPALE — DODGE OR [Z] BREAK!';
+    } else if (skill === 'lubu_gold_trifan') {
+      this.windupDuration = 0.96; // Generous window to rush in and press [Z] to shatter!
+      this.skillDuration = 0.50;
+      this.activeSkillRadius = 5.4;
+      this.intentZh = `【金光蓄力 · ${this.activeSkillNameZh}】贴脸按 [Z] 发劲直接破招！`;
+      this.intentEn = 'GOLD CHARGE — PRESS [Z] TO INTERRUPT!';
+    } else if (skill === 'lubu_whistle_hare') {
+      this.windupDuration = 0.72;
+      this.skillDuration = 0.55;
+      this.activeSkillRadius = 4.5;
+      this.intentZh = `【金光召骑 · ${this.activeSkillNameZh}】赤兔烈焰奔袭 · 速横移！`;
+      this.intentEn = 'RED HARE SUMMON — SIDESTEP CORRIDOR!';
+    } else if (skill === 'lubu_wushuang_flurry') {
+      this.windupDuration = 0.44;
+      this.skillDuration = 1.48; // 4 lightning cross-slashes + final giant X-wave!
+      this.activeSkillRadius = 4.6;
+      this.intentZh = `【白光乱舞 · ${this.activeSkillNameZh}】连弹交叉斩 · 躲末段十字波！`;
+      this.intentEn = 'WUSHUANG 5-FLURRY — PARRY & EVADE X-WAVE!';
+    } else if (skill === 'lubu_apocalypse_rings') {
+      this.windupDuration = 1.15;
+      this.skillDuration = 2.15; // 3 successive expanding molten rings!
+      this.activeSkillRadius = 5.5;
+      this.intentZh = `【金光终技 · ${this.activeSkillNameZh}】跃/闪过三道赤环 · 贴脸 [Z] 破之！`;
+      this.intentEn = 'APOCALYPSE RINGS — JUMP/DODGE OR [Z] BREAK!';
+    } else if (skill === 'xuchu_shoulder_ram') {
+      this.windupDuration = 0.46;
+      this.skillDuration = 0.52;
+      this.activeSkillRadius = 4.1;
+      this.intentZh = `【红光霸体 · ${this.activeSkillNameZh}】猛撞破防 · 速侧闪！`;
+      this.intentEn = 'IRON MOUNTAIN RAM — SIDESTEP!';
+    } else if (skill === 'xiahoudun_vengeance') {
+      this.windupDuration = 0.72;
+      this.skillDuration = 0.46;
+      this.activeSkillRadius = 4.9;
+      this.intentZh = `【红光架势 · ${this.activeSkillNameZh}】蓄势反斩 · 切忌贪刀！`;
+      this.intentEn = 'VENGEANCE COUNTER — DO NOT SPAM!';
     } else if (skill === 'cavalry_charge') {
       this.windupDuration = 0.56;
       this.skillDuration = 0.92;
       this.activeSkillRadius = 3.8;
-      this.intentZh = `【骑战绝技 · ${this.activeSkillNameZh}】[E] 盾反可斩马落鞍！`;
+      this.intentZh = `【白光骑技 · ${this.activeSkillNameZh}】[E] 弹反可斩马落鞍！`;
       this.intentEn = 'CAVALRY CHARGE — PARRY TO UNHORSE!';
     } else if (skill === 'horse_rear_slam') {
       this.windupDuration = 0.54;
@@ -751,25 +998,25 @@ export class HeroController {
       this.windupDuration = 0.42;
       this.skillDuration = 0.94;
       this.activeSkillRadius = 3.6;
-      this.intentZh = `【疾连刺 · ${this.activeSkillNameZh}】连续迎刃弹反 / 侧移！`;
+      this.intentZh = `【白光连刺 · ${this.activeSkillNameZh}】连续 [E] 弹反 / 侧移！`;
       this.intentEn = 'FLURRY THRUST — DEFLECT OR FLANK!';
     } else if (skill === 'sky_breaker') {
       this.windupDuration = id === 'lubu' ? 0.56 : 0.62;
       this.skillDuration = 0.66;
       this.activeSkillRadius = id === 'lubu' ? 6.5 : 5.2;
-      this.intentZh = `【红光绝技 · ${this.activeSkillNameZh}】腾空双斩波！`;
+      this.intentZh = `【红光绝技 · ${this.activeSkillNameZh}】腾空十字斩波！`;
       this.intentEn = 'SKY BREAKER X-WAVE — DODGE!';
     } else if (skill === 'earth_triple') {
       this.windupDuration = 0.54;
       this.skillDuration = 1.28;
       this.activeSkillRadius = 4.9;
-      this.intentZh = `【三连重砸 · ${this.activeSkillNameZh}】连闪三段地裂波！`;
+      this.intentZh = `【红光三连 · ${this.activeSkillNameZh}】连闪三段地裂岩刺！`;
       this.intentEn = 'TRIPLE EARTH SLAM — KEEP DODGING!';
     } else if (skill === 'flash_blink') {
       this.windupDuration = 0.36;
       this.skillDuration = 0.96;
       this.activeSkillRadius = 3.5;
-      this.intentZh = `【极速三闪 · ${this.activeSkillNameZh}】注意左右突袭！`;
+      this.intentZh = `【白光雷闪 · ${this.activeSkillNameZh}】注意左右电弧突袭！`;
       this.intentEn = 'TRIPLE FLASH DASH — WATCH FLANKS!';
     } else if (skill === 'leap_slam') {
       this.windupDuration = id === 'lubu' ? 0.58 : 0.66;
@@ -878,7 +1125,8 @@ export class HeroController {
   /** Called when player parries or clashes blades with this hero! Returns true if staggered/broken. */
   onParriedByPlayer(isPerfectActiveParry: boolean, breakStress: number): boolean {
     const wasSkill = this.state === 'skill_windup' || this.state === 'skill_active';
-    const wasCavCharge = wasSkill && this.activeSkill === 'cavalry_charge';
+    const wasCavCharge = wasSkill && (this.activeSkill === 'cavalry_charge' || this.activeSkill === 'lubu_fire_stampede');
+    const hadFlame = this.flameBuffTimer > 0;
     if (wasSkill && this.activeSkill === 'musou_awaken') return false;
     this.activeSkill = null;
     this.jumpY = 0;
@@ -887,8 +1135,12 @@ export class HeroController {
     this.unblockable = false;
     this.hasStruckThisSwing = true;
     this.bladeIntegrity = Math.max(20, this.bladeIntegrity - breakStress * 0.45);
-    // v7.3: Authentic warlord poise — takes 3–4 crisp parries to shatter a legendary general!
-    const fortDmg = isPerfectActiveParry ? (wasSkill ? 42 : 28) : 12;
+    // Perfect parry extinguishes Lu Bu's Demon Flame Halberd buff & deals bonus poise shock (Wo Long style!)
+    if (isPerfectActiveParry && hadFlame) {
+      this.flameBuffTimer = 0;
+    }
+    // v7.3/v8.0: Authentic warlord poise — takes 3–4 crisp parries to shatter a legendary general!
+    const fortDmg = (isPerfectActiveParry ? (wasSkill ? 44 : 28) : 12) + (isPerfectActiveParry && hadFlame ? 26 : 0);
     this.fortitude = Math.max(0, this.fortitude - fortDmg);
     if (this.isMounted) {
       this.damageMount(wasCavCharge && isPerfectActiveParry ? 165 : isPerfectActiveParry ? 62 : 24);
@@ -896,6 +1148,7 @@ export class HeroController {
 
     if (this.fortitude <= 0) {
       if (this.isMounted) this.forceDismount(true);
+      this.flameBuffTimer = 0;
       this.state = 'broken';
       this.stateTimer = 2.05;
       this.intentZh = '外功崩碎 · 跪地破防 · 重斩处决！';
@@ -904,9 +1157,9 @@ export class HeroController {
     } else if (isPerfectActiveParry) {
       // Crisp 1-riposte stagger opening (prevents cheap endless combo locks on bosses)
       this.state = 'staggered';
-      this.stateTimer = this.profile.id === 'lubu' ? 0.58 : this.isBoss ? 0.68 : 0.76;
-      this.intentZh = '被弹反震退 · 趁隙反击！';
-      this.intentEn = 'STAGGERED — RIPOSTE!';
+      this.stateTimer = this.profile.id === 'lubu' ? (hadFlame ? 0.92 : 0.62) : this.isBoss ? 0.68 : 0.76;
+      this.intentZh = hadFlame ? '【完美弹反 · 炎戟震灭！】趁隙重击！' : '被弹反震退 · 趁隙反击！';
+      this.intentEn = hadFlame ? 'FLAME EXTINGUISHED — RIPOSTE!' : 'STAGGERED — RIPOSTE!';
       return true;
     } else {
       this.state = 'recover';
@@ -1016,26 +1269,80 @@ export class HeroController {
       }
     }
 
-    // Multi-Phase Boss Musou Awakening (65% HP -> Phase 2, 30% HP -> Phase 3!)
+    // Xiahou Dun "刚烈·拔矢反斩" counter-stance: eating a melee blow snaps instantly into furious slash!
+    if (
+      !isArrow &&
+      this.state === 'skill_windup' &&
+      this.activeSkill === 'xiahoudun_vengeance' &&
+      !this.vengeanceTriggered &&
+      this.hp > 0
+    ) {
+      this.vengeanceTriggered = true;
+      this.stateTimer = Math.min(this.stateTimer, 0.08);
+      this.intentZh = '【刚烈触发！】硬吃一刀 · 惊雷反斩！';
+      this.intentEn = 'VENGEANCE COUNTER TRIGGERED!';
+    }
+
+    // Heavy blow against GOLD charge skill deals dramatic bonus poise shock!
+    if (this.isGoldInterruptible() && !isArrow && clampedRaw >= 58 && this.hp > 0) {
+      this.fortitude = Math.max(0, this.fortitude - clampedRaw * 0.55);
+    }
+
+    // A3 Multi-Phase Boss Musou Awakening across ALL major campaigns!
     const hpRatio = this.hp / Math.max(1, this.maxHp);
     if (this.isBoss && this.side === 'foe' && this.hp > 0) {
-      if (!this.phase2Triggered && hpRatio <= 0.65) {
+      const hid = this.profile.id;
+      const p2Thresh = hid === 'lubu' ? 0.70 : hid === 'huaxiong' ? 0.66 : 0.64;
+      if (!this.phase2Triggered && hpRatio <= p2Thresh) {
         this.phase2Triggered = true;
         this.bossPhase = 2;
-        this.fortitude = Math.max(this.fortitude, this.maxFortitude * 0.78);
-        this.startSignatureSkill(playerObs ? playerObs.pos : this.pos, 'musou_awaken');
-        this.onBattleCry?.(
-          this,
-          this.profile.id === 'lubu'
-            ? '有点意思……终于能让本侯动真格了！'
-            : '休得猖狂！且尝我绝学！'
-        );
-      } else if (!this.phase3Triggered && hpRatio <= 0.30 && this.profile.id === 'lubu') {
+        this.fortitude = Math.max(this.fortitude, this.maxFortitude * 0.80);
+        this.diffSkillCdMult = Math.min(this.diffSkillCdMult, 0.84);
+        const p2Skill: HeroSkillId =
+          hid === 'lubu' && this.isMounted
+            ? 'lubu_dismount_meteor'
+            : hid === 'machao'
+              ? 'dragon_dash'
+              : hid === 'zhangliao' || hid === 'ganning'
+                ? 'flash_blink'
+                : 'musou_awaken';
+        this.startSignatureSkill(playerObs ? playerObs.pos : this.pos, p2Skill);
+        const p2Cry: Record<string, string> = {
+          lubu: '有点意思……赤兔且退，本侯亲自步战斩你！',
+          machao: '西凉锦马超在此！尝我神威天雷枪！',
+          zhangliao: '张文远在此！雷影连闪，叫汝无处遁形！',
+          taishici: '东莱太史慈！神亭酣战，再接我三枪！',
+          ganning: '锦帆贼甘宁来也！百骑劫营斩将夺旗！',
+          huaxiong: '区区关东鼠辈，也敢挡华雄大刀！',
+          yanliang: '河北名将颜良，今日一刀斩你立威！',
+          wenchou: '吃我一枪！叫尔等见识河北双雄之怒！',
+          xiahoudun: '好枪法！拔矢啖睛之怒，你可接得住？',
+          xuchu: '痛快！虎痴卸甲，与你血战到底！',
+        };
+        this.onBattleCry?.(this, p2Cry[hid] ?? '休得猖狂！且尝我绝学！');
+      } else if (
+        !this.phase3Triggered &&
+        hpRatio <= (hid === 'xuchu' ? 0.40 : 0.36) &&
+        (hid === 'lubu' || hid === 'machao' || hid === 'zhangliao' || hid === 'xiahoudun' || hid === 'xuchu' || hid === 'yanliang' || hid === 'wenchou' || hid === 'taishici' || hid === 'ganning')
+      ) {
         this.phase3Triggered = true;
         this.bossPhase = 3;
-        this.fortitude = Math.max(this.fortitude, this.maxFortitude * 0.90);
+        this.flameBuffTimer = Math.max(this.flameBuffTimer, hid === 'lubu' ? 22 : 16);
+        this.diffSkillCdMult = Math.min(this.diffSkillCdMult, 0.72);
+        this.fortitude = Math.max(this.fortitude, this.maxFortitude * 0.88);
         this.startSignatureSkill(playerObs ? playerObs.pos : this.pos, 'musou_awaken');
-        this.onBattleCry?.(this, '杂鱼们，见证天下无双之鬼神威势吧！');
+        const p3Cry: Record<string, string> = {
+          lubu: '杂鱼们，见证天下无双之鬼神威势吧！',
+          machao: '血债血偿！西凉铁骑，踏碎苍穹！',
+          zhangliao: '逍遥津之夜，无人能生离此桥！',
+          taishici: '大丈夫生于乱世，当带三尺剑立不世之功！',
+          ganning: '锦帆血战，痛快至极！',
+          yanliang: '河北颜良，宁战死不退半步！',
+          wenchou: '双雄血怒，破阵斩首！',
+          xiahoudun: '刚烈血勇，不死不休！',
+          xuchu: '吼——！！虎痴拼命了！',
+        };
+        this.onBattleCry?.(this, p3Cry[hid] ?? '倾尽全力，决一死战！');
       }
     }
 
@@ -1081,6 +1388,16 @@ export class HeroController {
   ): void {
     if (this.hitCooldown > 0) this.hitCooldown = Math.max(0, this.hitCooldown - dt);
     if (this.cleaveCooldown > 0) this.cleaveCooldown = Math.max(0, this.cleaveCooldown - dt);
+    if (this.slowTimer > 0) {
+      this.slowTimer = Math.max(0, this.slowTimer - dt);
+      dt *= 0.62; // Frost / flood environmental slow!
+    }
+    if (this.postureBrokenTimer > 0) {
+      this.postureBrokenTimer = Math.max(0, this.postureBrokenTimer - dt);
+      if (this.postureBrokenTimer <= 0 && this.fortitude <= 0) {
+        this.fortitude = Math.round(this.maxFortitude * 0.55);
+      }
+    }
     if (this.skillCooldown > 0) this.skillCooldown = Math.max(0, this.skillCooldown - dt);
     if (this.bashPoiseCd > 0) this.bashPoiseCd = Math.max(0, this.bashPoiseCd - dt);
     if (this.deployDelay > 0 && isLiveBattle) this.deployDelay = Math.max(0, this.deployDelay - dt);
@@ -1318,33 +1635,49 @@ export class HeroController {
       this.state = 'guard_probe';
       return;
     }
-    const baseDmg = this.profile.id === 'lubu' ? (this.bossPhase >= 3 ? 36 : 29) : this.isBoss ? 25 : 21;
+    const flameMult = this.flameBuffTimer > 0 ? 1.24 : 1.0;
+    const baseDmg = Math.round(
+      (this.profile.id === 'lubu' ? (this.bossPhase >= 3 ? 36 : 29) : this.isBoss ? 25 : 21) * flameMult
+    );
+    const teleCol = this.getTelegraphColorHex();
 
     if (this.state === 'skill_windup') {
       this.stateTimer -= dt;
       const ratio = THREE.MathUtils.clamp(1 - this.stateTimer / Math.max(0.15, this.windupDuration), 0, 1);
 
-      if (sk === 'leap_slam') {
+      if (sk === 'leap_slam' || sk === 'lubu_dismount_meteor') {
         // Track target gently for first half of crouch, then lock landing spot so player can dodge!
         if (ratio < 0.55) {
           this.skillTargetPos.lerp(liveTarget, Math.min(1, dt * 6));
+          const maxLeap = sk === 'lubu_dismount_meteor' ? 12.0 : 8.5;
           const d = Math.hypot(this.skillTargetPos.x - this.pos.x, this.skillTargetPos.z - this.pos.z);
-          if (d > 8.5) {
+          if (d > maxLeap) {
             const ang = Math.atan2(this.skillTargetPos.x - this.pos.x, this.skillTargetPos.z - this.pos.z);
-            this.skillTargetPos.set(this.pos.x + Math.sin(ang) * 8.5, 0, this.pos.z + Math.cos(ang) * 8.5);
+            this.skillTargetPos.set(this.pos.x + Math.sin(ang) * maxLeap, 0, this.pos.z + Math.cos(ang) * maxLeap);
           }
         }
         this.turnToward(this.skillTargetPos.x, this.skillTargetPos.z, dt, 10);
+        if (sk === 'lubu_dismount_meteor') this.mountRearAmt = Math.min(1, ratio * 1.2);
         this.onSkillTelegraph?.({
           key: `hero-${this.profile.id}-slam`,
           x: this.skillTargetPos.x,
           z: this.skillTargetPos.z,
           radius: this.activeSkillRadius,
           progress: ratio,
-          colorHex: this.activeSkillColor,
+          colorHex: teleCol,
           nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
         });
-      } else if (sk === 'cyclone' || sk === 'thunder_roar' || sk === 'musou_awaken' || sk === 'horse_rear_slam') {
+      } else if (
+        sk === 'cyclone' ||
+        sk === 'thunder_roar' ||
+        sk === 'musou_awaken' ||
+        sk === 'horse_rear_slam' ||
+        sk === 'lubu_apocalypse_rings' ||
+        sk === 'lubu_gold_trifan' ||
+        sk === 'lubu_whistle_hare' ||
+        sk === 'xiahoudun_vengeance'
+      ) {
         this.turnToward(liveTarget.x, liveTarget.z, dt, 8);
         if (sk === 'horse_rear_slam') this.mountRearAmt = Math.min(1, ratio * 1.15);
         this.onSkillTelegraph?.({
@@ -1353,14 +1686,16 @@ export class HeroController {
           z: this.pos.z,
           radius: this.activeSkillRadius,
           progress: ratio,
-          colorHex: this.activeSkillColor,
+          colorHex: teleCol,
           nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
+          overheadY: sk === 'lubu_apocalypse_rings' || sk === 'lubu_gold_trifan' ? this.pos.y : undefined,
         });
-      } else if (sk === 'cavalry_charge') {
+      } else if (sk === 'cavalry_charge' || sk === 'lubu_fire_stampede') {
         // Warhorse paws & locks direction toward rider before blistering gallop charge!
         this.turnToward(liveTarget.x, liveTarget.z, dt, 10);
         this.skillTargetPos.copy(liveTarget);
-        this.mountRearAmt = Math.sin(ratio * Math.PI) * 0.45;
+        this.mountRearAmt = Math.sin(ratio * Math.PI) * 0.55;
       } else if (sk === 'sky_breaker') {
         this.turnToward(liveTarget.x, liveTarget.z, dt, 10);
         this.onSkillTelegraph?.({
@@ -1369,8 +1704,9 @@ export class HeroController {
           z: liveTarget.z,
           radius: this.activeSkillRadius * 0.72,
           progress: ratio,
-          colorHex: this.activeSkillColor,
+          colorHex: teleCol,
           nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
         });
       } else if (sk === 'earth_triple') {
         this.turnToward(liveTarget.x, liveTarget.z, dt, 9);
@@ -1380,8 +1716,22 @@ export class HeroController {
           z: this.pos.z + Math.cos(this.facing) * 2.2,
           radius: this.activeSkillRadius,
           progress: ratio,
-          colorHex: this.activeSkillColor,
+          colorHex: teleCol,
           nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
+        });
+      } else if (sk === 'lubu_flame_impale' || sk === 'xuchu_shoulder_ram') {
+        this.turnToward(liveTarget.x, liveTarget.z, dt, 11);
+        this.skillTargetPos.copy(liveTarget);
+        this.onSkillTelegraph?.({
+          key: `hero-${this.profile.id}-lunge`,
+          x: this.pos.x + Math.sin(this.facing) * 3.8,
+          z: this.pos.z + Math.cos(this.facing) * 3.8,
+          radius: this.activeSkillRadius * 0.85,
+          progress: ratio,
+          colorHex: teleCol,
+          nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
         });
       } else if (sk === 'drag_slash') {
         // Classic Guan Yu step-back dragging blade pose!
@@ -1684,30 +2034,331 @@ export class HeroController {
         });
       }
     } else if (sk === 'flash_blink') {
-      // Zhang Liao's Xiaoyaojin lightning zig-zag 3-dash flank slash!
+      // Zhang Liao's Xiaoyaojin lightning zig-zag 3-dash flank slash with crackling chain arcs & ghosts!
       const segIdx = Math.min(2, Math.floor(u * 3));
       const sideSign = segIdx === 1 ? -1 : 1;
       const toAng = Math.atan2(liveTarget.x - this.pos.x, liveTarget.z - this.pos.z);
       const dashAng = segIdx === 2 ? toAng : toAng + sideSign * 0.62;
-      const dSpd = this.isMounted ? 17.5 : 15.8;
+      const dSpd = this.isMounted ? 18.2 : 16.5;
       this.pos.x += Math.sin(dashAng) * dSpd * dt;
       this.pos.z += Math.cos(dashAng) * dSpd * dt;
       this.curSpeed = dSpd;
       this.turnToward(liveTarget.x, liveTarget.z, dt, 14);
-      if (segIdx + 1 > this.skillTickCount && (u * 3) % 1 >= 0.45) {
+      if (segIdx + 1 > this.skillTickCount && (u * 3) % 1 >= 0.42) {
+        const prev = this.prevBlinkPos.clone();
+        this.prevBlinkPos.copy(this.pos);
         this.skillTickCount = segIdx + 1;
         this.onSkillEffect?.({
           hero: this,
           skillId: 'flash_blink',
           nameZh: this.activeSkillNameZh,
-          origin: this.pos.clone().add(new THREE.Vector3(Math.sin(this.facing) * 1.5, 1.0, Math.cos(this.facing) * 1.5)),
+          origin: this.pos.clone().add(new THREE.Vector3(Math.sin(this.facing) * 1.4, 1.0, Math.cos(this.facing) * 1.4)),
+          prevOrigin: prev.add(new THREE.Vector3(0, 1.15, 0)),
           dirX: Math.sin(this.facing),
           dirZ: Math.cos(this.facing),
-          radius: 3.6,
+          radius: 3.7,
           damage: Math.round(baseDmg * 0.62),
           colorHex: this.activeSkillColor,
           waveCount: segIdx === 2 ? 1 : 0,
+          stepIndex: segIdx,
           unblockable: false,
+        });
+      }
+    } else if (sk === 'lubu_fire_stampede') {
+      // Phase 1 mounted boomerang fire stampede: outbound blaze (0..0.44), sharp drift (0.44..0.58), return kill pass!
+      this.mountRearAmt = 0;
+      if (u < 0.44) {
+        if (u < 0.16) this.turnToward(liveTarget.x, liveTarget.z, dt, 3.6);
+        const spd = 20.5;
+        this.pos.x += Math.sin(this.facing) * spd * dt;
+        this.pos.z += Math.cos(this.facing) * spd * dt;
+        this.curSpeed = spd;
+      } else if (u < 0.58) {
+        this.turnToward(liveTarget.x, liveTarget.z, dt, 15.0);
+        this.mountRearAmt = 0.42;
+        this.curSpeed = 6.5;
+      } else {
+        if (u < 0.68) this.turnToward(liveTarget.x, liveTarget.z, dt, 4.2);
+        const spd = 22.0;
+        this.pos.x += Math.sin(this.facing) * spd * dt;
+        this.pos.z += Math.cos(this.facing) * spd * dt;
+        this.curSpeed = spd;
+      }
+      const wantTick = Math.floor(u * 6);
+      if (wantTick > this.skillTickCount && wantTick <= 5) {
+        this.skillTickCount = wantTick;
+        const cfx = Math.sin(this.facing);
+        const cfz = Math.cos(this.facing);
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_fire_stampede',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone(),
+          dirX: cfx,
+          dirZ: cfz,
+          radius: 4.3,
+          damage: Math.round(baseDmg * 0.85),
+          colorHex: 0xff3414,
+          unblockable: true,
+          igniteTrail: true,
+          stepIndex: wantTick,
+        });
+      }
+    } else if (sk === 'lubu_bow_volley') {
+      // Iconic historical Lu Bu archery (`辕门射戟`): fires 3 flaming heavy arrows in rapid burst!
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 12);
+      const wantShot = u >= 0.72 ? 3 : u >= 0.42 ? 2 : u >= 0.12 ? 1 : 0;
+      while (this.skillTickCount < wantShot) {
+        this.skillTickCount++;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_bow_volley',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(Math.sin(this.facing) * 1.1, 0, Math.cos(this.facing) * 1.1)),
+          dirX: Math.sin(this.facing),
+          dirZ: Math.cos(this.facing),
+          radius: 2.2,
+          damage: Math.round(baseDmg * 0.68),
+          colorHex: 0xff5a18,
+          stepIndex: this.skillTickCount,
+          unblockable: false,
+        });
+      }
+    } else if (sk === 'lubu_dismount_meteor') {
+      // Dramatic Phase 1->2 transition: Red Hare vaults sky-high, slams ground -> 3D spikes -> dismounts!
+      if (u < 0.62) {
+        const airU = u / 0.62;
+        this.pos.x = THREE.MathUtils.lerp(this.skillStartPos.x, this.skillTargetPos.x, airU);
+        this.pos.z = THREE.MathUtils.lerp(this.skillStartPos.z, this.skillTargetPos.z, airU);
+        this.jumpY = Math.sin(airU * Math.PI) * 4.6;
+        this.mountRearAmt = Math.sin(airU * Math.PI) * 0.85;
+        this.onSkillTelegraph?.({
+          key: `hero-${this.profile.id}-slam`,
+          x: this.skillTargetPos.x,
+          z: this.skillTargetPos.z,
+          radius: this.activeSkillRadius,
+          progress: 1.0,
+          colorHex: 0xff2b16,
+          nameZh: this.activeSkillNameZh,
+          flashKind: 'red',
+        });
+      } else {
+        this.jumpY = 0;
+        this.mountRearAmt = 0;
+        if (this.skillTickCount === 0) {
+          this.skillTickCount = 1;
+          if (this.isMounted) this.forceDismount(false);
+          this.onSkillEffect?.({
+            hero: this,
+            skillId: 'lubu_dismount_meteor',
+            nameZh: this.activeSkillNameZh,
+            origin: this.pos.clone(),
+            dirX: fx,
+            dirZ: fz,
+            radius: this.activeSkillRadius,
+            damage: baseDmg + 12,
+            colorHex: 0xff2b14,
+            unblockable: true,
+          });
+        }
+      }
+    } else if (sk === 'lubu_halberd_triad') {
+      // Rhythmic 3-beat快慢刀 (Beat 1: 0.16, Beat 2: 0.44, DELAYED heavy Beat 3: 0.84) — WHITE parryable!
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 9.5);
+      const stepSpd = u < 0.22 || (u > 0.36 && u < 0.50) || (u > 0.76 && u < 0.90) ? 9.8 : 1.8;
+      this.pos.x += Math.sin(this.facing) * stepSpd * dt;
+      this.pos.z += Math.cos(this.facing) * stepSpd * dt;
+      this.jumpY = u > 0.66 && u < 0.88 ? Math.sin(((u - 0.66) / 0.22) * Math.PI) * 1.15 : 0;
+      const beats = [0.16, 0.44, 0.84];
+      for (let b = this.skillTickCount; b < beats.length; b++) {
+        if (u >= beats[b]) {
+          this.skillTickCount = b + 1;
+          const nfx = Math.sin(this.facing);
+          const nfz = Math.cos(this.facing);
+          this.onSkillEffect?.({
+            hero: this,
+            skillId: 'lubu_halberd_triad',
+            nameZh: `${this.activeSkillNameZh} · ${b + 1}式`,
+            origin: this.pos.clone().add(new THREE.Vector3(nfx * 1.8, 1.1, nfz * 1.8)),
+            dirX: nfx,
+            dirZ: nfz,
+            radius: b === 2 ? 5.2 : 4.2,
+            damage: Math.round(baseDmg * (b === 2 ? 1.25 : 0.72)),
+            colorHex: this.flameBuffTimer > 0 ? 0xff4514 : 0xff2e18,
+            stepIndex: b,
+            unblockable: false,
+          });
+        }
+      }
+    } else if (sk === 'lubu_flame_impale') {
+      // Blazing spiral crimson thrust — completing it ignites Lu Bu's Demon Flame Halberd for 18s!
+      const spd = u < 0.62 ? 21.5 : 2.5;
+      this.pos.x += fx * spd * dt;
+      this.pos.z += fz * spd * dt;
+      this.curSpeed = spd;
+      if (this.skillTickCount === 0 && u >= 0.28) {
+        this.skillTickCount = 1;
+        this.flameBuffTimer = Math.max(this.flameBuffTimer, 18.0);
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_flame_impale',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(fx * 2.1, 0.9, fz * 2.1)),
+          dirX: fx,
+          dirZ: fz,
+          radius: 4.4,
+          damage: baseDmg + 10,
+          colorHex: 0xff2c10,
+          unblockable: true,
+          igniteTrail: true,
+        });
+      }
+    } else if (sk === 'lubu_gold_trifan') {
+      // Gold interruptible -> unleashes 3 colossal diverging crimson-gold crescent waves!
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 6);
+      if (this.skillTickCount === 0 && u >= 0.24) {
+        this.skillTickCount = 1;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_gold_trifan',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(fx * 1.5, 0, fz * 1.5)),
+          dirX: fx,
+          dirZ: fz,
+          radius: 5.5,
+          damage: baseDmg + 8,
+          colorHex: 0xff3b14,
+          waveCount: this.bossPhase >= 3 ? 5 : 3,
+          unblockable: true,
+        });
+      }
+    } else if (sk === 'lubu_whistle_hare') {
+      // Summons blazing spectral Red Hare charging straight down player's lane!
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 8);
+      if (this.skillTickCount === 0 && u >= 0.25) {
+        this.skillTickCount = 1;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_whistle_hare',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(-fx * 5.0, 0, -fz * 5.0)),
+          dirX: fx,
+          dirZ: fz,
+          radius: 4.5,
+          damage: baseDmg + 12,
+          colorHex: 0xff2e14,
+          unblockable: true,
+        });
+      }
+    } else if (sk === 'lubu_wushuang_flurry') {
+      // Phase 3 signature: 4 blink-step diagonal cross slashes + giant flying X-shaped crimson-ink wave!
+      const stepIdx = Math.min(4, Math.floor(u * 5));
+      const toAng = Math.atan2(liveTarget.x - this.pos.x, liveTarget.z - this.pos.z);
+      const zig = stepIdx < 4 ? (stepIdx % 2 === 0 ? 0.45 : -0.45) : 0;
+      const spd = stepIdx < 4 ? 14.5 : 4.2;
+      this.pos.x += Math.sin(toAng + zig) * spd * dt;
+      this.pos.z += Math.cos(toAng + zig) * spd * dt;
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 15);
+      if (stepIdx === 4) {
+        this.jumpY = Math.sin(((u * 5) % 1) * Math.PI) * 1.85;
+      }
+      if (stepIdx + 1 > this.skillTickCount && (u * 5) % 1 >= 0.40) {
+        const prev = this.prevBlinkPos.clone();
+        this.prevBlinkPos.copy(this.pos);
+        this.skillTickCount = stepIdx + 1;
+        const nfx = Math.sin(this.facing);
+        const nfz = Math.cos(this.facing);
+        const isFinale = stepIdx === 4;
+        this.unblockable = isFinale;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_wushuang_flurry',
+          nameZh: isFinale ? '无双乱舞 · 十字灭斩' : this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(nfx * 1.6, 1.15, nfz * 1.6)),
+          prevOrigin: prev.add(new THREE.Vector3(0, 1.2, 0)),
+          dirX: nfx,
+          dirZ: nfz,
+          radius: isFinale ? 5.6 : 4.2,
+          damage: Math.round(baseDmg * (isFinale ? 1.3 : 0.56)),
+          colorHex: 0xff2212,
+          stepIndex: stepIdx,
+          crossWave: isFinale,
+          unblockable: isFinale,
+        });
+      }
+    } else if (sk === 'lubu_apocalypse_rings') {
+      // Phase 3 ultimate: hovering red-gold head rings pulse out 3 successive expanding molten shockwaves!
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 4);
+      this.onSkillTelegraph?.({
+        key: `hero-${this.profile.id}-apoc`,
+        x: this.pos.x,
+        z: this.pos.z,
+        radius: 4.5,
+        progress: 1.0,
+        colorHex: 0xffcc33,
+        nameZh: this.activeSkillNameZh,
+        flashKind: 'gold',
+        overheadY: this.pos.y,
+      });
+      const wantRing = u >= 0.72 ? 3 : u >= 0.38 ? 2 : u >= 0.06 ? 1 : 0;
+      while (this.skillTickCount < wantRing) {
+        this.skillTickCount++;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_apocalypse_rings',
+          nameZh: `${this.activeSkillNameZh} · 第${this.skillTickCount}环`,
+          origin: this.pos.clone(),
+          dirX: fx,
+          dirZ: fz,
+          radius: 19.0,
+          damage: Math.round(baseDmg * 0.92),
+          colorHex: this.skillTickCount === 3 ? 0xff1e0e : 0xff4c18,
+          stepIndex: this.skillTickCount,
+          unblockable: true,
+        });
+      }
+    } else if (sk === 'xuchu_shoulder_ram') {
+      // Xu Chu armored Iron Mountain body-check (铁山靠)!
+      const spd = u < 0.65 ? 16.5 : 2.0;
+      this.pos.x += fx * spd * dt;
+      this.pos.z += fz * spd * dt;
+      this.curSpeed = spd;
+      if (this.skillTickCount === 0 && u >= 0.34) {
+        this.skillTickCount = 1;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'xuchu_shoulder_ram',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(fx * 1.4, 0.8, fz * 1.4)),
+          dirX: fx,
+          dirZ: fz,
+          radius: 4.5,
+          damage: baseDmg + 8,
+          colorHex: 0xff9a24,
+          unblockable: true,
+        });
+      }
+    } else if (sk === 'xiahoudun_vengeance') {
+      // Xiahou Dun furious azure-steel horizontal guillotine counter slash!
+      this.spinYaw = Math.sin(u * Math.PI) * 1.15;
+      if (u < 0.45) {
+        this.pos.x += fx * 11.2 * dt;
+        this.pos.z += fz * 11.2 * dt;
+      }
+      if (this.skillTickCount === 0 && u >= 0.25) {
+        this.skillTickCount = 1;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'xiahoudun_vengeance',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(fx * 1.9, 1.1, fz * 1.9)),
+          dirX: fx,
+          dirZ: fz,
+          radius: 5.4,
+          damage: Math.round(baseDmg * (this.vengeanceTriggered ? 1.42 : 1.08)),
+          colorHex: 0x4ca2ff,
+          waveCount: 1,
+          unblockable: true,
         });
       }
     }
@@ -2002,11 +2653,12 @@ export class HeroController {
       lz = 0.72;
     } else if (this.state === 'skill_windup') {
       const sk = this.activeSkill;
-      glintMat.color.setHex(this.activeSkillColor);
-      glintOp = 0.78 + Math.sin(t * 32) * 0.22;
-      this.rig.telegraphGlint.scale.setScalar(1.95);
+      // Crisp 3-color readability glint: WHITE = parryable, GOLD = [Z] interruptible, RED = dodge!
+      glintMat.color.setHex(this.getTelegraphColorHex());
+      glintOp = 0.82 + Math.sin(t * (this.activeFlashKind === 'gold' ? 38 : 30)) * 0.18;
+      this.rig.telegraphGlint.scale.setScalar(this.activeFlashKind === 'gold' ? 2.45 : 2.05);
       auraOp = 0.72 + Math.sin(t * 22) * 0.18;
-      if (sk === 'leap_slam') {
+      if (sk === 'leap_slam' || sk === 'lubu_dismount_meteor') {
         tx = 0.34;
         rx = -2.45;
         rz = -0.15;
@@ -2106,25 +2758,59 @@ export class HeroController {
         lx = -1.38;
         lz = 1.15;
         kneeBend = 0.32;
-      } else if (sk === 'thunder_roar' || sk === 'musou_awaken') {
-        // Skyward war-god roar throwing chest, arms & feathers WIDE OPEN!
-        tx = -0.44;
-        rx = -1.85;
-        rz = -1.25;
-        ex = -0.12;
-        lx = -1.85;
-        lz = 1.25;
-        lex = -0.15;
-      } else if (sk === 'dragon_dash' || sk === 'cavalry_charge') {
-        // Couched lance / horizontal sweeping cavalry pass!
-        tx = sk === 'cavalry_charge' ? 0.36 : 0.52;
-        ty = sk === 'cavalry_charge' ? -0.42 + Math.sin(u * Math.PI * 2) * 0.72 : 0.42;
+      } else if (sk === 'thunder_roar' || sk === 'musou_awaken' || sk === 'lubu_whistle_hare' || sk === 'lubu_apocalypse_rings' || sk === 'lubu_gold_trifan') {
+        // Skyward war-god roar / gathering ultimate pose!
+        tx = -0.38;
+        rx = -2.1;
+        rz = -1.1;
+        ex = -0.14;
+        lx = -1.95;
+        lz = 1.15;
+        lex = -0.18;
+      } else if (sk === 'dragon_dash' || sk === 'cavalry_charge' || sk === 'lubu_fire_stampede' || sk === 'lubu_flame_impale') {
+        // Couched lance / blazing flame impale / sweeping cavalry pass!
+        tx = sk === 'cavalry_charge' || sk === 'lubu_fire_stampede' ? 0.36 : 0.56;
+        ty = sk === 'cavalry_charge' || sk === 'lubu_fire_stampede' ? -0.42 + Math.sin(u * Math.PI * 2) * 0.72 : 0.42;
         rx = -1.52;
-        ry = sk === 'cavalry_charge' ? 0.45 * Math.sin(u * Math.PI * 2) : 0.06;
-        rz = sk === 'cavalry_charge' ? -0.35 : 0;
+        ry = sk === 'cavalry_charge' || sk === 'lubu_fire_stampede' ? 0.45 * Math.sin(u * Math.PI * 2) : 0.06;
+        rz = sk === 'cavalry_charge' || sk === 'lubu_fire_stampede' ? -0.35 : 0;
         ex = -0.04;
         lx = 0.45;
         lz = 0.48;
+      } else if (sk === 'lubu_bow_volley') {
+        // Heroic side-drawn archery release posture!
+        tx = -0.08;
+        ty = -0.72;
+        lx = -1.48;
+        ly = 0.45;
+        lex = -0.08;
+        rx = -1.42;
+        ry = -0.45;
+        ex = u % 0.3 < 0.14 ? -1.45 : -0.55;
+      } else if (sk === 'lubu_halberd_triad') {
+        // Dramatic 3-beat 快慢刀 pose: wide sweep -> reverse rise -> delayed sky cleave!
+        if (u < 0.32) {
+          tx = 0.24; ty = THREE.MathUtils.lerp(-0.9, 0.95, u / 0.32); rx = -1.2; rz = -0.85; ex = -0.15;
+        } else if (u < 0.60) {
+          tx = 0.16; ty = THREE.MathUtils.lerp(0.95, -0.95, (u - 0.32) / 0.28); rx = -1.65; rz = 0.82; ex = -0.15;
+        } else if (u < 0.82) {
+          tx = -0.34; ty = 0.08; rx = -2.92; rz = -0.12; ex = -0.35; lx = -2.2; kneeBend = 0.32;
+        } else {
+          tx = 0.62; ty = 0.1; rx = 0.22; rz = 0.06; ex = -0.06; kneeBend = 0.82;
+        }
+      } else if (sk === 'lubu_wushuang_flurry') {
+        const flip = Math.floor(u * 5) % 2 === 0 ? 1 : -1;
+        tx = 0.42; ty = flip * 0.92; rx = -1.35; ry = flip * 1.05; rz = flip * -0.82; ex = -0.08; kneeBend = 0.44;
+      } else if (sk === 'xuchu_shoulder_ram') {
+        // Low explosive Iron Mountain shoulder ram!
+        tx = 0.58; ty = -1.05; rx = -0.45; rz = -0.3; lx = -0.75; lz = 0.15; lex = -1.3; kneeBend = 0.62;
+      } else if (sk === 'xiahoudun_vengeance') {
+        tx = 0.32; ty = THREE.MathUtils.lerp(-1.1, 1.15, Math.min(1, u * 2.2)); rx = -1.38; rz = -1.1; ex = -0.06; kneeBend = 0.42;
+      } else if (sk === 'lubu_dismount_meteor') {
+        tx = u < 0.62 ? -0.35 : 0.68;
+        rx = u < 0.62 ? -2.95 : 0.26;
+        lx = u < 0.62 ? -2.35 : -0.2;
+        kneeBend = u < 0.62 ? 0.35 : 0.95;
       } else if (sk === 'horse_rear_slam') {
         tx = -0.28 + u * 0.55;
         rx = u < 0.4 ? -2.75 : -0.32;
@@ -2279,6 +2965,22 @@ export class HeroController {
 
     glintMat.opacity = glintOp;
     this.rig.telegraphGlint.rotation.y += dt * 8;
+    // Update Demon Flame Halberd buff & Phase 3 eye ember glow!
+    if (this.flameBuffTimer > 0) {
+      this.flameBuffTimer = Math.max(0, this.flameBuffTimer - dt);
+    }
+    if (this.weaponFlameMesh && this.weaponFlameMat) {
+      const lit = this.alive && (this.flameBuffTimer > 0 || (this.profile.id === 'lubu' && this.bossPhase >= 3));
+      this.weaponFlameMesh.visible = lit;
+      if (lit) {
+        this.weaponFlameMat.uniforms.uTime.value = t;
+        this.weaponFlameMat.uniforms.uIntensity.value = this.bossPhase >= 3 ? 1.15 : Math.min(1, this.flameBuffTimer * 0.5);
+      }
+    }
+    if (this.profile.id === 'lubu') {
+      const glow = !this.alive ? 0 : this.bossPhase >= 3 ? 0.95 : this.flameBuffTimer > 0 ? 0.55 : 0.14;
+      this.rig.setEyeGlow(glow, 0xff2b10);
+    }
     auraMat.opacity += (auraOp - auraMat.opacity) * Math.min(1, dt * 10);
     this.auraMesh.rotation.y += dt * (this.state === 'skill_active' ? 9.5 : 3.2);
     const auraSc = this.state === 'skill_active' ? 1.28 + Math.sin(t * 24) * 0.1 : 1.0 + Math.sin(t * 8) * 0.06;
@@ -2290,6 +2992,14 @@ export class HeroController {
   }
 
   dispose(): void {
+    if (this.weaponFlameMesh) {
+      this.weaponFlameMesh.geometry.dispose();
+      this.weaponFlameMesh = null;
+    }
+    if (this.weaponFlameMat) {
+      this.weaponFlameMat.dispose();
+      this.weaponFlameMat = null;
+    }
     if (this.mountRig) {
       this.mountRig.root.parent?.remove(this.mountRig.root);
       this.mountRig.dispose();

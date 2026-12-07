@@ -29,19 +29,31 @@ interface ClashRing {
 
 export class BladeRibbonTrail {
   public mesh: THREE.Mesh;
+  private inkMesh: THREE.Mesh;
   private geo: THREE.BufferGeometry;
-  private mat: THREE.MeshBasicMaterial;
+  private mat: THREE.ShaderMaterial;
+  private inkMat: THREE.ShaderMaterial;
   private maxSamples: number;
   private baseHistory: THREE.Vector3[] = [];
   private tipHistory: THREE.Vector3[] = [];
+  private clock = 0;
 
-  constructor(scene: THREE.Scene, maxSamples = 16, color = 0xc8dcff) {
+  constructor(scene: THREE.Scene, maxSamples = 18, color = 0xd6e6ff) {
     this.maxSamples = maxSamples;
     const vertCount = maxSamples * 2;
     this.geo = new THREE.BufferGeometry();
     const positions = new Float32Array(vertCount * 3);
-    const colors = new Float32Array(vertCount * 4);
+    const uvs = new Float32Array(vertCount * 2);
+    const alphas = new Float32Array(vertCount);
     const indices: number[] = [];
+
+    for (let i = 0; i < maxSamples; i++) {
+      const u = i / Math.max(1, maxSamples - 1);
+      uvs[i * 4 + 0] = u;
+      uvs[i * 4 + 1] = 0; // base of blade
+      uvs[i * 4 + 2] = u;
+      uvs[i * 4 + 3] = 1; // sharp razor tip
+    }
 
     for (let i = 0; i < maxSamples - 1; i++) {
       const a = i * 2;
@@ -52,26 +64,94 @@ export class BladeRibbonTrail {
     }
 
     this.geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+    this.geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    this.geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
     this.geo.setIndex(indices);
 
-    this.mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    const makeTrailMat = (darkInk: boolean) =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uTint: { value: new THREE.Color(color) },
+          uTime: { value: 0 },
+          uDark: { value: darkInk ? 1.0 : 0.0 },
+        },
+        vertexShader: /* glsl */ `
+          attribute float aAlpha;
+          varying vec2 vUv;
+          varying float vAlpha;
+          void main() {
+            vUv = uv;
+            vAlpha = aAlpha;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uTint;
+          uniform float uTime;
+          uniform float uDark;
+          varying vec2 vUv;
+          varying float vAlpha;
 
+          float h21(vec2 p) {
+            p = fract(p * vec2(127.1, 311.7));
+            p += dot(p, p + 34.5);
+            return fract(p.x * p.y);
+          }
+          float vn(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), u.x),
+                       mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), u.x), u.y);
+          }
+
+          void main() {
+            if (vAlpha < 0.008) discard;
+            // Streaked dry-brush sumi-e (飞白) grain running along the blade arc!
+            float s1 = vn(vec2(vUv.x * 7.5 - uTime * 4.5, vUv.y * 16.0));
+            float s2 = vn(vec2(vUv.x * 19.0 - uTime * 8.0, vUv.y * 32.0));
+            float brush = s1 * 0.65 + s2 * 0.35;
+            float tipMask = pow(clamp(vUv.y, 0.0, 1.0), 1.35);
+            float headSmooth = smoothstep(0.0, 0.08, vUv.x);
+            float razor = exp(-pow((1.0 - vUv.y) / 0.14, 2.0)) * (1.0 - vUv.x * 0.85);
+            float dry = smoothstep(vUv.x * 0.62 + (1.0 - vUv.y) * 0.42, 0.92, brush + vUv.y * 0.35);
+
+            if (uDark > 0.5) {
+              float a = vAlpha * headSmooth * dry * (0.35 + 0.65 * tipMask) * 0.48;
+              if (a < 0.015) discard;
+              gl_FragColor = vec4(vec3(0.05, 0.04, 0.05), a);
+              return;
+            }
+
+            vec3 col = mix(uTint * 0.92, vec3(1.0, 0.98, 0.93), clamp(razor * 0.85 + smoothstep(0.75, 0.95, brush) * 0.35, 0.0, 1.0));
+            float a = vAlpha * headSmooth * max(razor * 0.95, dry * tipMask * 0.78);
+            if (a < 0.012) discard;
+            gl_FragColor = vec4(col, clamp(a, 0.0, 0.92));
+          }
+        `,
+        transparent: true,
+        blending: darkInk ? THREE.NormalBlending : THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+
+    this.inkMat = makeTrailMat(true);
+    this.mat = makeTrailMat(false);
+    this.inkMesh = new THREE.Mesh(this.geo, this.inkMat);
+    this.inkMesh.frustumCulled = false;
+    this.inkMesh.renderOrder = 2;
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
-    scene.add(this.mesh);
+    this.mesh.renderOrder = 3;
+    scene.add(this.inkMesh, this.mesh);
   }
 
   public clear(): void {
     this.baseHistory.length = 0;
     this.tipHistory.length = 0;
+    const alphaAttr = this.geo.attributes.aAlpha as THREE.BufferAttribute;
+    (alphaAttr.array as Float32Array).fill(0);
+    alphaAttr.needsUpdate = true;
   }
 
   public pushSample(
@@ -80,6 +160,7 @@ export class BladeRibbonTrail {
     intensity: number,
     tintHex: number
   ): void {
+    this.clock += 0.016;
     this.baseHistory.unshift(basePos.clone());
     this.tipHistory.unshift(tipPos.clone());
     if (this.baseHistory.length > this.maxSamples) {
@@ -88,15 +169,14 @@ export class BladeRibbonTrail {
     }
 
     const posAttr = this.geo.attributes.position as THREE.BufferAttribute;
-    const colAttr = this.geo.attributes.color as THREE.BufferAttribute;
-    const c = new THREE.Color(tintHex);
-    const n = this.baseHistory.length;
+    const alphaAttr = this.geo.attributes.aAlpha as THREE.BufferAttribute;
+    (this.mat.uniforms.uTint as { value: THREE.Color }).value.setHex(tintHex);
+    (this.mat.uniforms.uTime as { value: number }).value = this.clock;
+    (this.inkMat.uniforms.uTime as { value: number }).value = this.clock;
 
+    const n = this.baseHistory.length;
     for (let i = 0; i < this.maxSamples; i++) {
-      // Samples beyond the current history must collapse onto the newest one
-      // AND be transparent. Clamping position alone still draws a fan of stale
-      // geometry out of the blade, which is what the pale wedges across the
-      // frame were: a trail with its alpha flag on and no valid age.
+      // Collapse unused tail slots onto the newest sample with zero alpha so no stale wedge appears!
       const real = i < n;
       const idx = real ? i : Math.max(0, n - 1);
       if (idx < 0) continue;
@@ -106,15 +186,15 @@ export class BladeRibbonTrail {
       posAttr.setXYZ(i * 2, bp.x, bp.y, bp.z);
       posAttr.setXYZ(i * 2 + 1, tp.x, tp.y, tp.z);
 
-      const fade = real && n > 1 ? Math.pow(1 - i / (this.maxSamples - 1), 1.8) : 0;
+      const fade = real && n > 1 ? Math.pow(1 - i / (this.maxSamples - 1), 1.65) : 0;
       const alpha = fade * Math.min(1, Math.max(0, intensity));
 
-      colAttr.setXYZW(i * 2, c.r, c.g, c.b, alpha * 0.12);
-      colAttr.setXYZW(i * 2 + 1, c.r, c.g, c.b, alpha * 0.88);
+      alphaAttr.setX(i * 2, alpha * 0.25);
+      alphaAttr.setX(i * 2 + 1, alpha * 0.95);
     }
 
     posAttr.needsUpdate = true;
-    colAttr.needsUpdate = true;
+    alphaAttr.needsUpdate = true;
   }
 }
 

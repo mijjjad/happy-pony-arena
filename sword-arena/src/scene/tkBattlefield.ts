@@ -3,9 +3,11 @@ import type { BattleDef } from '../data/threeKingdoms.ts';
 import {
   applyBannerWind,
   createBannerTexture,
+  getSoftParticleSpriteTexture,
   WIND_UNIFORM,
 } from './tkMaterials.ts';
 import type { TKMaterialBank } from './tkMaterials.ts';
+import { mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
 import {
   buildCraggyRock,
   buildInstancedGrassField,
@@ -62,15 +64,21 @@ export interface TKBattlefield {
   clampEntityPos(pos: { x: number; z: number }, margin?: number): void;
   /** O(1) brick-wall / gatehouse pier collision check for long-weapon scrape sparks (擦墙火花) */
   testBladeWallHit(tip: { x: number; y: number; z: number }): boolean;
-  updateSunTarget(px: number, pz: number): void;
+  updateSunTarget(px: number, pz: number, fwdX?: number, fwdZ?: number): void;
   updateBaseVisuals(base: StrongholdBase): void;
   activateRam(): void;
   stepRam(dt: number, escortBoost: number): { active: boolean; arrived: boolean; struck: boolean; z: number };
   readonly ramActive: boolean;
+  /** Temporarily hide dynamic siege ram & glowing stronghold rings during close-up CG / Standoff shots to guarantee zero obstruction or clipping */
+  setCinematicClean(clean: boolean): void;
   readonly daisPos: { x: number; y: number; z: number };
   heightAt(x: number, z: number): number;
   addBloodSplat(x: number, z: number, scale: number): void;
-  update(t: number, dt: number): void;
+  setFoliageDensity(ratio: number): void;
+  setWeatherDensity(ratio: number): void;
+  setShadowConfig(enabled: boolean, mapSize: number): void;
+  setBrazierLightBudget(count: number): void;
+  update(t: number, dt: number, focusX?: number, focusZ?: number): void;
   dispose(): void;
 }
 
@@ -141,65 +149,107 @@ export function makeHeightFn(battleId: BattleDef['id']): (x: number, z: number) 
   };
 }
 
-/** Dramatic procedural volumetric-feel fBM storm-cloud & sunset sky dome shader */
+/**
+ * v9.6 True Optical-Infinity Cinematic Skybox Shader
+ * - Strips camera translation (`mat3(viewMatrix)`) and renders vertices at safe radius 20m
+ *   with `depthTest: false, depthWrite: false, renderOrder: -1000`, so NO `camera.far`,
+ *   aspect ratio (16:9 / 21:9 / ultrawide / portrait), or player coordinate can EVER clip
+ *   the sky into a black circle or void!
+ * - Outer geometry radius stays 600m so the camera is ALWAYS strictly inside the sphere,
+ *   guaranteeing `FrontSide` override materials (e.g. GTAOPass normals) cull 100% of it.
+ * - Multi-layer Rayleigh/Mie scattering, 2-step self-shadowed storm/sunset cumulus banks
+ *   (火烧云镶金边), high wispy cirrus streaks, soft crepuscular rays, radiant clamped sun
+ *   disc (zero HalfFloat NaN bloom blocks), subtle zenith stars & anti-banding dithering.
+ */
 function buildAtmosphericSky(mood: BattleDef['mood']): {
   mesh: THREE.Mesh;
   uniforms: Record<string, THREE.IUniform>;
+  sunDir: THREE.Vector3;
 } {
   const presets = {
     dusk_pass: {
-      zenith: new THREE.Color('#2c415e'),
-      mid: new THREE.Color('#647b96'),
-      horizon: new THREE.Color('#f0a45a'),
-      cloudDark: new THREE.Color('#39485e'),
-      cloudLit: new THREE.Color('#ffba70'),
-      sunColor: new THREE.Color('#ffebb8'),
-      sunDir: new THREE.Vector3(-0.56, 0.28, -0.78).normalize(),
+      zenith: new THREE.Color('#213657'),
+      mid: new THREE.Color('#5a6d8c'),
+      horizon: new THREE.Color('#de8a4b'),
+      haze: new THREE.Color('#ad805b'),
+      cloudDark: new THREE.Color('#303b52'),
+      cloudMid: new THREE.Color('#7c646b'),
+      cloudLit: new THREE.Color('#ffba66'),
+      sunColor: new THREE.Color('#ffe8b4'),
+      sunDir: new THREE.Vector3(-0.78, 0.27, -0.56).normalize(),
+      cloudAmt: 0.86,
+      starAmt: 0.06,
+      rayAmt: 0.26,
     },
     misty_dawn: {
-      zenith: new THREE.Color('#5a7e96'),
-      mid: new THREE.Color('#9bb7c2'),
-      horizon: new THREE.Color('#efe4cc'),
-      cloudDark: new THREE.Color('#78909e'),
-      cloudLit: new THREE.Color('#fff2d8'),
-      sunColor: new THREE.Color('#fff9e8'),
-      sunDir: new THREE.Vector3(0.55, 0.32, -0.76).normalize(),
+      zenith: new THREE.Color('#3f6785'),
+      mid: new THREE.Color('#84a6b8'),
+      horizon: new THREE.Color('#eadac0'),
+      haze: new THREE.Color('#aebec4'),
+      cloudDark: new THREE.Color('#627b8c'),
+      cloudMid: new THREE.Color('#a4b6be'),
+      cloudLit: new THREE.Color('#fff0d2'),
+      sunColor: new THREE.Color('#fff6df'),
+      sunDir: new THREE.Vector3(0.66, 0.33, -0.67).normalize(),
+      cloudAmt: 0.72,
+      starAmt: 0.0,
+      rayAmt: 0.20,
     },
     ember_camp: {
-      zenith: new THREE.Color('#1d2840'),
-      mid: new THREE.Color('#3f4c66'),
-      horizon: new THREE.Color('#d86c36'),
-      cloudDark: new THREE.Color('#273042'),
-      cloudLit: new THREE.Color('#ff8e48'),
-      sunColor: new THREE.Color('#ffc47a'),
-      sunDir: new THREE.Vector3(-0.38, 0.20, -0.90).normalize(),
+      zenith: new THREE.Color('#0c1324'),
+      mid: new THREE.Color('#232c42'),
+      horizon: new THREE.Color('#8f3f20'),
+      haze: new THREE.Color('#4a2d20'),
+      cloudDark: new THREE.Color('#141926'),
+      cloudMid: new THREE.Color('#3d292a'),
+      cloudLit: new THREE.Color('#e86d30'),
+      sunColor: new THREE.Color('#ffaa5a'),
+      sunDir: new THREE.Vector3(-0.46, 0.16, -0.87).normalize(),
+      cloudAmt: 0.82,
+      starAmt: 0.78,
+      rayAmt: 0.14,
     },
     snow_pass: {
-      zenith: new THREE.Color('#426187'),
-      mid: new THREE.Color('#89a8c7'),
-      horizon: new THREE.Color('#e8eff7'),
-      cloudDark: new THREE.Color('#7089a3'),
-      cloudLit: new THREE.Color('#f7fbff'),
-      sunColor: new THREE.Color('#fff5e0'),
-      sunDir: new THREE.Vector3(-0.48, 0.34, -0.81).normalize(),
+      zenith: new THREE.Color('#2e4d73'),
+      mid: new THREE.Color('#7494b5'),
+      horizon: new THREE.Color('#d4e0ec'),
+      haze: new THREE.Color('#b8c8d8'),
+      cloudDark: new THREE.Color('#5a728a'),
+      cloudMid: new THREE.Color('#9fb2c4'),
+      cloudLit: new THREE.Color('#f4f8fc'),
+      sunColor: new THREE.Color('#fff1d6'),
+      sunDir: new THREE.Vector3(-0.62, 0.32, -0.71).normalize(),
+      cloudAmt: 0.78,
+      starAmt: 0.0,
+      rayAmt: 0.16,
     },
     river_dawn: {
-      zenith: new THREE.Color('#356a78'),
-      mid: new THREE.Color('#7ba8a8'),
-      horizon: new THREE.Color('#f5dca8'),
-      cloudDark: new THREE.Color('#5a7e82'),
-      cloudLit: new THREE.Color('#ffe8b5'),
-      sunColor: new THREE.Color('#fff3cc'),
-      sunDir: new THREE.Vector3(0.62, 0.26, -0.74).normalize(),
+      zenith: new THREE.Color('#265566'),
+      mid: new THREE.Color('#669699'),
+      horizon: new THREE.Color('#e8c994'),
+      haze: new THREE.Color('#a8bcae'),
+      cloudDark: new THREE.Color('#47686e'),
+      cloudMid: new THREE.Color('#8ca49e'),
+      cloudLit: new THREE.Color('#ffdfb0'),
+      sunColor: new THREE.Color('#ffefc2'),
+      sunDir: new THREE.Vector3(0.68, 0.27, -0.68).normalize(),
+      cloudAmt: 0.70,
+      starAmt: 0.0,
+      rayAmt: 0.22,
     },
     storm_siege: {
-      zenith: new THREE.Color('#1b2533'),
-      mid: new THREE.Color('#3a4a5c'),
-      horizon: new THREE.Color('#708596'),
-      cloudDark: new THREE.Color('#202b38'),
-      cloudLit: new THREE.Color('#8ea2b3'),
-      sunColor: new THREE.Color('#c8d8e6'),
-      sunDir: new THREE.Vector3(0.32, 0.38, -0.86).normalize(),
+      zenith: new THREE.Color('#101824'),
+      mid: new THREE.Color('#283645'),
+      horizon: new THREE.Color('#546878'),
+      haze: new THREE.Color('#3d4e5b'),
+      cloudDark: new THREE.Color('#141d27'),
+      cloudMid: new THREE.Color('#314150'),
+      cloudLit: new THREE.Color('#7c93a6'),
+      sunColor: new THREE.Color('#b8cde0'),
+      sunDir: new THREE.Vector3(0.42, 0.34, -0.84).normalize(),
+      cloudAmt: 0.96,
+      starAmt: 0.0,
+      rayAmt: 0.10,
     },
   };
   const p = presets[mood];
@@ -208,91 +258,189 @@ function buildAtmosphericSky(mood: BattleDef['mood']): {
     uZenith: { value: p.zenith },
     uMid: { value: p.mid },
     uHorizon: { value: p.horizon },
+    uHaze: { value: p.haze },
     uCloudDark: { value: p.cloudDark },
+    uCloudMid: { value: p.cloudMid },
     uCloudLit: { value: p.cloudLit },
     uSunColor: { value: p.sunColor },
     uSunDir: { value: p.sunDir },
+    uCloudAmt: { value: p.cloudAmt },
+    uStarAmt: { value: p.starAmt },
+    uRayAmt: { value: p.rayAmt },
   };
 
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
+    depthTest: false,
     depthWrite: false,
     fog: false,
+    toneMapped: true,
     uniforms,
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
-        vDir = normalize(position);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec3 dir = normalize(position);
+        vDir = dir;
+        // True infinity skybox: cancel camera translation and project on a safe r=20 shell
+        // strictly inside [near, far] so camera.far can NEVER slice a black hole in the sky!
+        vec3 viewPos = mat3(viewMatrix) * (dir * 20.0);
+        gl_Position = projectionMatrix * vec4(viewPos, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       uniform float uTime;
-      uniform vec3 uZenith, uMid, uHorizon, uCloudDark, uCloudLit, uSunColor, uSunDir;
+      uniform vec3 uZenith, uMid, uHorizon, uHaze;
+      uniform vec3 uCloudDark, uCloudMid, uCloudLit, uSunColor, uSunDir;
+      uniform float uCloudAmt, uStarAmt, uRayAmt;
       varying vec3 vDir;
 
       float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
       }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
         vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(
-          mix(hash(i + vec2(0,0)), hash(i + vec2(1,0)), u.x),
-          mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x),
+          mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
           u.y
         );
       }
       float fbm(vec2 p) {
         float v = 0.0, a = 0.5;
-        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
         for (int i = 0; i < 5; i++) {
           v += a * noise(p);
-          p = rot * p * 2.05;
+          p = rot * p * 2.04 + vec2(1.7, -1.2);
           a *= 0.5;
+        }
+        return v;
+      }
+      float fbmLow(vec2 p) {
+        float v = 0.0, a = 0.54;
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        for (int i = 0; i < 3; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.08;
+          a *= 0.48;
         }
         return v;
       }
 
       void main() {
         vec3 d = normalize(vDir);
+        vec3 sunD = normalize(uSunDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.30, h));
-        sky = mix(sky, uZenith, smoothstep(0.24, 0.85, h));
+        float sunDot = max(dot(d, sunD), 0.0001);
+        float azGlow = pow(max(dot(normalize(vec2(d.x, d.z) + vec2(1e-5)), normalize(vec2(sunD.x, sunD.z) + vec2(1e-5))), 0.0), 2.2);
 
-        // Mie sunset glow wrapping around the sun azimuth (epsilon prevents pow(0, y) NaN in GLSL ES!)
-        float sunDot = max(dot(d, uSunDir), 0.0001);
-        sky += uCloudLit * pow(sunDot, 3.6) * 0.48;
-        sky += uSunColor * pow(sunDot, 28.0) * 0.72;
-        sky += uSunColor * smoothstep(0.994, 0.999, sunDot) * 1.65;
+        // 1. Physically-inspired Rayleigh gradient + warm western sunset azimuth band
+        vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.28, pow(h, 0.78)));
+        sky = mix(sky, uZenith, smoothstep(0.20, 0.84, h));
+        // Warm glow spreads wide along the sunset side of the horizon while opposite sky stays cool slate-blue
+        sky += uCloudLit * azGlow * exp(-h * 5.2) * 0.34;
+        sky = mix(sky, mix(uZenith, uMid, 0.45), (1.0 - azGlow) * smoothstep(0.02, 0.22, h) * 0.22);
 
-        // Multi-layered dramatic storm clouds lit warmly along their undersides
-        if (d.y > 0.015) {
-          vec2 cuv = d.xz / (d.y + 0.24) * 1.45 + vec2(uTime * 0.0045, -uTime * 0.002);
-          float c1 = fbm(cuv);
-          float c2 = fbm(cuv * 2.1 + vec2(3.7, -1.9) + c1 * 0.65);
-          float cov = smoothstep(0.38, 0.82, c1 * 0.72 + c2 * 0.38);
-
-          // Sample slight offset toward sun for crisp silver/amber cloud lining!
-          vec2 sunStep = normalize(uSunDir.xz + vec2(0.0001)) * 0.14;
-          float cSun = fbm(cuv + sunStep);
-          float rim = clamp((c1 - cSun) * 3.2 + 0.35, 0.0, 1.0);
-          float sunSide = pow(sunDot, 1.35);
-
-          vec3 cCol = mix(uCloudDark, uCloudLit, clamp(rim * 0.52 + sunSide * 0.78, 0.0, 1.0));
-          float horizonFade = smoothstep(0.02, 0.22, d.y);
-          sky = mix(sky, cCol, cov * 0.86 * horizonFade);
-        } else {
-          sky = mix(uHorizon * 0.6, uCloudDark * 0.45, smoothstep(0.0, -0.25, d.y));
+        // 2. Crisp circular pinpoint twinkling zenith stars in dusk / night campaigns (zero square cells!)
+        if (uStarAmt > 0.01 && d.y > 0.18) {
+          vec2 sp = (d.xz / (d.y + 0.36)) * 135.0;
+          vec2 sg = floor(sp);
+          vec2 sf = fract(sp) - 0.5;
+          float sr = hash(sg);
+          if (sr > 0.988) {
+            vec2 jitter = (vec2(hash(sg + 11.3), hash(sg + 27.9)) - 0.5) * 0.62;
+            float distStar = length(sf - jitter);
+            float pin = smoothstep(0.11, 0.015, distStar);
+            float tw = 0.65 + 0.35 * sin(uTime * 2.6 + sr * 620.0);
+            float starVis = smoothstep(0.18, 0.58, d.y) * (1.0 - azGlow * 0.72);
+            sky += vec3(0.90, 0.94, 1.0) * pin * smoothstep(0.988, 0.999, sr) * tw * starVis * uStarAmt * 0.85;
+          }
         }
 
+        // 3. Mie solar scattering halo + crisp radiant sun disc (strictly clamped against HalfFloat overflow)
+        sky += uCloudLit * pow(sunDot, 4.2) * 0.36;
+        sky += uSunColor * pow(sunDot, 24.0) * 0.52;
+        float sunCorona = pow(sunDot, 160.0) * 0.95;
+        float sunDisc = smoothstep(0.9972, 0.9992, sunDot) * 1.45;
+        sky += uSunColor * (sunCorona + sunDisc);
+
+        // 4. Dual-layer volumetric-feel drifting clouds (high cirrus + 2-step self-shadowed cumulus/storm banks)
+        if (d.y > 0.004) {
+          float proj = 1.0 / (d.y + 0.19);
+          vec2 wind1 = vec2(uTime * 0.0052, -uTime * 0.0022);
+          vec2 wind2 = vec2(uTime * 0.0024, uTime * 0.0012);
+
+          // High-altitude wispy cirrus streaks catching warm sunset/dawn light
+          vec2 cirUv = d.xz * proj * 0.72 + wind2;
+          cirUv = mat2(0.88, -0.47, 0.47, 0.88) * (cirUv * vec2(1.0, 2.8));
+          float cir = fbmLow(cirUv + fbmLow(cirUv * 1.6) * 0.55);
+          float cirMask = smoothstep(0.54, 0.84, cir) * smoothstep(0.03, 0.24, d.y) * (1.0 - smoothstep(0.68, 0.96, d.y) * 0.45);
+          vec3 cirCol = mix(uCloudMid, uCloudLit * 1.08, 0.45 + 0.55 * pow(sunDot, 1.5));
+          sky = mix(sky, cirCol, cirMask * 0.34);
+
+          // Main dramatic lower cumulus / storm cloud bank with domain warping
+          vec2 cuv = d.xz * proj * 1.32 + wind1;
+          float warp = fbmLow(cuv * 0.85 + vec2(4.2, -2.1));
+          float c1 = fbm(cuv + vec2(warp * 0.42, -warp * 0.32));
+          float c2 = fbmLow(cuv * 2.35 + vec2(3.1, -5.4) + c1 * 0.55);
+          float density = c1 * 0.74 + c2 * 0.34;
+          float cov = smoothstep(0.42, 0.82, density);
+
+          // 2-step directional self-shadow march toward the sun for authentic dark bellies + blazing golden rims!
+          vec2 sStep = normalize(sunD.xz + vec2(1e-5)) * (0.11 + 0.07 * (1.0 - h));
+          float occ1 = fbmLow(cuv + sStep + vec2(warp * 0.35, -warp * 0.25));
+          float occ2 = fbmLow(cuv + sStep * 2.3 + vec2(warp * 0.30, -warp * 0.20));
+          float transmittance = exp(-max(0.0, (occ1 * 0.65 + occ2 * 0.35) - 0.36) * 3.8);
+          float silverLining = pow(sunDot, 5.0) * smoothstep(0.86, 0.36, cov) * transmittance;
+          float edgeRim = clamp((density - occ1) * 3.4 + 0.28, 0.0, 1.0);
+
+          // Warm golden-amber sunlit underside & upper ridges vs cool brooding slate-indigo shadow core
+          vec3 cCol = mix(uCloudDark, uCloudMid, clamp(transmittance * 0.85 + h * 0.25, 0.0, 1.0));
+          float litFactor = clamp(edgeRim * 0.55 + transmittance * 0.52 * (0.35 + 0.65 * pow(sunDot, 1.2)), 0.0, 1.0);
+          cCol = mix(cCol, uCloudLit, litFactor * (0.48 + 0.52 * azGlow));
+          cCol += uSunColor * silverLining * 0.78;
+          // Subtle ambient upward warm ground/fire bounce on lowest distant clouds
+          cCol += uHorizon * (1.0 - h) * 0.14;
+
+          float horizonFade = smoothstep(0.012, 0.17, d.y);
+          sky = mix(sky, cCol, cov * uCloudAmt * horizonFade);
+
+          // Soft crepuscular sunset rays (霞光) fanning past cloud openings near the sun
+          if (uRayAmt > 0.01) {
+            float rayAng = atan(d.y - sunD.y, dot(d.xz - sunD.xz, vec2(-sunD.z, sunD.x)));
+            float shafts = pow(0.5 + 0.5 * sin(rayAng * 13.0 + noise(vec2(rayAng * 4.0, uTime * 0.04)) * 3.2), 2.8);
+            float rayMask = pow(sunDot, 3.2) * (1.0 - cov * 0.55) * smoothstep(0.0, 0.16, d.y);
+            sky += uCloudLit * shafts * rayMask * uRayAmt;
+          }
+
+          // Seamless aerial horizon mist band matching scene.fog so distant mountains melt organically into sky!
+          float mistBand = exp(-d.y * 15.5);
+          sky = mix(sky, mix(uHaze, uHorizon, 0.38 + 0.32 * azGlow), mistBand * 0.82);
+        } else {
+          // Below horizon: smooth moody mist -> earth shadow (never pitch black!)
+          sky = mix(uHaze, uCloudDark * 0.55, smoothstep(0.0, -0.28, d.y));
+        }
+
+        // Anti-banding triangular-like screen dither & strict finite HDR clamp (prevents HalfFloat NaN artifacts)
+        float dith = (hash(gl_FragCoord.xy + fract(uTime) * 17.0) - 0.5) * (1.6 / 255.0);
+        sky = clamp(sky + dith, vec3(0.0), vec3(2.8));
         gl_FragColor = vec4(sky, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
 
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(540, 40, 24), mat);
-  return { mesh, uniforms };
+  // Outer geometry radius 600m keeps camera strictly inside at all map coords so FrontSide GTAO culls it
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), mat);
+  mesh.name = 'tk_skybox';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1000;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  return { mesh, uniforms, sunDir: p.sunDir.clone() };
 }
 
 /**
@@ -380,7 +528,11 @@ function buildHanWatchtower(
   g.add(plinth);
 
   let curY = plinthH;
-  const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffb85c });
+  // Shared lantern material across all watchtowers so mergeRigidPivotByMaterial batches every tower together!
+  const lanternMat =
+    (mats as unknown as { _sharedLanternMat?: THREE.MeshBasicMaterial })._sharedLanternMat ??
+    ((mats as unknown as { _sharedLanternMat?: THREE.MeshBasicMaterial })._sharedLanternMat =
+      new THREE.MeshBasicMaterial({ color: 0xffb85c }));
 
   for (let t = 0; t < tiers; t++) {
     const shrink = 1 - t * 0.11;
@@ -520,6 +672,34 @@ function buildHanStoneBeast(mats: TKMaterialBank): THREE.Group {
   return g;
 }
 
+const _bannerMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
+function getCachedBannerMat(
+  glyph: string,
+  bgHex: string,
+  textHex: string,
+  stripeHex: string,
+  phase: number
+): THREE.MeshStandardMaterial {
+  const slot = ((Math.round(phase * 1.3) % 3) + 3) % 3;
+  const qPhase = slot * 2.094; // 3 natural out-of-phase wind waves while slashing redundant textures/programs!
+  const key = `${glyph}|${bgHex}|${textHex}|${stripeHex}|${slot}`;
+  let mat = _bannerMatCache.get(key);
+  if (!mat) {
+    const tex = createBannerTexture(glyph, bgHex, textHex, stripeHex, slot * 137);
+    mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.78,
+      metalness: 0.05,
+    });
+    applyBannerWind(mat, qPhase);
+    _bannerMatCache.set(key, mat);
+  }
+  return mat;
+}
+
 /** Towering fluttering horizontal split-tail Three Kingdoms war banner (旌旗) */
 export function buildWarBanner(
   glyph: string,
@@ -542,21 +722,13 @@ export function buildWarBanner(
   spearTip.position.y = poleH + 0.25;
   g.add(spearTip);
 
-  const tex = createBannerTexture(glyph, bgHex, textHex, stripeHex, Math.round(phase * 100));
-  const fMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    alphaTest: 0.35,
-    side: THREE.DoubleSide,
-    roughness: 0.78,
-    metalness: 0.05,
-  });
-  applyBannerWind(fMat, phase);
+  const fMat = getCachedBannerMat(glyph, bgHex, textHex, stripeHex, phase);
 
   const geo = new THREE.PlaneGeometry(flagW, flagH, 16, 4);
   geo.translate(flagW * 0.5, 0, 0); // pin left edge at x=0 against flagpole!
   const flagMesh = new THREE.Mesh(geo, fMat);
   flagMesh.position.set(0.05, poleH - flagH * 0.56, 0);
-  flagMesh.castShadow = true;
+  flagMesh.castShadow = false; // avoids high-freq banner shadow shimmer & saves ~1 shadow DC per flag
   g.add(flagMesh);
 
   return g;
@@ -700,89 +872,140 @@ export function buildTKBattlefield(
     }
     return y;
   };
-  const flames: Array<{ mesh: THREE.Mesh; light?: THREE.PointLight; baseY: number; phase: number }> = [];
+  const flames: Array<{ mesh: THREE.Mesh; x: number; y: number; z: number; baseY: number; phase: number; flick: number }> = [];
   const smokePuffs: Array<{ mesh: THREE.Mesh; origin: THREE.Vector3; speed: number; phase: number }> = [];
+  const instDummy = new THREE.Object3D();
+  const addInstanced = (
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    transforms: Array<{ x: number; y: number; z: number; sx?: number; sy?: number; sz?: number }>,
+    castShadow = false,
+    receiveShadow = false
+  ): THREE.InstancedMesh | null => {
+    if (transforms.length === 0) { geo.dispose(); return null; }
+    const im = new THREE.InstancedMesh(geo, mat, transforms.length);
+    im.castShadow = castShadow;
+    im.receiveShadow = receiveShadow;
+    for (let i = 0; i < transforms.length; i++) {
+      const t = transforms[i];
+      instDummy.position.set(t.x, t.y, t.z);
+      instDummy.rotation.set(0, 0, 0);
+      instDummy.scale.set(t.sx ?? 1, t.sy ?? 1, t.sz ?? 1);
+      instDummy.updateMatrix();
+      im.setMatrixAt(i, instDummy.matrix);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    group.add(im);
+    return im;
+  };
 
-  // 1. Atmospheric sky dome + crisp grand-scale aerial-perspective fog (lets you spot the gate & thousands of spears 160m away!)
+  // 1. Optical-infinity atmospheric skybox + matching horizon fog (fallback scene.background eliminates any black clear void!)
   const sky = buildAtmosphericSky(battle.mood);
   group.add(sky.mesh);
 
   const fogConfig = {
-    dusk_pass: { color: 0xa5876e, density: 0.0021 },
-    misty_dawn: { color: 0xb6c7cc, density: 0.0026 },
-    ember_camp: { color: 0x4e382d, density: 0.0027 },
-    snow_pass: { color: 0xcbd8e6, density: 0.0025 },
-    river_dawn: { color: 0xb8cac2, density: 0.0026 },
-    storm_siege: { color: 0x4b5c69, density: 0.0030 },
+    dusk_pass: { color: 0xa67c5a, density: 0.0020 },
+    misty_dawn: { color: 0xb2c3c8, density: 0.0024 },
+    ember_camp: { color: 0x452b20, density: 0.0026 },
+    snow_pass: { color: 0xc0d0e0, density: 0.0023 },
+    river_dawn: { color: 0xaec2b5, density: 0.0024 },
+    storm_siege: { color: 0x435664, density: 0.0029 },
   }[battle.mood];
+  scene.background = new THREE.Color(fogConfig.color);
   scene.fog = new THREE.FogExp2(fogConfig.color, fogConfig.density);
 
-  // 2. Dramatic Three-Point Battlefield Lighting + Dynamic Follow-Player Sun Shadow Target!
+  // 2. Physically Coherent Side-Raking Golden-Hour Lighting (29.5° elevation — consistent with skybox sunset/dawn azimuth!)
+  //    Grazing 3/4 side-light sculpts brick mortar, hero faces, lamellar armor & cliff strata while sweeping
+  //    LONG, BOLD, CRISP DIAGONAL SHADOWS (~2.8:1 sunlit:shadow ratio!) across ground, road, walls, watchtowers & infantry!
+  const isEastKey = battle.mood === 'misty_dawn' || battle.mood === 'river_dawn' || battle.mood === 'storm_siege';
   const sunOffset = new THREE.Vector3(
-    battle.mood === 'misty_dawn' || battle.mood === 'river_dawn' ? 68 : -72,
-    battle.mood === 'ember_camp' ? 48 : 58,
-    46
+    isEastKey ? 104 : -104,
+    battle.mood === 'ember_camp' ? 54 : 62,
+    battle.mood === 'ember_camp' ? 24 : 34
   );
   const sunColorMap: Record<BattleDef['mood'], number> = {
-    dusk_pass: 0xffcb8c,
-    misty_dawn: 0xfff4dc,
-    ember_camp: 0xffa466,
-    snow_pass: 0xf2f7ff,
-    river_dawn: 0xffe8ba,
-    storm_siege: 0xb8cde0,
+    dusk_pass: 0xffc378,
+    misty_dawn: 0xfff0d0,
+    ember_camp: 0xff9a56,
+    snow_pass: 0xf0f6ff,
+    river_dawn: 0xffe3a8,
+    storm_siege: 0xb0c6dc,
   };
   const sunIntMap: Record<BattleDef['mood'], number> = {
-    dusk_pass: 3.35,
-    misty_dawn: 3.35,
-    ember_camp: 2.65,
-    snow_pass: 3.15,
-    river_dawn: 3.30,
-    storm_siege: 2.35,
+    dusk_pass: 3.45,
+    misty_dawn: 3.10,
+    ember_camp: 2.35,
+    snow_pass: 2.85,
+    river_dawn: 3.15,
+    storm_siege: 2.05,
   };
   const sunLight = new THREE.DirectionalLight(sunColorMap[battle.mood], sunIntMap[battle.mood]);
   sunLight.position.copy(sunOffset);
   sunLight.castShadow = true;
+  // Crisp forward-shifted texel-snapped directional shadow frustum (±64m = sharp contact shadows + sweeping fortress shadows!)
   sunLight.shadow.mapSize.set(2048, 2048);
-  sunLight.shadow.camera.left = -74;
-  sunLight.shadow.camera.right = 74;
-  sunLight.shadow.camera.top = 74;
-  sunLight.shadow.camera.bottom = -74;
+  sunLight.shadow.camera.left = -64;
+  sunLight.shadow.camera.right = 64;
+  sunLight.shadow.camera.top = 64;
+  sunLight.shadow.camera.bottom = -64;
   sunLight.shadow.camera.near = 6;
-  sunLight.shadow.camera.far = 260;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.04;
+  sunLight.shadow.camera.far = 285;
+  sunLight.shadow.bias = -0.00045;
+  sunLight.shadow.normalBias = 0.036;
   group.add(sunLight);
   group.add(sunLight.target);
 
+  // Balanced cool sky / deep earth hemisphere: luminous readable shadows WITHOUT washing out shadow contrast!
   const hemiSkyMap: Record<BattleDef['mood'], number> = {
-    dusk_pass: 0x9cb4d4,
-    misty_dawn: 0xd0e2eb,
-    ember_camp: 0x7084a6,
-    snow_pass: 0xd8e8f8,
-    river_dawn: 0xc2e0dc,
-    storm_siege: 0x70889e,
+    dusk_pass: 0x8aa6d0,
+    misty_dawn: 0xbad2e0,
+    ember_camp: 0x4b6088,
+    snow_pass: 0xbcd4ef,
+    river_dawn: 0xa6ccca,
+    storm_siege: 0x5c748c,
   };
   const hemiGndMap: Record<BattleDef['mood'], number> = {
-    dusk_pass: 0x8d6c4b,
-    misty_dawn: 0x6b7c5a,
-    ember_camp: 0x74442c,
-    snow_pass: 0xaab8c8,
-    river_dawn: 0x5c7258,
-    storm_siege: 0x3b4852,
+    dusk_pass: 0x4f3a29,
+    misty_dawn: 0x4e5e40,
+    ember_camp: 0x4a2716,
+    snow_pass: 0x7a8a9a,
+    river_dawn: 0x3f5240,
+    storm_siege: 0x2a3640,
+  };
+  const hemiIntMap: Record<BattleDef['mood'], number> = {
+    dusk_pass: 0.78,
+    misty_dawn: 0.96,
+    ember_camp: 0.48,
+    snow_pass: 0.98,
+    river_dawn: 0.88,
+    storm_siege: 0.74,
   };
   const hemiLight = new THREE.HemisphereLight(
     hemiSkyMap[battle.mood],
     hemiGndMap[battle.mood],
-    battle.mood === 'snow_pass' ? 2.05 : battle.mood === 'misty_dawn' || battle.mood === 'river_dawn' ? 1.85 : battle.mood === 'storm_siege' ? 1.55 : battle.mood === 'ember_camp' ? 1.35 : 1.65
+    hemiIntMap[battle.mood]
   );
   group.add(hemiLight);
 
-  // Atmospheric rim light slicing across shoulders, beards, feathers & watchtower eaves from pass side
-  const fillLight = new THREE.DirectionalLight(
-    battle.mood === 'snow_pass' ? 0xd9ecff : battle.mood === 'storm_siege' ? 0x9dbbd6 : battle.mood === 'river_dawn' ? 0xffd99c : battle.mood === 'dusk_pass' ? 0xffa860 : battle.mood === 'misty_dawn' ? 0xeef5fc : 0xff8040,
-    battle.mood === 'ember_camp' ? 1.85 : 1.55
-  );
-  fillLight.position.set(32, 24, -56);
+  // Restrained opposite-side twilight sky bounce (~1/3 of old 1.55 so cast shadows stay BOLD & ~2.8:1 crisp!)
+  const fillColorMap: Record<BattleDef['mood'], number> = {
+    dusk_pass: 0x8aa6d4,
+    misty_dawn: 0xcce0ee,
+    ember_camp: 0xe0783c,
+    snow_pass: 0xaac6e6,
+    river_dawn: 0xa8cecf,
+    storm_siege: 0x7b96b0,
+  };
+  const fillIntMap: Record<BattleDef['mood'], number> = {
+    dusk_pass: 0.48,
+    misty_dawn: 0.50,
+    ember_camp: 0.46,
+    snow_pass: 0.46,
+    river_dawn: 0.48,
+    storm_siege: 0.44,
+  };
+  const fillLight = new THREE.DirectionalLight(fillColorMap[battle.mood], fillIntMap[battle.mood]);
+  fillLight.position.set(isEastKey ? -72 : 72, 32, 22);
   group.add(fillLight);
 
   // 3. Sculpted Vertex-Colored Continuous GRAND Terrain Mesh (460m × 460m — 5.4× playable expanse for real warhorse charges!)
@@ -793,16 +1016,16 @@ export function buildTKBattlefield(
   const tPos = tGeo.attributes.position;
   const tCols = new Float32Array(tPos.count * 3);
   const cRoad = new THREE.Color(
-    battle.mood === 'snow_pass' ? '#adb8c2' : battle.mood === 'storm_siege' ? '#687178' : battle.mood === 'river_dawn' ? '#c6b492' : battle.mood === 'misty_dawn' ? '#c2ae8f' : '#cfb089'
+    battle.mood === 'snow_pass' ? '#a4b0bc' : battle.mood === 'storm_siege' ? '#58626a' : battle.mood === 'river_dawn' ? '#b4a282' : battle.mood === 'misty_dawn' ? '#749258' : battle.mood === 'ember_camp' ? '#7c644c' : '#b29472'
   );
   const cPlain = new THREE.Color(
-    battle.mood === 'snow_pass' ? '#dde6f0' : battle.mood === 'storm_siege' ? '#58646b' : battle.mood === 'river_dawn' ? '#86a874' : battle.mood === 'misty_dawn' ? '#96ac7a' : battle.mood === 'ember_camp' ? '#8c745c' : '#ae9470'
+    battle.mood === 'snow_pass' ? '#d0dce8' : battle.mood === 'storm_siege' ? '#4b575e' : battle.mood === 'river_dawn' ? '#7a9a68' : battle.mood === 'misty_dawn' ? '#7ea256' : battle.mood === 'ember_camp' ? '#665240' : '#937b5d'
   );
   const cMeadow = new THREE.Color(
-    battle.mood === 'snow_pass' ? '#bfc9d2' : battle.mood === 'storm_siege' ? '#3f5249' : battle.mood === 'river_dawn' ? '#5c844c' : battle.mood === 'misty_dawn' ? '#688248' : battle.mood === 'ember_camp' ? '#6b6040' : '#7b7844'
+    battle.mood === 'snow_pass' ? '#b5c1cc' : battle.mood === 'storm_siege' ? '#384a41' : battle.mood === 'river_dawn' ? '#547a46' : battle.mood === 'misty_dawn' ? '#507634' : battle.mood === 'ember_camp' ? '#4f462f' : '#68663d'
   );
   const cCliff = new THREE.Color(
-    battle.mood === 'snow_pass' ? '#b4c6d8' : battle.mood === 'storm_siege' ? '#4f5d68' : battle.mood === 'river_dawn' ? '#7b8f84' : battle.mood === 'misty_dawn' ? '#8b9692' : '#ab845c'
+    battle.mood === 'snow_pass' ? '#a6b8ca' : battle.mood === 'storm_siege' ? '#46545e' : battle.mood === 'river_dawn' ? '#72867c' : battle.mood === 'misty_dawn' ? '#7f8c88' : battle.mood === 'ember_camp' ? '#6a4f38' : '#987553'
   );
   const cTmp = new THREE.Color();
 
@@ -827,12 +1050,14 @@ export function buildTKBattlefield(
     );
     const grime = 0.84 + Math.sin(x * 0.09) * Math.cos(z * 0.08) * 0.14 + Math.cos(x * 0.21 + z * 0.19) * 0.05;
 
+    const roadTintAmt = battle.id === 'changban' ? 0.24 : 0.78;
+    const meadowTintAmt = battle.id === 'changban' ? 0.88 : 0.72;
     cTmp
       .copy(cPlain)
-      .lerp(cMeadow, meadowPatch * (1 - roadMask) * 0.72)
-      .lerp(cRoad, roadMask * 0.78)
+      .lerp(cMeadow, meadowPatch * (1 - roadMask * (battle.id === 'changban' ? 0.25 : 1)) * meadowTintAmt)
+      .lerp(cRoad, roadMask * roadTintAmt)
       .lerp(cCliff, slopeMask * 0.90)
-      .multiplyScalar(grime * rutShadow);
+      .multiplyScalar(grime * (battle.id === 'changban' ? 1 : rutShadow));
     tCols[i * 3] = cTmp.r;
     tCols[i * 3 + 1] = cTmp.g;
     tCols[i * 3 + 2] = cTmp.b;
@@ -873,23 +1098,80 @@ export function buildTKBattlefield(
     const rock = buildCraggyRock(rad, mats.cliffRock, sd * 13.7, h / rad);
     rock.position.set(cx, heightAt(cx, cz) + h * 0.22 - 4.0, cz);
     rock.rotation.y = sd * 1.1;
+    // Outer perimeter cliffs self-shade dramatically via dot(N, L) without blanketing the whole playable valley floor
+    // in one solid flat cliff shadow (keeps crisp golden-hour sunlight + tower/wall/army/horse cast shadows visible!)
+    rock.castShadow = false;
+    rock.receiveShadow = true;
     group.add(rock);
   }
 
-  // Distant ink-wash mountain ranges encircling the grand 460m horizon!
+  // Distant layered Chinese ink-wash mountain ranges encircling the grand 460m horizon (smooth sweeping ridges, not blocky cones!)
+  const distBaseHex: Record<BattleDef['mood'], number> = {
+    dusk_pass: 0x7e5f4a,
+    misty_dawn: 0x9fb2b8,
+    ember_camp: 0x35221b,
+    snow_pass: 0xaabccd,
+    river_dawn: 0x91a89f,
+    storm_siege: 0x384854,
+  };
+  const distCrestHex: Record<BattleDef['mood'], number> = {
+    dusk_pass: 0x3b3545,
+    misty_dawn: 0x556c78,
+    ember_camp: 0x161620,
+    snow_pass: 0x627a94,
+    river_dawn: 0x3f5d61,
+    storm_siege: 0x1b2630,
+  };
   const distMat = new THREE.MeshStandardMaterial({
-    color: battle.mood === 'misty_dawn' ? 0x6b7f89 : battle.mood === 'ember_camp' ? 0x26242a : 0x5c5b66,
-    roughness: 0.98,
+    vertexColors: true,
+    roughness: 0.99,
     metalness: 0.0,
+    envMapIntensity: 0.25,
   });
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2 + 0.14;
-    const dist = 248 + (i % 3) * 44;
-    const mh = 58 + ((i * 23) % 44);
-    const mr = 46 + ((i * 13) % 28);
-    const peak = buildCraggyRock(mr, distMat, i * 41.3, mh / mr);
-    peak.position.set(Math.cos(a) * dist, mh * 0.24 - 10, Math.sin(a) * dist);
+  const cDistBase = new THREE.Color(distBaseHex[battle.mood]);
+  const cDistCrest = new THREE.Color(distCrestHex[battle.mood]);
+  const cDistTmp = new THREE.Color();
+  const ridgeCount = 22;
+  for (let i = 0; i < ridgeCount; i++) {
+    const a = (i / ridgeCount) * Math.PI * 2 + 0.14;
+    const isOuter = i % 2 === 1;
+    const dist = isOuter ? 298 + (i % 3) * 26 : 246 + (i % 3) * 18;
+    const mh = isOuter ? 62 + ((i * 19) % 34) : 44 + ((i * 23) % 28);
+    const mr = isOuter ? 74 + ((i * 13) % 24) : 56 + ((i * 11) % 22);
+    const g = new THREE.IcosahedronGeometry(mr, 2);
+    const pos = g.attributes.position;
+    const cols = new Float32Array(pos.count * 3);
+    const v = new THREE.Vector3();
+    const seed = i * 41.3;
+    for (let k = 0; k < pos.count; k++) {
+      v.fromBufferAttribute(pos, k);
+      const ang = Math.atan2(v.z, v.x);
+      // Elongate tangentially into wide sweeping mountain ridges with subtle stepped strata
+      const ridgeNoise =
+        1.0 +
+        Math.sin(ang * 3.0 + seed) * 0.22 +
+        Math.cos(v.x * 0.045 - v.z * 0.038 + seed) * 0.16 +
+        Math.sin(v.y * 0.14 + seed) * 0.08;
+      v.x *= ridgeNoise * 1.28;
+      v.z *= ridgeNoise * 0.76;
+      const ny = (v.y / mr + 1.0) * 0.5; // 0..1 bottom->top
+      // Broad soft shoulder tapering gently to natural undulating crest (kills sharp artificial pyramid points!)
+      const hShape = Math.pow(Math.max(0, ny), 0.92) * (0.85 + 0.22 * Math.sin(v.x * 0.035 + seed));
+      v.y = (hShape * 2.0 - 0.85) * (mh * 0.58);
+      pos.setXYZ(k, v.x, v.y, v.z);
+      const mistMix = THREE.MathUtils.clamp(ny * (isOuter ? 0.62 : 0.90), 0, 1);
+      cDistTmp.copy(cDistBase).lerp(cDistCrest, mistMix);
+      cols[k * 3] = cDistTmp.r;
+      cols[k * 3 + 1] = cDistTmp.g;
+      cols[k * 3 + 2] = cDistTmp.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.computeVertexNormals();
+    const peak = new THREE.Mesh(g, distMat);
+    peak.position.set(Math.cos(a) * dist, mh * 0.14 - 8, Math.sin(a) * dist);
+    peak.rotation.y = -a + Math.PI * 0.5;
     peak.castShadow = false;
+    peak.receiveShadow = false;
     group.add(peak);
   }
 
@@ -996,12 +1278,12 @@ export function buildTKBattlefield(
         group.add(fwt);
       }
 
-      // Crenelations (垛口 battlements across wide pass)
+      // Crenelations (垛口 battlements across wide pass — instanced per wing!)
+      const hlMerlons: Array<{ x: number; y: number; z: number }> = [];
       for (let b = 0; b < 22; b++) {
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.75, 1.15), mats.hanWallBrick);
-        merlon.position.set(side * (9 + b * 4.0), 12.4, wallZ + 2.75);
-        group.add(merlon);
+        hlMerlons.push({ x: side * (9 + b * 4.0), y: 12.4, z: wallZ + 2.75 });
       }
+      addInstanced(new THREE.BoxGeometry(2.1, 1.75, 1.15), mats.hanWallBrick, hlMerlons);
 
       // Flanking bastion piers (马面)
       const pier = new THREE.Mesh(new THREE.BoxGeometry(5.6, 12.8, 8.8), mats.hanWallBrick);
@@ -1233,12 +1515,11 @@ export function buildTKBattlefield(
     water.position.set(0, -0.35, gateZ + 9);
     group.add(water);
 
-    // Bridgehead timber palisade walls spanning wide Changban north bank!
+    // Bridgehead timber palisade walls spanning wide Changban north bank (1 InstancedMesh draw call!)
+    const cbLogs: Array<{ x: number; y: number; z: number; sx?: number; sy?: number; sz?: number }> = [];
     for (let x = -88; x <= 88; x += 2.35) {
       if (Math.abs(x) < 4.9) continue;
-      const log = new THREE.Mesh(new THREE.ConeGeometry(0.56, 6.6, 6), mats.hanTimber);
-      log.position.set(x, heightAt(x, gateZ) + 3.0, gateZ);
-      group.add(log);
+      cbLogs.push({ x, y: heightAt(x, gateZ) + 3.0, z: gateZ, sx: 0.56, sy: 6.6, sz: 0.56 });
     }
     const lintel = new THREE.Mesh(new THREE.BoxGeometry(11.6, 1.3, 2.0), mats.lacquerTimber);
     lintel.position.set(0, 6.6, gateZ);
@@ -1249,9 +1530,7 @@ export function buildTKBattlefield(
 
     for (const s of [-1, 1]) {
       for (let z = gateZ - 2; z >= gateZ - 50; z -= 2.6) {
-        const log = new THREE.Mesh(new THREE.ConeGeometry(0.52, 5.8, 6), mats.hanTimber);
-        log.position.set(s * 42.5, 2.8, z);
-        group.add(log);
+        cbLogs.push({ x: s * 42.5, y: 2.8, z, sx: 0.52, sy: 5.8, sz: 0.52 });
       }
       const tentW = buildCommandTent(mats, '#1f3557');
       tentW.position.set(s * 29, 0.25, gateZ - 30);
@@ -1259,10 +1538,9 @@ export function buildTKBattlefield(
       group.add(tentW);
     }
     for (let x = -42; x <= 42; x += 2.5) {
-      const log = new THREE.Mesh(new THREE.ConeGeometry(0.52, 6.2, 6), mats.hanTimber);
-      log.position.set(x, 2.9, gateZ - 50);
-      group.add(log);
+      cbLogs.push({ x, y: 2.9, z: gateZ - 50, sx: 0.52, sy: 6.2, sz: 0.52 });
     }
+    addInstanced(new THREE.ConeGeometry(1, 1, 6), mats.hanTimber, cbLogs);
     const caoPav = buildCommandTent(mats, '#1b2b45');
     caoPav.scale.set(1.8, 1.5, 1.6);
     caoPav.position.set(0, 0.25, gateZ - 42);
@@ -1308,7 +1586,9 @@ export function buildTKBattlefield(
       group.add(rail);
     }
 
-    // Thick frosted-ice fortress curtain walls (two segments framing the 10.6m central gateway)
+    // Thick frosted-ice fortress curtain walls (batched instanced merlons & buttresses!)
+    const tgMerlons: Array<{ x: number; y: number; z: number }> = [];
+    const tgButts: Array<{ x: number; y: number; z: number }> = [];
     for (const s of [-1, 1]) {
       const seg = new THREE.Mesh(new THREE.BoxGeometry(86, 11.2, 7.6), iceWallMat);
       seg.position.set(s * 48.5, 5.4, gateZ);
@@ -1322,16 +1602,11 @@ export function buildTKBattlefield(
       group.add(cap);
       // Crenelated ice merlons along parapet
       for (let mx = 8; mx <= 86; mx += 4.2) {
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.85, 1.3), iceWallMat);
-        merlon.position.set(s * mx, 12.2, gateZ + 3.2);
-        group.add(merlon);
+        tgMerlons.push({ x: s * mx, y: 12.2, z: gateZ + 3.2 });
       }
       // Jutting glacis ice buttresses
       for (const bx of [16, 36, 58, 80]) {
-        const butt = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 3.3, 10.8, 6), iceWallMat);
-        butt.position.set(s * bx, 5.1, gateZ + 4.1);
-        butt.castShadow = true;
-        group.add(butt);
+        tgButts.push({ x: s * bx, y: 5.1, z: gateZ + 4.1 });
       }
       // Inner courtyard snow-fort perimeter walls
       const sideW = new THREE.Mesh(new THREE.BoxGeometry(4.4, 8.2, 54), iceWallMat);
@@ -1342,6 +1617,8 @@ export function buildTKBattlefield(
       tent.rotation.y = s * -Math.PI * 0.5;
       group.add(tent);
     }
+    addInstanced(new THREE.BoxGeometry(2.2, 1.85, 1.3), iceWallMat, tgMerlons);
+    addInstanced(new THREE.CylinderGeometry(1.8, 3.3, 10.8, 6), iceWallMat, tgButts, true, false);
     const rearW = new THREE.Mesh(new THREE.BoxGeometry(96, 8.6, 4.8), iceWallMat);
     rearW.position.set(0, 4.2, gateZ - 54);
     group.add(rearW);
@@ -1378,17 +1655,20 @@ export function buildTKBattlefield(
       group.add(wt);
     }
 
-    // Scattered frost boulders flanking the snowy plain
+    // Scattered frost boulders flanking the snowy plain (batched into 2 InstancedMesh draws!)
+    const iceRocks: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
+    const snowRocks: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
     for (let i = 0; i < 16; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const rx = side * (66 + (i * 5.7) % 36);
       const rz = -72 + i * 10.5;
       const rSize = 2.0 + (i % 4) * 1.1;
-      const bld = new THREE.Mesh(new THREE.DodecahedronGeometry(rSize, 0), i % 3 === 0 ? iceWallMat : snowCapMat);
-      bld.position.set(rx, heightAt(rx, rz) + rSize * 0.42, rz);
-      bld.scale.set(1.3, 0.72, 1.1);
-      group.add(bld);
+      const t = { x: rx, y: heightAt(rx, rz) + rSize * 0.42, z: rz, sx: rSize * 1.3, sy: rSize * 0.72, sz: rSize * 1.1 };
+      if (i % 3 === 0) iceRocks.push(t);
+      else snowRocks.push(t);
     }
+    addInstanced(new THREE.DodecahedronGeometry(1, 0), iceWallMat, iceRocks);
+    addInstanced(new THREE.DodecahedronGeometry(1, 0), snowCapMat, snowRocks);
     extraMats.push(iceWallMat, frozenMoatMat, snowCapMat);
   } else if (battle.id === 'xiaoyaojin') {
     // XIAOYAOJIN (215 AD): Hefei misty Feishui river crossing, Xiaoshi Bridge & Moored Eastern Wu War-Junks!
@@ -1495,12 +1775,12 @@ export function buildTKBattlefield(
       const eave = new THREE.Mesh(new THREE.BoxGeometry(84.8, 0.8, 6.8), mats.hanRoofTile);
       eave.position.set(s * 47.5, 9.0, gateZ);
       group.add(eave);
-      // Inner dockyard stockade logs & Wu crimson command tents
+      // Inner dockyard stockade logs & Wu crimson command tents (instanced per wing!)
+      const xyLogs: Array<{ x: number; y: number; z: number }> = [];
       for (let z = gateZ - 3; z >= gateZ - 50; z -= 2.8) {
-        const log = new THREE.Mesh(new THREE.ConeGeometry(0.5, 6.0, 6), mats.hanTimber);
-        log.position.set(s * 44, 2.9, z);
-        group.add(log);
+        xyLogs.push({ x: s * 44, y: 2.9, z });
       }
+      addInstanced(new THREE.ConeGeometry(0.5, 6.0, 6), mats.hanTimber, xyLogs);
       const tent = buildCommandTent(mats, '#7a1c21');
       tent.position.set(s * 28, 0.22, gateZ - 29);
       tent.rotation.y = s * -Math.PI * 0.5;
@@ -1558,7 +1838,8 @@ export function buildTKBattlefield(
       group.add(curb);
     }
 
-    // Towering double-bastion granite walls with recessed water-gate sluice arches
+    // Towering double-bastion granite walls with recessed water-gate sluice arches (batched merlons!)
+    const fcMerlons: Array<{ x: number; y: number; z: number }> = [];
     for (const s of [-1, 1]) {
       const mainWall = new THREE.Mesh(new THREE.BoxGeometry(88, 13.8, 8.6), wetStoneMat);
       mainWall.position.set(s * 49.5, 6.7, gateZ);
@@ -1566,9 +1847,7 @@ export function buildTKBattlefield(
       mainWall.receiveShadow = true;
       group.add(mainWall);
       for (let mx = 8; mx <= 88; mx += 4.0) {
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.0, 1.5), wetStoneMat);
-        merlon.position.set(s * mx, 14.5, gateZ + 3.6);
-        group.add(merlon);
+        fcMerlons.push({ x: s * mx, y: 14.5, z: gateZ + 3.6 });
       }
       // Jutting octagonal granite barbican bastions + dark drainage sluice arches
       for (const bx of [17, 44, 72]) {
@@ -1592,6 +1871,7 @@ export function buildTKBattlefield(
     const rearW = new THREE.Mesh(new THREE.BoxGeometry(97, 10.6, 5.2), wetStoneMat);
     rearW.position.set(0, 5.2, gateZ - 54);
     group.add(rearW);
+    addInstanced(new THREE.BoxGeometry(2.3, 2.0, 1.5), wetStoneMat, fcMerlons);
     const gateSpan = new THREE.Mesh(new THREE.BoxGeometry(13.0, 5.6, 9.2), wetStoneMat);
     gateSpan.position.set(0, 10.9, gateZ);
     group.add(gateSpan);
@@ -1628,12 +1908,11 @@ export function buildTKBattlefield(
     }
     extraMats.push(wetStoneMat, floodMat);
   } else {
-    // Guandu Night: Wide Wuchao Granary Palisade Gate + Enterable Burning Granary Courtyard!
+    // Guandu Night: Wide Wuchao Granary Palisade Gate + Enterable Burning Granary Courtyard (1 InstancedMesh draw!)
+    const gdLogs: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
     for (let x = -88; x <= 88; x += 2.3) {
       if (Math.abs(x) < 4.9) continue;
-      const log = new THREE.Mesh(new THREE.ConeGeometry(0.56, 6.6 + (Math.abs(x * 7) % 3) * 0.45, 6), mats.hanTimber);
-      log.position.set(x, heightAt(x, gateZ) + 3.0, gateZ);
-      group.add(log);
+      gdLogs.push({ x, y: heightAt(x, gateZ) + 3.0, z: gateZ, sx: 0.56, sy: 6.6 + (Math.abs(x * 7) % 3) * 0.45, sz: 0.56 });
     }
     const gLintel = new THREE.Mesh(new THREE.BoxGeometry(11.8, 1.35, 2.1), mats.lacquerTimber);
     gLintel.position.set(0, 6.6, gateZ);
@@ -1645,9 +1924,7 @@ export function buildTKBattlefield(
     // Wide Inner Wuchao granary walls & burning storehouses
     for (const s of [-1, 1]) {
       for (let z = gateZ - 2; z >= gateZ - 50; z -= 2.6) {
-        const log = new THREE.Mesh(new THREE.ConeGeometry(0.52, 5.8, 6), mats.hanTimber);
-        log.position.set(s * 42.5, 2.8, z);
-        group.add(log);
+        gdLogs.push({ x: s * 42.5, y: 2.8, z, sx: 0.52, sy: 5.8, sz: 0.52 });
       }
       const barn = new THREE.Mesh(new THREE.BoxGeometry(8.6, 4.8, 16.5), mats.lacquerTimber);
       barn.position.set(s * 29, 2.4, gateZ - 27);
@@ -1658,10 +1935,9 @@ export function buildTKBattlefield(
       group.add(bRoof);
     }
     for (let x = -42; x <= 42; x += 2.5) {
-      const log = new THREE.Mesh(new THREE.ConeGeometry(0.52, 6.2, 6), mats.hanTimber);
-      log.position.set(x, 2.9, gateZ - 50);
-      group.add(log);
+      gdLogs.push({ x, y: 2.9, z: gateZ - 50, sx: 0.52, sy: 6.2, sz: 0.52 });
     }
+    addInstanced(new THREE.ConeGeometry(1, 1, 6), mats.hanTimber, gdLogs);
     const mainBarn = new THREE.Mesh(new THREE.BoxGeometry(20, 5.4, 8.8), mats.lacquerTimber);
     mainBarn.position.set(0, 2.7, gateZ - 43);
     group.add(mainBarn);
@@ -1878,35 +2154,69 @@ export function buildTKBattlefield(
       ? ([[-22, -24, true], [22, -24, true], [-14, gateZ + 12, true], [14, gateZ + 12, true], [0, gateZ + 20, true]] as Array<[number, number, boolean]>)
       : []),
   ];
-  brazierSpots.forEach(([bx, bz, hasLight], i) => {
+  // Shared brazier geometries & materials (eliminates redundant GPU buffers & shaders!)
+  const brBowlGeo = new THREE.CylinderGeometry(0.68, 0.36, 0.62, 8);
+  const brLegGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.9, 5);
+  const brCoalGeo = new THREE.DodecahedronGeometry(0.46, 0);
+  const brFlameGeo = new THREE.SphereGeometry(0.42, 8, 6);
+  const brLickGeo = new THREE.SphereGeometry(0.24, 6, 5);
+  const brSmokeGeo = new THREE.DodecahedronGeometry(0.9, 0);
+  const brCoalMat = new THREE.MeshBasicMaterial({ color: 0xcc380c });
+  const brFlameCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xff5a18,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  // Soft radial warm ground bounce-light pool beneath EVERY brazier (looks lit even beyond PointLight pool!)
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = glowCanvas.height = 64;
+  const gctx = glowCanvas.getContext('2d')!;
+  const gg = gctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gg.addColorStop(0, 'rgba(255, 138, 48, 0.55)');
+  gg.addColorStop(0.45, 'rgba(255, 92, 24, 0.22)');
+  gg.addColorStop(1, 'rgba(255, 70, 14, 0)');
+  gctx.fillStyle = gg;
+  gctx.fillRect(0, 0, 64, 64);
+  const brGlowTex = new THREE.CanvasTexture(glowCanvas);
+  const brGlowMat = new THREE.MeshBasicMaterial({
+    map: brGlowTex,
+    transparent: true,
+    opacity: battle.mood === 'ember_camp' ? 0.82 : 0.52,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const brGlowGeo = new THREE.PlaneGeometry(battle.mood === 'ember_camp' ? 12.5 : 9.0, battle.mood === 'ember_camp' ? 12.5 : 9.0);
+  brGlowGeo.rotateX(-Math.PI * 0.5);
+  extraMats.push(flameMat, smokeMat, brCoalMat, brFlameCoreMat, brGlowMat);
+
+  brazierSpots.forEach(([bx, bz], i) => {
     const y = heightAt(bx, bz);
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.36, 0.62, 8), mats.agedBronze);
+    const bowl = new THREE.Mesh(brBowlGeo, mats.agedBronze);
     bowl.position.set(bx, y + 0.85, bz);
     bowl.castShadow = true;
     group.add(bowl);
     for (let l = 0; l < 3; l++) {
       const a = (l / 3) * Math.PI * 2;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.9, 5), mats.ironLamellar);
+      const leg = new THREE.Mesh(brLegGeo, mats.ironLamellar);
       leg.position.set(bx + Math.cos(a) * 0.42, y + 0.42, bz + Math.sin(a) * 0.42);
       leg.rotation.set(Math.sin(a) * 0.2, 0, -Math.cos(a) * 0.2);
       group.add(leg);
     }
-    const coal = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.46, 0),
-      new THREE.MeshBasicMaterial({ color: 0xcc380c })
-    );
+    const coal = new THREE.Mesh(brCoalGeo, brCoalMat);
     coal.scale.set(1, 0.34, 1);
     coal.position.set(bx, y + 1.12, bz);
     group.add(coal);
-    const flame = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 8, 6),
-      new THREE.MeshBasicMaterial({ color: 0xff5a18, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
+    const groundPool = new THREE.Mesh(brGlowGeo, brGlowMat);
+    groundPool.position.set(bx, y + 0.12, bz);
+    group.add(groundPool);
+    const flame = new THREE.Mesh(brFlameGeo, brFlameCoreMat);
     flame.scale.set(0.88, 1.85, 0.88);
     flame.position.set(bx, y + 1.48, bz);
     for (let t = 0; t < 3; t++) {
       const a = (t / 3) * Math.PI * 2;
-      const lick = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 5), flameMat);
+      const lick = new THREE.Mesh(brLickGeo, flameMat);
       lick.scale.set(0.75, 1.9, 0.75);
       lick.position.set(Math.cos(a) * 0.14, 0.06 + t * 0.04, Math.sin(a) * 0.14);
       lick.rotation.z = Math.cos(a) * 0.28;
@@ -1914,18 +2224,12 @@ export function buildTKBattlefield(
     }
     group.add(flame);
 
-    let pt: THREE.PointLight | undefined;
-    if (hasLight) {
-      pt = new THREE.PointLight(0xff7e2e, battle.mood === 'ember_camp' ? 18 : 11, 24, 1.6);
-      pt.position.set(bx, y + 2.2, bz);
-      group.add(pt);
-    }
-    flames.push({ mesh: flame, light: pt, baseY: y + 1.55, phase: i * 1.9 });
+    flames.push({ mesh: flame, x: bx, y: y + 2.2, z: bz, baseY: y + 1.55, phase: i * 1.9, flick: 1 });
 
     // Rising wolf-smoke puffs above key braziers
     if (i < 4) {
       for (let p = 0; p < 5; p++) {
-        const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), smokeMat);
+        const puff = new THREE.Mesh(brSmokeGeo, smokeMat);
         group.add(puff);
         smokePuffs.push({
           mesh: puff,
@@ -1936,6 +2240,54 @@ export function buildTKBattlefield(
       }
     }
   });
+
+  // Fixed-count Dynamic Proximity Brazier PointLight Pool (4 max across ALL 6 campaigns!)
+  // Keeps Three.js NUM_POINT_LIGHTS identical on every map so switching to Guandu/Fancheng/Tongguan
+  // NEVER triggers a 12-light PBR shader recompilation storm, while the nearest braziers to the player always cast real firelight!
+  const MAX_BRAZIER_LIGHTS = 4;
+  const brazierLightIntensity = battle.mood === 'ember_camp' ? 19.5 : battle.mood === 'storm_siege' ? 13.5 : 11.5;
+  const brazierLightPool: THREE.PointLight[] = [];
+  const brazierLightSlotIdx = new Int16Array(MAX_BRAZIER_LIGHTS);
+  for (let k = 0; k < MAX_BRAZIER_LIGHTS; k++) {
+    const pt = new THREE.PointLight(0xff7e2e, brazierLightIntensity, battle.mood === 'ember_camp' ? 28 : 25, 1.55);
+    const f0 = flames[Math.min(k, Math.max(0, flames.length - 1))];
+    if (f0) {
+      pt.position.set(f0.x, f0.y, f0.z);
+      brazierLightSlotIdx[k] = Math.min(k, flames.length - 1);
+    } else {
+      pt.intensity = 0;
+      brazierLightSlotIdx[k] = -1;
+    }
+    group.add(pt);
+    brazierLightPool.push(pt);
+  }
+  let brazierLightBudget = MAX_BRAZIER_LIGHTS;
+  let lastLightSortT = -99;
+  const sortUsed = new Uint8Array(Math.max(1, flames.length));
+  const reassignNearestBrazierLights = (fx: number, fz: number) => {
+    const n = flames.length;
+    if (n === 0 || brazierLightBudget <= 0) return;
+    sortUsed.fill(0);
+    for (let k = 0; k < brazierLightBudget; k++) {
+      let best = -1;
+      let bestD2 = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (sortUsed[i]) continue;
+        const dx = flames[i].x - fx;
+        const dz = flames[i].z - fz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; best = i; }
+      }
+      brazierLightSlotIdx[k] = best;
+      if (best >= 0) {
+        sortUsed[best] = 1;
+        const fl = flames[best];
+        brazierLightPool[k].position.set(fl.x, fl.y, fl.z);
+      } else {
+        brazierLightPool[k].intensity = 0;
+      }
+    }
+  };
 
   // 8. AAA Sculpted Three Kingdoms Trees (Ancient Chinese Black Pines, Bare Loess Trees, Peach Blossoms!)
   // ZERO green cones, ZERO floating square stickers!
@@ -1983,15 +2335,18 @@ export function buildTKBattlefield(
   }
 
   // 9. TWO-LAYER Interactive Wind-Wave & Trample-Physics Wild Grass + Pampas Reeds (ONLY 2 GPU draw calls!)
+  const isChangbanMeadow = battle.id === 'changban';
   const isLushRiver = battle.id === 'changban' || battle.id === 'xiaoyaojin';
   const isSnowPass = battle.id === 'tongguan';
   const grassBundle = buildInstancedGrassField(mats, heightAt, {
-    turfCount: isLushRiver ? 8600 : isSnowPass ? 5200 : 7200,
-    reedCount: isLushRiver ? 1650 : isSnowPass ? 900 : 1180,
-    halfW: 92,
+    turfCount: isChangbanMeadow ? 18500 : isLushRiver ? 9600 : isSnowPass ? 5200 : 7200,
+    tallGrassCount: isChangbanMeadow ? 9200 : 0,
+    flowerCount: isChangbanMeadow ? 4600 : battle.id === 'xiaoyaojin' ? 1200 : 0,
+    reedCount: isChangbanMeadow ? 1900 : isLushRiver ? 1650 : isSnowPass ? 900 : 1180,
+    halfW: isChangbanMeadow ? 96 : 92,
     gateZ,
-    minZ: gateZ + 4,
-    maxZ: 104,
+    minZ: isChangbanMeadow ? gateZ - 42 : gateZ + 4,
+    maxZ: isChangbanMeadow ? 114 : 104,
     battleId: battle.id,
   });
   group.add(grassBundle.group);
@@ -2209,6 +2564,7 @@ export function buildTKBattlefield(
   const isSnow = battle.mood === 'snow_pass';
   const isRain = battle.mood === 'storm_siege';
   const emberCount = isRain ? 440 : isSnow ? 360 : battle.id === 'guandu' ? 320 : 180;
+  let activeEmberCount = emberCount;
   const ePos = new Float32Array(emberCount * 3);
   const ePhase = new Float32Array(emberCount);
   for (let i = 0; i < emberCount; i++) {
@@ -2221,9 +2577,11 @@ export function buildTKBattlefield(
   eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
   const eMat = new THREE.PointsMaterial({
     color: isSnow ? 0xf4f9ff : isRain ? 0xc2d8eb : battle.mood === 'misty_dawn' || battle.mood === 'river_dawn' ? 0xf5ebd2 : 0xff9b42,
-    size: isSnow ? 0.30 : isRain ? 0.22 : battle.id === 'guandu' ? 0.24 : 0.16,
+    size: isSnow ? 0.36 : isRain ? 0.24 : battle.id === 'guandu' ? 0.28 : 0.20,
+    map: getSoftParticleSpriteTexture(),
+    alphaTest: 0.02,
     transparent: true,
-    opacity: isSnow ? 0.84 : isRain ? 0.62 : battle.mood === 'misty_dawn' || battle.mood === 'river_dawn' ? 0.42 : 0.75,
+    opacity: isSnow ? 0.88 : isRain ? 0.64 : battle.mood === 'misty_dawn' || battle.mood === 'river_dawn' ? 0.48 : 0.78,
     blending: isSnow || isRain ? THREE.NormalBlending : THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -2362,6 +2720,42 @@ export function buildTKBattlefield(
   ramGroup.add(ramFlag);
   group.add(ramGroup);
 
+  // Lossless static battlefield batching: merges walls, towers, tents, braziers, bridges, palisades & props
+  // sharing the exact same material & shadow flags into unified meshes (cuts hundreds of draw calls -> ~30!)
+  const bfStopGroups = new Set<THREE.Object3D>([
+    leftGatePivot,
+    rightGatePivot,
+    ramGroup,
+    bloodGroup,
+    grassBundle.group,
+    ...bases.map((b) => b.flagGroup),
+  ]);
+  const bfSkipMeshes = new Set<THREE.Object3D>([
+    sky.mesh,
+    gateBar,
+    embers,
+    ...flames.map((f) => f.mesh),
+    ...smokePuffs.map((s) => s.mesh),
+    ...ramWheels,
+    ramLogGroup,
+  ]);
+  const bfSkipMats = new Set<THREE.Material>(bases.map((b) => b.ringMat));
+  mergeRigidPivotByMaterial(group, {
+    stopGroups: bfStopGroups,
+    skipMeshes: bfSkipMeshes,
+    skipMats: bfSkipMats,
+  });
+  // v9.0 Freeze static world matrices on merged architecture/terrain chunks (skips thousands of matrix multiplies/frame)
+  group.updateMatrixWorld(true);
+  for (const ch of group.children) {
+    if ((ch as THREE.Mesh).isMesh && !bfSkipMeshes.has(ch) && !bfStopGroups.has(ch)) {
+      ch.matrixAutoUpdate = false;
+    }
+  }
+
+  let cinematicClean = false;
+  let ramWasVisible = false;
+
   const bfObj: TKBattlefield = {
     group,
     bloodGroup,
@@ -2450,16 +2844,33 @@ export function buildTKBattlefield(
         pos.x = THREE.MathUtils.clamp(pos.x, -mapHalfW + margin, mapHalfW - margin);
       }
     },
-    updateSunTarget(px: number, pz: number) {
-      // Texel-snap shadow frustum around player so shadows stay razor-sharp across the entire 460m map!
-      const snap = 2.0;
-      const sx = Math.round(px / snap) * snap;
-      const sz = Math.round(pz / snap) * snap;
+    updateSunTarget(px: number, pz: number, fwdX = 0, fwdZ = 0) {
+      // Forward-biased texel-snapped shadow frustum so shadows stay crisp both at your boots AND far downrange!
+      const snap = 1.5;
+      const biasDist = 18.0;
+      const tx = px + fwdX * biasDist;
+      const tz = pz + fwdZ * biasDist;
+      const sx = Math.round(tx / snap) * snap;
+      const sz = Math.round(tz / snap) * snap;
       sunLight.target.position.set(sx, 0, sz);
+      sunLight.target.updateMatrixWorld();
       sunLight.position.set(sx + sunOffset.x, sunOffset.y, sz + sunOffset.z);
     },
     get ramActive() {
       return ramActive;
+    },
+    setCinematicClean(clean: boolean) {
+      if (clean === cinematicClean) return;
+      cinematicClean = clean;
+      if (clean) {
+        ramWasVisible = ramGroup.visible;
+        ramGroup.visible = false;
+      } else {
+        ramGroup.visible = ramWasVisible || ramActive;
+      }
+      for (const b of bases) {
+        b.ringMat.visible = !clean;
+      }
     },
     daisPos,
     activateRam() {
@@ -2467,7 +2878,11 @@ export function buildTKBattlefield(
       ramActive = true;
       ramZ = gateZ + 44;
       ramCycle = 0;
-      ramGroup.visible = true;
+      if (cinematicClean) {
+        ramWasVisible = true;
+      } else {
+        ramGroup.visible = true;
+      }
       ramGroup.position.set(0, heightAt(0, ramZ), ramZ);
     },
     stepRam(dt: number, escortBoost: number) {
@@ -2537,7 +2952,48 @@ export function buildTKBattlefield(
       m.scale.set(s, 1, s * (0.78 + Math.random() * 0.4));
       bloodGroup.add(m);
     },
-    update(t: number, dt: number) {
+    setFoliageDensity(ratio: number) {
+      grassBundle.setDensity(ratio);
+    },
+    setWeatherDensity(ratio: number) {
+      const r = THREE.MathUtils.clamp(ratio, 0, 1);
+      activeEmberCount = Math.round(emberCount * r);
+      embers.visible = activeEmberCount > 0;
+      eGeo.setDrawRange(0, activeEmberCount);
+      // Trim secondary additive flame licks & excess rising smoke puffs on low/mobile tiers (huge DC & fill-rate win!)
+      const showAllLicks = r >= 0.55;
+      const showOneLick = r >= 0.3;
+      for (const f of flames) {
+        for (let ci = 0; ci < f.mesh.children.length; ci++) {
+          f.mesh.children[ci].visible = showAllLicks || (showOneLick && ci === 0);
+        }
+      }
+      for (let si = 0; si < smokePuffs.length; si++) {
+        smokePuffs[si].mesh.visible = r >= 0.55 ? true : si % 3 === 0;
+      }
+    },
+    setShadowConfig(enabled: boolean, mapSize: number) {
+      sunLight.castShadow = enabled;
+      const sz = Math.max(512, Math.min(2048, mapSize));
+      if (sunLight.shadow.mapSize.x !== sz || sunLight.shadow.mapSize.y !== sz) {
+        sunLight.shadow.mapSize.set(sz, sz);
+        if (sunLight.shadow.map) {
+          sunLight.shadow.map.dispose();
+          sunLight.shadow.map = null;
+        }
+        sunLight.shadow.needsUpdate = true;
+      }
+    },
+    setBrazierLightBudget(count: number) {
+      brazierLightBudget = THREE.MathUtils.clamp(Math.round(count), 0, MAX_BRAZIER_LIGHTS);
+      for (let k = 0; k < MAX_BRAZIER_LIGHTS; k++) {
+        const on = k < brazierLightBudget;
+        brazierLightPool[k].visible = on;
+        if (!on) brazierLightPool[k].intensity = 0;
+      }
+      lastLightSortT = -99;
+    },
+    update(t: number, dt: number, focusX = 0, focusZ = 24) {
       WIND_UNIFORM.uTime.value = t;
       // Smooth inward swing animation when city gate is breached + hit shudder when struck!
       if (gateOpen && gateSwingAngle < 1.88) {
@@ -2550,9 +3006,19 @@ export function buildTKBattlefield(
 
       for (const f of flames) {
         const flick = 0.85 + Math.sin(t * 14.5 + f.phase) * 0.16 + Math.cos(t * 23.1 + f.phase) * 0.08;
+        f.flick = flick;
         f.mesh.scale.set(0.9 + flick * 0.15, flick * 1.15, 0.9 + flick * 0.15);
         f.mesh.position.y = f.baseY + (flick - 1) * 0.28;
-        if (f.light) f.light.intensity = (battle.mood === 'ember_camp' ? 18 : 11) * flick;
+      }
+      if (brazierLightBudget > 0) {
+        if (t - lastLightSortT > 0.18 || lastLightSortT < 0) {
+          lastLightSortT = t;
+          reassignNearestBrazierLights(focusX, focusZ);
+        }
+        for (let k = 0; k < brazierLightBudget; k++) {
+          const fi = brazierLightSlotIdx[k];
+          brazierLightPool[k].intensity = fi >= 0 ? brazierLightIntensity * flames[fi].flick : 0;
+        }
       }
       for (const sp of smokePuffs) {
         const cycle = (t * 0.11 * sp.speed + sp.phase) % 1;
@@ -2564,34 +3030,51 @@ export function buildTKBattlefield(
         const s = 0.7 + cycle * 3.4;
         sp.mesh.scale.set(s, s * 0.85, s);
       }
-      const attr = embers.geometry.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < emberCount; i++) {
-        let x = attr.getX(i);
-        let y = attr.getY(i);
-        if (isRain) {
-          y -= dt * (15.5 + (i % 5) * 2.2);
-          x += dt * 4.2;
-          if (y < 0.2) y = 20.5;
-          if (x > 58) x = -58;
-        } else if (isSnow) {
-          y -= dt * (1.85 + (i % 4) * 0.42);
-          x += Math.sin(t * 1.15 + ePhase[i]) * dt * 2.1 + dt * 1.25;
-          if (y < 0.2) y = 20.5;
-          if (x > 58) x = -58;
-        } else {
-          y += dt * (0.85 + (i % 4) * 0.28);
-          x += Math.sin(t * 0.9 + ePhase[i]) * dt * 1.2 + dt * 0.9;
-          if (y > 18) y = 0.5;
-          if (x > 58) x = -58;
+      if (activeEmberCount > 0) {
+        const attr = embers.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < activeEmberCount; i++) {
+          let x = attr.getX(i);
+          let y = attr.getY(i);
+          if (isRain) {
+            y -= dt * (15.5 + (i % 5) * 2.2);
+            x += dt * 4.2;
+            if (y < 0.2) y = 20.5;
+            if (x > 58) x = -58;
+          } else if (isSnow) {
+            y -= dt * (1.85 + (i % 4) * 0.42);
+            x += Math.sin(t * 1.15 + ePhase[i]) * dt * 2.1 + dt * 1.25;
+            if (y < 0.2) y = 20.5;
+            if (x > 58) x = -58;
+          } else {
+            y += dt * (0.85 + (i % 4) * 0.28);
+            x += Math.sin(t * 0.9 + ePhase[i]) * dt * 1.2 + dt * 0.9;
+            if (y > 18) y = 0.5;
+            if (x > 58) x = -58;
+          }
+          attr.setX(i, x);
+          attr.setY(i, y);
         }
-        attr.setX(i, x);
-        attr.setY(i, y);
+        attr.needsUpdate = true;
       }
-      attr.needsUpdate = true;
     },
     dispose() {
       scene.remove(group);
       grassBundle.dispose();
+      // Free every owned BufferGeometry in the battlefield group so campaign switches never leak VRAM
+      const seenGeos = new Set<THREE.BufferGeometry>();
+      group.traverse((obj) => {
+        const m = obj as THREE.Mesh;
+        if (m.geometry && !seenGeos.has(m.geometry)) {
+          seenGeos.add(m.geometry);
+          m.geometry.dispose();
+        }
+      });
+      if (sunLight.shadow.map) {
+        sunLight.shadow.map.dispose();
+        sunLight.shadow.map = null;
+      }
+      brGlowTex.dispose();
+      eMat.dispose();
       splatTex.dispose();
       splatMat.dispose();
       splatGeo.dispose();

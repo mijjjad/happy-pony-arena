@@ -236,8 +236,12 @@ export class ArmySystem {
   private imShield!: THREE.InstancedMesh;
   private imBlade!: THREE.InstancedMesh; // Dao + Guandao
   private imPole!: THREE.InstancedMesh;  // Tall Han Halberd / Spear + Crossbow
+  private imShadow!: THREE.InstancedMesh; // Soft grounded contact-shadow ellipse (1 DC for entire army!)
   private imArrow!: THREE.InstancedMesh;
   private imFireTip!: THREE.InstancedMesh;
+  private shadowOffX = 0.24;
+  private shadowOffZ = 0.20;
+  private shadowYaw = 0.72;
 
   // Reusable scratch transforms
   private dummy = new THREE.Object3D();
@@ -335,6 +339,28 @@ export class ArmySystem {
     }
   }
 
+  private nearLodSq = 38 * 38;
+  private midLodSq = 95 * 95;
+
+  /** Toggle Bannerlord-style dynamic shadows on instanced soldier torsos (instant zero-rebuild toggle) */
+  setDynamicShadows(enabled: boolean): void {
+    if (this.imTorso) this.imTorso.castShadow = enabled;
+  }
+
+  /** Adjust distance-tiered soldier animation/mesh LOD radii (Mount & Blade / Total War style) */
+  setLodBias(mode: 'quality' | 'balanced' | 'performance'): void {
+    if (mode === 'quality') {
+      this.nearLodSq = 50 * 50;
+      this.midLodSq = 122 * 122;
+    } else if (mode === 'performance') {
+      this.nearLodSq = 24 * 24;
+      this.midLodSq = 62 * 62;
+    } else {
+      this.nearLodSq = 38 * 38;
+      this.midLodSq = 95 * 95;
+    }
+  }
+
   private mkIM(geo: THREE.BufferGeometry, mat: THREE.Material, cap = MAX_SOLDIERS, cast = true): THREE.InstancedMesh {
     const im = new THREE.InstancedMesh(geo, mat, cap);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -378,6 +404,40 @@ export class ArmySystem {
     const pGeo = new THREE.CylinderGeometry(0.018, 0.022, 2.35, 5);
     pGeo.translate(0, 1.05, 0);
     this.imPole = this.mkIM(pGeo, this.mats.lacquerTimber, MAX_SOLDIERS, false);
+
+    // Single-draw-call soft directional contact shadow ellipse beneath EVERY soldier (grounds army on ALL presets!)
+    const shCv = document.createElement('canvas');
+    shCv.width = 64;
+    shCv.height = 64;
+    const sctx = shCv.getContext('2d');
+    if (sctx) {
+      const grad = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+      grad.addColorStop(0.0, 'rgba(10, 12, 18, 0.56)');
+      grad.addColorStop(0.48, 'rgba(10, 12, 18, 0.30)');
+      grad.addColorStop(1.0, 'rgba(10, 12, 18, 0.0)');
+      sctx.fillStyle = grad;
+      sctx.fillRect(0, 0, 64, 64);
+    }
+    const shTex = new THREE.CanvasTexture(shCv);
+    const shGeo = new THREE.PlaneGeometry(1.18, 1.85);
+    shGeo.rotateX(-Math.PI * 0.5);
+    const shMat = new THREE.MeshBasicMaterial({
+      map: shTex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+    });
+    this.imShadow = this.mkIM(shGeo, shMat, MAX_SOLDIERS, false);
+    this.imShadow.receiveShadow = false;
+    // Align elongation strictly parallel to real directional sun shadow cast direction
+    const isEastSun = this.battle.mood === 'misty_dawn' || this.battle.mood === 'river_dawn' || this.battle.mood === 'storm_siege';
+    const castX = isEastSun ? -0.95 : 0.95;
+    const castZ = -0.31;
+    this.shadowOffX = castX * 0.44;
+    this.shadowOffZ = castZ * 0.44;
+    this.shadowYaw = Math.atan2(castX, castZ);
 
     // Arrows & fire arrow heads
     const aGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.88, 4);
@@ -797,65 +857,73 @@ export class ArmySystem {
     armorPiercing: number,
     playerPos: THREE.Vector3,
     swingDirWorld: THREE.Vector3,
-    flankBonusMult = 1.0
+    flankBonusMult = 1.0,
+    opts?: { knockback?: number; radiusBonus?: number; shieldCrush?: number; maxRange?: number }
   ): PlayerMeleeHit[] {
     const hits: PlayerMeleeHit[] = [];
-    if (tipSpeed < 2.4) return hits;
+    if (tipSpeed < 1.85) return hits;
 
     const ab = bladeTip.clone().sub(bladeBase);
     const abLenSq = Math.max(1e-5, ab.lengthSq());
     const closest = new THREE.Vector3();
+    const hitRad = 0.78 + (opts?.radiusBonus ?? 0);
+    const maxR = opts?.maxRange ?? 4.9;
+    const kbPower = opts?.knockback ?? 5.6;
+    const shieldCrush = opts?.shieldCrush ?? 0;
 
     for (const s of this.soldiers) {
       if (!s.alive || s.side === 'ally' || s.hitCooldown > 0) continue;
       // Fast XZ reject
-      if (Math.hypot(s.x - playerPos.x, s.z - playerPos.z) > 4.6) continue;
+      if (Math.hypot(s.x - playerPos.x, s.z - playerPos.z) > maxR) continue;
 
       const bodyCenter = new THREE.Vector3(s.x, s.y + 1.08, s.z);
       const t = THREE.MathUtils.clamp(bodyCenter.clone().sub(bladeBase).dot(ab) / abLenSq, 0, 1);
       closest.copy(bladeBase).addScaledVector(ab, t);
       const dist = closest.distanceTo(bodyCenter);
-      if (dist > 0.74) continue;
+      if (dist > hitRad) continue;
 
-      s.hitCooldown = 0.24;
+      s.hitCooldown = 0.21;
       const sq = this.squads[s.squadId];
       const def = TROOP_DEFS[s.type];
       const flank = computeFlankFactor(playerPos.x, playerPos.z, s.x, s.z, s.facing);
 
-      // Shield soldiers block frontal low-AP hits partially
-      const blocked = def.hasShield && !flank.isFlank && (sq.formation === 'shieldwall' ? Math.random() < 0.55 : Math.random() < 0.28);
-      const effArmor = def.armor * (1 - armorPiercing * 0.72);
+      // Heavy polearms / axes / hammers smash right through frontal infantry shields!
+      const rawBlockChance = sq.formation === 'shieldwall' ? 0.52 : 0.25;
+      const effBlockChance = Math.max(0.04, rawBlockChance * (1 - shieldCrush));
+      const blocked = def.hasShield && !flank.isFlank && Math.random() < effBlockChance;
+      const effArmor = def.armor * (1 - armorPiercing * 0.74);
       let dmg = baseDamage * (1 - effArmor) * flank.dmgMult * (flank.isFlank ? flankBonusMult : 1.0);
-      if (sq.formation === 'shieldwall' && !flank.isFlank) dmg *= 0.72;
-      if (blocked) dmg *= 0.35;
+      if (sq.formation === 'shieldwall' && !flank.isFlank) dmg *= Math.min(0.95, 0.72 + shieldCrush * 0.25);
+      if (blocked) dmg *= 0.38;
       if (sq.markedTimer > 0) dmg *= 1.30;
 
       s.hp -= dmg;
-      s.stagger = blocked ? 0.34 : 0.72;
+      s.stagger = blocked ? 0.42 : Math.min(1.15, 0.72 + (kbPower - 5.0) * 0.06);
       const pushDir = new THREE.Vector3(s.x - playerPos.x, 0, s.z - playerPos.z).normalize();
       const sLen = Math.hypot(swingDirWorld.x, swingDirWorld.z);
       const swX = sLen > 0.05 ? swingDirWorld.x / sLen : pushDir.x;
       const swZ = sLen > 0.05 ? swingDirWorld.z / sLen : pushDir.z;
-      // Blend radial knockback + tangential cut direction so slashes fling troops ALONG the blade arc!
-      const force = blocked ? 2.6 : 5.4;
-      s.vx += (pushDir.x * 0.48 + swX * 0.52) * force;
-      s.vz += (pushDir.z * 0.48 + swZ * 0.52) * force;
+      // Blend radial knockback + tangential cut direction scaled by REAL weapon mass & cleave power!
+      const force = blocked ? Math.max(2.6, kbPower * 0.46) : kbPower;
+      s.vx += (pushDir.x * 0.44 + swX * 0.56) * force;
+      s.vz += (pushDir.z * 0.44 + swZ * 0.56) * force;
 
       let killed = false;
       if (s.hp <= 0) {
         killed = true;
-        // Dramatic momentum launch along cleave arc on heavy lethal blows
-        s.vx += swX * 3.4;
-        s.vz += swZ * 3.4;
-        s.airVy = Math.max(s.airVy, 1.4 + Math.min(2.6, dmg * 0.025));
+        // Dramatic momentum launch along cleave arc on heavy lethal blows!
+        const launchMult = Math.max(1.0, kbPower / 5.4);
+        s.vx += swX * 3.8 * launchMult + pushDir.x * 1.4 * launchMult;
+        s.vz += swZ * 3.8 * launchMult + pushDir.z * 1.4 * launchMult;
+        s.airVy = Math.max(s.airVy, 1.5 + Math.min(4.2, dmg * 0.026 + (launchMult - 1) * 1.9));
         this.killSoldier(s, true, swingDirWorld);
-        sq.morale = Math.max(0, sq.morale - (flank.isFlank ? 7.5 : 4.2));
+        sq.morale = Math.max(0, sq.morale - (flank.isFlank ? 7.8 : 4.5) * Math.min(1.4, launchMult));
         // Living battlefield morale recoil: neighboring soldiers flinch & step back in fear!
-        this.fearNearbyFoes(s.x, s.z, playerPos.x, playerPos.z, 4.4);
+        this.fearNearbyFoes(s.x, s.z, playerPos.x, playerPos.z, 4.4 + (launchMult - 1) * 2.2);
       } else if (blocked) {
-        this.onSpark?.(closest.clone(), 12);
+        this.onSpark?.(closest.clone(), 14);
       } else {
-        this.onBlood?.(closest.clone(), swingDirWorld.clone(), Math.min(1.6, dmg / 30));
+        this.onBlood?.(closest.clone(), swingDirWorld.clone(), Math.min(1.9, dmg / 26));
       }
 
       hits.push({
@@ -944,6 +1012,91 @@ export class ArmySystem {
       }
     }
     return hitCount;
+  }
+
+  private grassStampCursor = 0;
+
+  /** Round-robin sample of active marching soldiers & cavalry stamping persistent lanes into the 128×128 GPU grass trail! */
+  stampActiveGrassTrails(
+    stampFn: (wx: number, wz: number, radius: number, strength: number, dirX: number, dirZ: number) => void,
+    sampleCount = 16
+  ): void {
+    const n = this.soldiers.length;
+    if (n === 0) return;
+    let stamped = 0;
+    const maxScan = Math.min(n, sampleCount * 4);
+    for (let k = 0; k < maxScan && stamped < sampleCount; k++) {
+      const idx = (this.grassStampCursor + k) % n;
+      const s = this.soldiers[idx];
+      if (!s.alive) continue;
+      const spd2 = s.vx * s.vx + s.vz * s.vz;
+      if (spd2 < 0.25) continue;
+      const isCav = s.type === 'vanguard';
+      const inv = 1 / Math.sqrt(spd2);
+      stampFn(s.x, s.z, isCav ? 2.4 : 1.45, isCav ? 0.84 : 0.54, s.vx * inv, s.vz * inv);
+      stamped++;
+    }
+    this.grassStampCursor = (this.grassStampCursor + maxScan) % n;
+  }
+
+  /** B1 Environmental slow / stagger from Tongguan ice collapse or Fancheng flood wave */
+  applyAreaSlow(targetSide: Side, cx: number, cz: number, radius: number, staggerSec = 2.0): void {
+    const r2 = radius * radius;
+    for (const s of this.soldiers) {
+      if (!s.alive || s.side !== targetSide) continue;
+      const dx = s.x - cx;
+      const dz = s.z - cz;
+      if (dx * dx + dz * dz <= r2) {
+        s.stagger = Math.max(s.stagger, staggerSec * (0.65 + Math.random() * 0.45));
+        s.atkCd = Math.max(s.atkCd, staggerSec * 0.8);
+        s.vx *= 0.25;
+        s.vz *= 0.25;
+      }
+    }
+  }
+
+  /** B2 Direct Quick-Command rally push for nearby allied bodyguard squad */
+  rallyBodyguardsNearPlayer(
+    playerPos: THREE.Vector3,
+    order: 'follow' | 'charge' | 'shield' | 'volley' | 'focus_boss',
+    bossPos?: THREE.Vector3 | null
+  ): number {
+    let rallied = 0;
+    const maxGuards = 32;
+    for (const s of this.soldiers) {
+      if (!s.alive || s.side !== 'ally') continue;
+      const d = Math.hypot(s.x - playerPos.x, s.z - playerPos.z);
+      if (d > 48 && order !== 'charge') continue;
+      rallied++;
+      if (order === 'follow') {
+        const ang = (rallied / maxGuards) * Math.PI * 2;
+        const tx = playerPos.x + Math.cos(ang) * (4.2 + (rallied % 3) * 1.4);
+        const tz = playerPos.z + Math.sin(ang) * (4.2 + (rallied % 3) * 1.4) + 1.8;
+        s.vx += THREE.MathUtils.clamp(tx - s.x, -4.5, 4.5);
+        s.vz += THREE.MathUtils.clamp(tz - s.z, -4.5, 4.5);
+      } else if (order === 'shield') {
+        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.14);
+        s.stagger = 0;
+        const lane = ((rallied % 16) - 7.5) * 1.15;
+        const row = Math.floor(rallied / 16) * 1.6;
+        s.vx += THREE.MathUtils.clamp(playerPos.x + lane - s.x, -4, 4);
+        s.vz += THREE.MathUtils.clamp(playerPos.z - 4.2 - row - s.z, -4, 4);
+      } else if (order === 'charge') {
+        s.atkCd = Math.min(s.atkCd, 0.15);
+        s.vz -= 4.8;
+      } else if (order === 'focus_boss' && bossPos) {
+        const dx = bossPos.x - s.x;
+        const dz = bossPos.z - s.z;
+        const l = Math.max(0.1, Math.hypot(dx, dz));
+        s.vx += (dx / l) * 5.2;
+        s.vz += (dz / l) * 5.2;
+        s.atkCd = Math.min(s.atkCd, 0.2);
+      } else if (order === 'volley' && s.type === 'archer') {
+        s.atkCd = 0;
+      }
+      if (rallied >= maxGuards && order !== 'volley' && order !== 'charge') break;
+    }
+    return rallied;
   }
 
   /** Count living soldiers of a side inside a stronghold base capture circle */
@@ -1781,8 +1934,8 @@ export class ArmySystem {
     const sin = Math.sin;
     const cos = Math.cos;
     const tick = this.frameTick;
-    const nearSq = 38 * 38;
-    const midSq = 95 * 95;
+    const nearSq = this.nearLodSq;
+    const midSq = this.midLodSq;
 
     for (let i = 0; i < this.soldiers.length; i++) {
       const s = this.soldiers[i];
@@ -1806,6 +1959,7 @@ export class ArmySystem {
             this.imShield.setMatrixAt(i, this.zeroMat);
             this.imBlade.setMatrixAt(i, this.zeroMat);
             this.imPole.setMatrixAt(i, this.zeroMat);
+            this.imShadow.setMatrixAt(i, this.zeroMat);
             s.deadAge = 99; // freeze cleared slot until reinforced!
           }
           continue;
@@ -1829,6 +1983,7 @@ export class ArmySystem {
         this.imShield.setMatrixAt(i, this.zeroMat);
         this.imBlade.setMatrixAt(i, this.zeroMat);
         this.imPole.setMatrixAt(i, this.zeroMat);
+        this.imShadow.setMatrixAt(i, this.zeroMat);
         continue;
       }
 
@@ -1843,6 +1998,13 @@ export class ArmySystem {
 
       const sq = this.squads[s.squadId];
       const baseSc = s.type === 'vanguard' ? 1.08 : s.type === 'archer' ? 0.96 : 1.0;
+
+      // Grounded directional contact shadow ellipse beneath every living soldier
+      d.position.set(s.x + this.shadowOffX * baseSc, s.y + 0.045, s.z + this.shadowOffZ * baseSc);
+      d.rotation.set(0, this.shadowYaw, 0, 'YXZ');
+      d.scale.set(baseSc, 1, baseSc);
+      d.updateMatrix();
+      this.imShadow.setMatrixAt(i, d.matrix);
 
       // ── LOD 2 (>95m): Bold 3-part heroic mass phalanx (torso+skirt, gleaming helm, tall bristling spear!) ──
       if (lod === 2) {
@@ -2025,6 +2187,7 @@ export class ArmySystem {
       this.imShield,
       this.imBlade,
       this.imPole,
+      this.imShadow,
     ].forEach((im) => {
       im.instanceMatrix.needsUpdate = true;
     });
@@ -2199,7 +2362,88 @@ export class ArmySystem {
     return killed;
   }
 
+  /** D1 Free 1v1 Duel Arena: clears background infantry so the two generals duel with zero interference! */
+  public clearAllForDuel(): void {
+    for (const s of this.soldiers) {
+      s.alive = false;
+      s.hp = 0;
+      s.corpseCleared = true;
+      s.fall = 1;
+      s.deadAge = 999;
+      s.y = -40;
+    }
+    for (const sq of this.squads) sq.aliveCount = 0;
+    this.allyReserves = 0;
+    this.foeReserves = 0;
+    this.reinforceTimer = 99999;
+  }
+
+  /** D1 Endless Blood-Battle Survival: spawns a fresh enemy wave around a battlefield ring! */
+  public spawnEndlessFoeWave(count: number, centerX: number, centerZ: number, hpMult = 1.0): number {
+    let spawned = 0;
+    const foeSquadIds = this.squads.filter((q) => q.side === 'foe').map((q) => q.id);
+    const defaultSqId = foeSquadIds[0] ?? 0;
+    for (const s of this.soldiers) {
+      if (spawned >= count) break;
+      if (s.alive || s.side !== 'foe') continue;
+      const angle = (spawned / Math.max(1, count)) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const dist = 20 + Math.random() * 14;
+      const sx = THREE.MathUtils.clamp(centerX + Math.cos(angle) * dist, -68, 68);
+      const sz = THREE.MathUtils.clamp(centerZ + Math.sin(angle) * dist, -62, 82);
+      const sy = this.heightAt(sx, sz);
+      const def = TROOP_DEFS[s.type];
+      s.alive = true;
+      s.corpseCleared = false;
+      s.fall = 0;
+      s.burning = 0;
+      s.airY = 0;
+      s.x = sx;
+      s.y = sy;
+      s.z = sz;
+      s.vx = 0;
+      s.vz = 0;
+      s.airVy = 0;
+      s.maxHp = Math.round(def.maxHp * hpMult);
+      s.hp = s.maxHp;
+      s.deadAge = 0;
+      s.stagger = 0;
+      s.hitCooldown = 0;
+      s.targetSoldier = -1;
+      s.facing = Math.atan2(centerX - sx, centerZ - sz);
+      if (this.squads[s.squadId]?.side !== 'foe') s.squadId = defaultSqId;
+      this.squads[s.squadId].aliveCount++;
+      spawned++;
+    }
+    for (const sq of this.squads) {
+      if (sq.side === 'foe') {
+        sq.morale = 100;
+        sq.targetX = centerX;
+        sq.targetZ = centerZ;
+        sq.order = 'charge';
+      }
+    }
+    this.reinforceTimer = 99999;
+    return spawned;
+  }
+
   dispose(): void {
+    const seenGeos = new Set<THREE.BufferGeometry>();
+    const dropGeos = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        const g = (obj as THREE.Mesh).geometry;
+        if (g && !seenGeos.has(g)) {
+          seenGeos.add(g);
+          g.dispose();
+        }
+      });
+    };
+    if (this.imShadow) {
+      const m = this.imShadow.material as THREE.MeshBasicMaterial;
+      m.map?.dispose();
+      m.dispose();
+    }
+    dropGeos(this.group);
+    dropGeos(this.sandTableGroup);
     this.group.parent?.remove(this.group);
     this.sandTableGroup.parent?.remove(this.sandTableGroup);
   }

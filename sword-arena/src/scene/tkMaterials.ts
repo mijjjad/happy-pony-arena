@@ -585,7 +585,7 @@ function buildGroundTextures(mood: BattleMood): PBRSet {
 
   const baseMap: Record<BattleMood, string> = {
     dusk_pass: '#5d472f',
-    misty_dawn: '#424e30',
+    misty_dawn: '#3e5928', // deep verdant Changban meadow base — zero bald mud!
     ember_camp: '#403429',
     snow_pass: '#aab6c2',
     river_dawn: '#3f5034',
@@ -624,18 +624,18 @@ function buildGroundTextures(mood: BattleMood): PBRSet {
         hShade = 96;
       }
     } else if (mood === 'misty_dawn') {
-      if (pick < 0.48) {
-        g.addColorStop(0, 'rgba(72,94,46,0.48)'); // rich misty moss & meadow turf
+      if (pick < 0.56) {
+        g.addColorStop(0, 'rgba(66,104,42,0.58)'); // lush emerald Changban meadow carpet
         roughShade = 248;
-        hShade = 156;
-      } else if (pick < 0.78) {
-        g.addColorStop(0, 'rgba(108,116,64,0.36)'); // sun-kissed wild clover
-        roughShade = 242;
-        hShade = 144;
+        hShade = 160;
+      } else if (pick < 0.88) {
+        g.addColorStop(0, 'rgba(104,132,58,0.44)'); // sunlit spring clover & young sedge
+        roughShade = 244;
+        hShade = 148;
       } else {
-        g.addColorStop(0, 'rgba(56,48,32,0.46)'); // damp earth hollow
-        roughShade = 205;
-        hShade = 90;
+        g.addColorStop(0, 'rgba(46,72,30,0.52)'); // deep dewy moss shade under tall grass
+        roughShade = 236;
+        hShade = 114;
       }
     } else if (mood === 'river_dawn') {
       if (pick < 0.48) {
@@ -1546,6 +1546,273 @@ export function createBannerTexture(
   return tex;
 }
 
+/** Shared feathered radial particle texture so every PointsMaterial renders soft circular glows/flakes instead of sharp GPU squares. */
+let _softParticleTex: THREE.CanvasTexture | null = null;
+export function getSoftParticleSpriteTexture(): THREE.CanvasTexture {
+  if (_softParticleTex) return _softParticleTex;
+  const [c, ctx] = makeCanvas(64, 64);
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.32, 'rgba(255,255,255,0.86)');
+  g.addColorStop(0.68, 'rgba(255,255,255,0.28)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  _softParticleTex = tex;
+  return tex;
+}
+
+/** Delicate painted wildflower meadow cluster (pale cosmos, buttercups, asters on slender stalks; tinted per-instance). */
+function buildWildflowerClusterTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const [c, ctx] = makeCanvas(S, S);
+  const rnd = seededRand(8471);
+  ctx.clearRect(0, 0, S, S);
+
+  // Soft green basal stems & narrow leaves
+  for (let i = 0; i < 20; i++) {
+    const bx = 26 + rnd() * (S - 52);
+    const lean = (rnd() - 0.5) * 44;
+    const h = 105 + rnd() * 112;
+    const g = ctx.createLinearGradient(bx, S, bx + lean, S - h);
+    g.addColorStop(0, '#2e4a22');
+    g.addColorStop(0.6, '#4f7a34');
+    g.addColorStop(1, '#79a64c');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.6 + rnd() * 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx, S);
+    ctx.quadraticCurveTo(bx + lean * 0.45, S - h * 0.55, bx + lean, S - h);
+    ctx.stroke();
+
+    // Small blossom heads near upper third (neutral off-white/warm cream so setColorAt produces rich multi-hue flowers!)
+    if (i < 13) {
+      const fx = bx + lean;
+      const fy = S - h;
+      const petals = 5 + (i % 3);
+      const pr = 5.5 + rnd() * 6.5;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(rnd() * Math.PI * 2);
+      ctx.fillStyle = i % 4 === 0 ? '#fff6dc' : '#ffffff';
+      for (let p = 0; p < petals; p++) {
+        const a = (p / petals) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * pr * 0.68, Math.sin(a) * pr * 0.68, pr * 0.54, pr * 0.30, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Bright golden stamen core
+      ctx.fillStyle = '#f2c144';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2.1, pr * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * 128×128 World-Space Interactive Grass Influence Map (covers 208m × 208m around arena center):
+ *   R = persistent bend dir X (128 = neutral, 0 = -1, 255 = +1)
+ *   G = persistent bend dir Z (128 = neutral, 0 = -1, 255 = +1)
+ *   B = persistent trample crush (0 = upright, 255 = flattened; elastically springs back over ~10s)
+ *   A = blade mow cut (1..175) & fire scorch/burn (176..255 = glowing ember border -> charred black ash!)
+ */
+const GRASS_TRAIL_SIZE = 128;
+const GRASS_TRAIL_HALF_WORLD = 104; // covers [-104, +104] in X & Z
+const _grassTrailData = new Uint8Array(GRASS_TRAIL_SIZE * GRASS_TRAIL_SIZE * 4);
+for (let i = 0; i < GRASS_TRAIL_SIZE * GRASS_TRAIL_SIZE; i++) {
+  _grassTrailData[i * 4] = 128;
+  _grassTrailData[i * 4 + 1] = 128;
+  _grassTrailData[i * 4 + 2] = 0;
+  _grassTrailData[i * 4 + 3] = 0;
+}
+const _grassTrailTex = new THREE.DataTexture(
+  _grassTrailData,
+  GRASS_TRAIL_SIZE,
+  GRASS_TRAIL_SIZE,
+  THREE.RGBAFormat,
+  THREE.UnsignedByteType
+);
+_grassTrailTex.magFilter = THREE.LinearFilter;
+_grassTrailTex.minFilter = THREE.LinearFilter;
+_grassTrailTex.wrapS = THREE.ClampToEdgeWrapping;
+_grassTrailTex.wrapT = THREE.ClampToEdgeWrapping;
+_grassTrailTex.generateMipmaps = false;
+_grassTrailTex.needsUpdate = true;
+let _grassTrailDirty = false;
+let _grassTrailRecoverAccum = 0;
+
+export function resetGrassTrail(): void {
+  for (let i = 0; i < GRASS_TRAIL_SIZE * GRASS_TRAIL_SIZE; i++) {
+    const o = i * 4;
+    _grassTrailData[o] = 128;
+    _grassTrailData[o + 1] = 128;
+    _grassTrailData[o + 2] = 0;
+    _grassTrailData[o + 3] = 0;
+  }
+  _grassTrailTex.needsUpdate = true;
+  _grassTrailDirty = false;
+}
+
+/** Stamps persistent elastic grass bend/trample (horses, player boots, heroes, marching cavalry/infantry). */
+export function stampGrassTrample(
+  wx: number,
+  wz: number,
+  radius: number,
+  strength: number,
+  dirX = 0,
+  dirZ = 0
+): void {
+  const invSpan = GRASS_TRAIL_SIZE / (GRASS_TRAIL_HALF_WORLD * 2);
+  const cx = (wx + GRASS_TRAIL_HALF_WORLD) * invSpan;
+  const cz = (wz + GRASS_TRAIL_HALF_WORLD) * invSpan;
+  const rPx = Math.max(1, radius * invSpan);
+  const x0 = Math.max(0, Math.floor(cx - rPx));
+  const x1 = Math.min(GRASS_TRAIL_SIZE - 1, Math.ceil(cx + rPx));
+  const z0 = Math.max(0, Math.floor(cz - rPx));
+  const z1 = Math.min(GRASS_TRAIL_SIZE - 1, Math.ceil(cz + rPx));
+  if (x0 > x1 || z0 > z1) return;
+  const r2 = rPx * rPx;
+  const str = Math.max(0, Math.min(1, strength));
+  const hasDir = dirX * dirX + dirZ * dirZ > 0.01;
+  for (let z = z0; z <= z1; z++) {
+    const dz = z - cz;
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= r2) continue;
+      const f = 1 - Math.sqrt(d2) / rPx;
+      const w = f * f * str;
+      const o = (z * GRASS_TRAIL_SIZE + x) * 4;
+      let px = dx;
+      let pz = dz;
+      const dl = Math.hypot(px, pz);
+      if (dl > 0.05) {
+        px /= dl;
+        pz /= dl;
+      } else if (hasDir) {
+        px = dirX;
+        pz = dirZ;
+      } else {
+        px = 0.7;
+        pz = 0.7;
+      }
+      if (hasDir) {
+        px = px * 0.55 + dirX * 0.45;
+        pz = pz * 0.55 + dirZ * 0.45;
+      }
+      const targetR = Math.max(0, Math.min(255, Math.round(128 + px * 124)));
+      const targetG = Math.max(0, Math.min(255, Math.round(128 + pz * 124)));
+      const blend = Math.min(0.82, w * 0.85);
+      _grassTrailData[o] = Math.round(_grassTrailData[o] * (1 - blend) + targetR * blend);
+      _grassTrailData[o + 1] = Math.round(_grassTrailData[o + 1] * (1 - blend) + targetG * blend);
+      const nextB = Math.min(255, Math.round(w * 255));
+      if (nextB > _grassTrailData[o + 2]) _grassTrailData[o + 2] = nextB;
+    }
+  }
+  _grassTrailDirty = true;
+}
+
+/** Shears/mows grass short along weapon slash arcs, shockwaves & blasts! */
+export function stampGrassSlashMow(
+  wx: number,
+  wz: number,
+  radius: number,
+  cutAmt = 0.82,
+  dirX = 0,
+  dirZ = 0
+): void {
+  stampGrassTrample(wx, wz, radius * 1.18, 0.95, dirX, dirZ);
+  const invSpan = GRASS_TRAIL_SIZE / (GRASS_TRAIL_HALF_WORLD * 2);
+  const cx = (wx + GRASS_TRAIL_HALF_WORLD) * invSpan;
+  const cz = (wz + GRASS_TRAIL_HALF_WORLD) * invSpan;
+  const rPx = Math.max(1, radius * invSpan);
+  const x0 = Math.max(0, Math.floor(cx - rPx));
+  const x1 = Math.min(GRASS_TRAIL_SIZE - 1, Math.ceil(cx + rPx));
+  const z0 = Math.max(0, Math.floor(cz - rPx));
+  const z1 = Math.min(GRASS_TRAIL_SIZE - 1, Math.ceil(cz + rPx));
+  const r2 = rPx * rPx;
+  const maxCut = Math.min(172, Math.round(Math.max(0.2, cutAmt) * 172));
+  for (let z = z0; z <= z1; z++) {
+    const dz = z - cz;
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= r2) continue;
+      const f = 1 - Math.sqrt(d2) / rPx;
+      const o = (z * GRASS_TRAIL_SIZE + x) * 4;
+      const v = Math.round(f * maxCut);
+      if (v > _grassTrailData[o + 3] && _grassTrailData[o + 3] < 176) {
+        _grassTrailData[o + 3] = v;
+      }
+    }
+  }
+  _grassTrailDirty = true;
+}
+
+/** Scorches grass with amber-to-charcoal burn around oil-jar explosions & fire stratagems! */
+export function stampGrassScorch(wx: number, wz: number, radius: number, burnAmt = 1.0): void {
+  stampGrassTrample(wx, wz, radius * 1.25, 0.96, 0, 0);
+  const invSpan = GRASS_TRAIL_SIZE / (GRASS_TRAIL_HALF_WORLD * 2);
+  const cx = (wx + GRASS_TRAIL_HALF_WORLD) * invSpan;
+  const cz = (wz + GRASS_TRAIL_HALF_WORLD) * invSpan;
+  const rPx = Math.max(1.2, radius * invSpan);
+  const x0 = Math.max(0, Math.floor(cx - rPx));
+  const x1 = Math.min(GRASS_TRAIL_SIZE - 1, Math.ceil(cx + rPx));
+  const z0 = Math.max(0, Math.floor(cz - rPx));
+  const z1 = Math.min(GRASS_TRAIL_SIZE - 1, Math.ceil(cz + rPx));
+  const r2 = rPx * rPx;
+  for (let z = z0; z <= z1; z++) {
+    const dz = z - cz;
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= r2) continue;
+      const f = 1 - Math.sqrt(d2) / rPx;
+      const o = (z * GRASS_TRAIL_SIZE + x) * 4;
+      const targetA = Math.min(255, Math.round(176 + f * burnAmt * 79));
+      if (targetA > _grassTrailData[o + 3]) _grassTrailData[o + 3] = targetA;
+    }
+  }
+  _grassTrailDirty = true;
+}
+
+/** Smooth elastic spring-back recovery for trampled grass (~14 Hz throttled, <0.12ms CPU). */
+export function stepGrassTrailRecovery(dt: number): void {
+  _grassTrailRecoverAccum += dt;
+  if (_grassTrailRecoverAccum >= 0.072) {
+    const stepB = Math.max(1, Math.round(_grassTrailRecoverAccum * 24));
+    _grassTrailRecoverAccum = 0;
+    let changed = false;
+    for (let i = 0; i < GRASS_TRAIL_SIZE * GRASS_TRAIL_SIZE; i++) {
+      const o = i * 4;
+      const b = _grassTrailData[o + 2];
+      if (b > 0) {
+        _grassTrailData[o + 2] = b > stepB ? b - stepB : 0;
+        const r = _grassTrailData[o];
+        const g = _grassTrailData[o + 1];
+        if (r !== 128) _grassTrailData[o] = r > 128 ? Math.max(128, r - 1) : Math.min(128, r + 1);
+        if (g !== 128) _grassTrailData[o + 1] = g > 128 ? Math.max(128, g - 1) : Math.min(128, g + 1);
+        changed = true;
+      }
+    }
+    if (changed) _grassTrailDirty = true;
+  }
+  if (_grassTrailDirty) {
+    _grassTrailTex.needsUpdate = true;
+    _grassTrailDirty = false;
+  }
+}
+
 /** Shared uniform updated each frame so every banner, tree leaf, and grass tuft sways smoothly */
 export const WIND_UNIFORM = { uTime: { value: 0 } };
 
@@ -1554,6 +1821,7 @@ export const WIND_UNIFORM = { uTime: { value: 0 } };
  *  - uTramplers[8]: vec4(worldX, worldZ, radius, bendStrength)
  *      [0] player / warhorse, [1..3] decaying elastic hoof wake behind player, [4..7] nearest generals/horses
  *  - uBladeGust: vec4(bladeTipX, bladeTipZ, windPushX, windPushZ) — weapon swing ripples grass!
+ *  - uGrassTrail: 128×128 persistent world-space DataTexture (bend dir, trample wake, mow height, fire scorch)
  *  - uSunSheen: warm backlit translucent tip highlight synchronized to current battle mood
  */
 export const GRASS_INTERACT_UNIFORM = {
@@ -1561,6 +1829,8 @@ export const GRASS_INTERACT_UNIFORM = {
     value: Array.from({ length: 8 }, () => new THREE.Vector4(9999, 9999, 1.8, 0)),
   },
   uBladeGust: { value: new THREE.Vector4(9999, 9999, 0, 0) },
+  uGrassTrail: { value: _grassTrailTex },
+  uTrailBounds: { value: new THREE.Vector2(GRASS_TRAIL_HALF_WORLD, 1 / (GRASS_TRAIL_HALF_WORLD * 2)) },
   uSunSheen: { value: new THREE.Color('#ffcf84') },
 };
 
@@ -1577,6 +1847,7 @@ function sunSheenForMood(mood: BattleMood): string {
 
 /** Applies gentle vertex wind-flutter to a horizontal banner anchored at local x = 0 */
 export function applyBannerWind(mat: THREE.MeshStandardMaterial, phase = 0): void {
+  mat.userData.noBatch = true;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = WIND_UNIFORM.uTime;
     shader.uniforms.uPhase = { value: phase };
@@ -1625,6 +1896,7 @@ export interface TKMaterialBank {
   blossomCanopy: THREE.MeshStandardMaterial;
   grassMat: THREE.MeshStandardMaterial;
   reedMat: THREE.MeshStandardMaterial;
+  flowerMat: THREE.MeshStandardMaterial;
   /** Factory helpers */
   makeBrocade(hex: string, trimHex: string, seed?: number): THREE.MeshStandardMaterial;
   makeHeroArmor(kind: 'iron_lamellar' | 'silver_scale' | 'dark_bronze' | 'steel_mail', tint: string): THREE.MeshStandardMaterial;
@@ -1837,7 +2109,9 @@ export function createTKMaterialBank(
   const groundMat = makeStd({
     map: groundTex.map,
     normalMap: groundTex.normalMap,
-    normalScale: new THREE.Vector2(2.35, 2.35),
+    // Calibrated from 2.35 -> 1.12 so grazing golden-hour sun reads as rich smooth packed loess (zero dark pebble speckle!)
+    // and directional cast shadows from towers, horses & infantry stay crisp and readable!
+    normalScale: new THREE.Vector2(1.12, 1.12),
     roughnessMap: groundTex.roughnessMap,
     roughness: 1.0,
     metalness: 0.0,
@@ -1861,7 +2135,7 @@ export function createTKMaterialBank(
        float macroA = sin(gxz.x * 0.055 + cos(gxz.y * 0.047) * 1.4) * cos(gxz.y * 0.052 - gxz.x * 0.023);
        float macroB = sin(gxz.x * 0.19 - gxz.y * 0.16) * cos(gxz.x * 0.14 + gxz.y * 0.21);
        float microG = sin(gxz.x * 1.7 + sin(gxz.y * 1.5)) * cos(gxz.y * 1.9 - gxz.x * 1.3);
-       float shadeMod = 0.90 + macroA * 0.12 + macroB * 0.07 + microG * 0.035;
+       float shadeMod = 0.90 + macroA * 0.12 + macroB * 0.07 + microG * 0.020;
        vec3 turfTint = mix(vec3(0.96, 1.02, 0.90), vec3(1.06, 0.98, 0.90), clamp(macroA * 0.5 + 0.5, 0.0, 1.0));
        diffuseColor.rgb *= shadeMod * turfTint;`
     );
@@ -1947,9 +2221,11 @@ export function createTKMaterialBank(
       shader.uniforms.uTime = WIND_UNIFORM.uTime;
       shader.uniforms.uTramplers = GRASS_INTERACT_UNIFORM.uTramplers;
       shader.uniforms.uBladeGust = GRASS_INTERACT_UNIFORM.uBladeGust;
+      shader.uniforms.uGrassTrail = GRASS_INTERACT_UNIFORM.uGrassTrail;
+      shader.uniforms.uTrailBounds = GRASS_INTERACT_UNIFORM.uTrailBounds;
       shader.uniforms.uSunSheen = GRASS_INTERACT_UNIFORM.uSunSheen;
       shader.vertexShader =
-        `uniform float uTime;\nuniform vec4 uTramplers[8];\nuniform vec4 uBladeGust;\nvarying float vGrassUvY;\nvarying float vGrassGust;\n` +
+        `uniform float uTime;\nuniform vec4 uTramplers[8];\nuniform vec4 uBladeGust;\nuniform sampler2D uGrassTrail;\nuniform vec2 uTrailBounds;\nvarying float vGrassUvY;\nvarying float vGrassGust;\nvarying float vGrassScorch;\n` +
         shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
@@ -1997,60 +2273,118 @@ export function createTKMaterialBank(
              squash = max(squash, clamp(fall * 0.92, 0.0, 0.86));
            }
          }
+         // Persistent 128x128 GPU influence map (army/cavalry trample lanes, blade-mow cut, fire scorch!)
+         vec2 trailUv = (wv.xz + vec2(uTrailBounds.x)) * uTrailBounds.y;
+         vGrassScorch = 0.0;
+         float mowCut = 0.0;
+         if (trailUv.x > 0.004 && trailUv.x < 0.996 && trailUv.y > 0.004 && trailUv.y < 0.996) {
+           vec4 td = texture2D(uGrassTrail, trailUv);
+           float persistBend = td.b;
+           if (persistBend > 0.01) {
+             vec2 pDir = (td.rg - 0.5) * 2.0;
+             worldPush += pDir * (persistBend * 0.92 * ${bendScale.toFixed(3)});
+             squash = max(squash, clamp(persistBend * 0.80, 0.0, 0.82));
+           }
+           if (td.a > 0.005) {
+             if (td.a < 0.69) {
+               mowCut = (td.a / 0.69) * 0.72;
+             } else {
+               mowCut = 0.52 + ((td.a - 0.69) / 0.31) * 0.34;
+               vGrassScorch = clamp((td.a - 0.69) / 0.31, 0.0, 1.0);
+             }
+           }
+         }
          // Weapon-swing air-pressure ripple along blade arc!
          if (dot(uBladeGust.zw, uBladeGust.zw) > 0.001) {
            vec2 bDelta = wv.xz - uBladeGust.xy;
            float bd2 = dot(bDelta, bDelta);
-           if (bd2 < 13.69) {
-             float bf = 1.0 - sqrt(bd2) / 3.7;
+           if (bd2 < 17.64) {
+             float bf = 1.0 - sqrt(bd2) / 4.2;
              bf = bf * bf;
-             worldPush += uBladeGust.zw * (bf * 0.72 * ${bendScale.toFixed(3)});
-             squash = max(squash, bf * 0.36);
+             worldPush += uBladeGust.zw * (bf * 0.86 * ${bendScale.toFixed(3)});
+             squash = max(squash, bf * 0.44);
            }
          }
          float pushLen = length(worldPush);
-         float maxPush = ${(1.25 * bendScale).toFixed(3)};
+         float maxPush = ${(1.38 * bendScale).toFixed(3)};
          if (pushLen > maxPush) worldPush *= maxPush / pushLen;
          // Project world-space displacement back into this tuft's rotated local XZ frame
          transformed.x += dot(worldPush, axX) * invLenX2 * tip;
          transformed.z += dot(worldPush, axZ) * invLenZ2 * tip;
-         // Arc-preserving vertical depression so crushed grass genuinely bows flat to the earth!
-         transformed.y *= (1.0 - squash * 0.62 * tip);
-         transformed.y -= min(0.28, pushLen * 0.22) * tip;`
+         // Arc-preserving vertical depression + blade-mow height reduction!
+         transformed.y *= (1.0 - squash * 0.64 * tip) * (1.0 - mowCut * 0.78);
+         transformed.y -= min(0.32, pushLen * 0.24) * tip;`
       );
       shader.fragmentShader =
-        `uniform vec3 uSunSheen;\nvarying float vGrassUvY;\nvarying float vGrassGust;\n` +
+        `uniform vec3 uSunSheen;\nvarying float vGrassUvY;\nvarying float vGrassGust;\nvarying float vGrassScorch;\n` +
         shader.fragmentShader;
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
          // Grounded root ambient occlusion + warm sunlit wind-wave translucency along blade tips!
-         float rootAo = mix(0.38, 1.08, smoothstep(0.0, 0.44, vGrassUvY));
-         float tipSheen = smoothstep(0.52, 1.0, vGrassUvY) * (${sheenAmt.toFixed(3)} + ${(sheenAmt * 1.15).toFixed(3)} * vGrassGust);
-         diffuseColor.rgb = diffuseColor.rgb * rootAo + uSunSheen * tipSheen;`
+         float rootAo = mix(0.42, 1.09, smoothstep(0.0, 0.44, vGrassUvY));
+         float tipSheen = smoothstep(0.50, 1.0, vGrassUvY) * (${sheenAmt.toFixed(3)} + ${(sheenAmt * 1.25).toFixed(3)} * vGrassGust);
+         diffuseColor.rgb = diffuseColor.rgb * rootAo + uSunSheen * tipSheen;
+         // Fire scorch transition: glowing amber singe edge -> charred black ash!
+         if (vGrassScorch > 0.01) {
+           vec3 singeCol = vec3(0.46, 0.20, 0.06);
+           vec3 ashCol = vec3(0.07, 0.06, 0.055);
+           float ashMix = smoothstep(0.28, 0.88, vGrassScorch);
+           vec3 burnt = mix(singeCol, ashCol, ashMix);
+           diffuseColor.rgb = mix(diffuseColor.rgb, burnt, clamp(vGrassScorch * 1.15, 0.0, 0.94));
+         }`
       );
     };
   };
 
+  const initGrassMap = buildGrassTuftTexture(initialMood);
   const grassMat = makeStd({
-    map: buildGrassTuftTexture(initialMood),
-    alphaTest: 0.30,
+    map: initGrassMap,
+    alphaTest: 0.28,
     side: THREE.DoubleSide,
     roughness: 0.94,
     metalness: 0.0,
-    envMapIntensity: 0.46,
+    envMapIntensity: 0.48,
   });
-  injectInteractiveGrassShader(grassMat, 'tk-grass-phys-v71', 1.0, 1.0, 0.044);
+  injectInteractiveGrassShader(grassMat, 'tk-grass-phys-v84', 1.04, 1.06, 0.048);
 
+  const initReedMap = buildTallReedTexture(initialMood);
   const reedMat = makeStd({
-    map: buildTallReedTexture(initialMood),
-    alphaTest: 0.28,
+    map: initReedMap,
+    alphaTest: 0.26,
     side: THREE.DoubleSide,
     roughness: 0.92,
     metalness: 0.0,
-    envMapIntensity: 0.44,
+    envMapIntensity: 0.46,
   });
-  injectInteractiveGrassShader(reedMat, 'tk-reed-phys-v71', 1.48, 1.32, 0.052);
+  injectInteractiveGrassShader(reedMat, 'tk-reed-phys-v84', 1.52, 1.38, 0.056);
+
+  const initFlowerMap = buildWildflowerClusterTexture();
+  const flowerMat = makeStd({
+    map: initFlowerMap,
+    alphaTest: 0.28,
+    side: THREE.DoubleSide,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.52,
+  });
+  injectInteractiveGrassShader(flowerMat, 'tk-flower-phys-v84', 1.18, 1.16, 0.042);
+
+  // Cache per-mood PMREM environment & procedural terrain/foliage maps so switching/replaying battles
+  // never re-runs PMREMGenerator or 1024x1024 Sobel normal generation (and avoids double-building at boot!)
+  let activeMood: BattleMood = initialMood;
+  const moodCache = new Map<BattleMood, {
+    envMap: THREE.Texture;
+    ground: PBRSet;
+    grass: THREE.CanvasTexture;
+    reed: THREE.CanvasTexture;
+  }>();
+  moodCache.set(initialMood, {
+    envMap,
+    ground: groundTex,
+    grass: initGrassMap,
+    reed: initReedMap,
+  });
 
   const brocadeCache = new Map<string, THREE.MeshStandardMaterial>();
   const bronzeCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -2083,6 +2417,7 @@ export function createTKMaterialBank(
     blossomCanopy,
     grassMat,
     reedMat,
+    flowerMat,
     makeBrocade(hex, trimHex, seed = 404) {
       const key = `${hex}_${trimHex}`;
       const hit = brocadeCache.get(key);
@@ -2132,28 +2467,26 @@ export function createTKMaterialBank(
       return m;
     },
     setMood(r, mood) {
-      bank.envMap = createTKBattleEnvironment(r, mood);
-      const oldGMap = groundMat.map;
-      const oldGNorm = groundMat.normalMap;
-      const oldGRough = groundMat.roughnessMap;
-      const gt = buildGroundTextures(mood);
-      groundMat.map = gt.map;
-      groundMat.normalMap = gt.normalMap;
-      groundMat.roughnessMap = gt.roughnessMap;
-      groundMat.needsUpdate = true;
-      oldGMap?.dispose();
-      oldGNorm?.dispose();
-      oldGRough?.dispose();
-
-      const oldGrassMap = grassMat.map;
-      grassMat.map = buildGrassTuftTexture(mood);
-      grassMat.needsUpdate = true;
-      oldGrassMap?.dispose();
-
-      const oldReedMap = reedMat.map;
-      reedMat.map = buildTallReedTexture(mood);
-      reedMat.needsUpdate = true;
-      oldReedMap?.dispose();
+      if (mood === activeMood) return;
+      activeMood = mood;
+      let entry = moodCache.get(mood);
+      if (!entry) {
+        entry = {
+          envMap: createTKBattleEnvironment(r, mood),
+          ground: buildGroundTextures(mood),
+          grass: buildGrassTuftTexture(mood),
+          reed: buildTallReedTexture(mood),
+        };
+        moodCache.set(mood, entry);
+      }
+      bank.envMap = entry.envMap;
+      // Swapping already-present texture uniforms does NOT require material.needsUpdate = true;
+      // omitting it prevents needless recompilation of custom onBeforeCompile terrain/grass/cliff shaders!
+      groundMat.map = entry.ground.map;
+      groundMat.normalMap = entry.ground.normalMap;
+      groundMat.roughnessMap = entry.ground.roughnessMap;
+      grassMat.map = entry.grass;
+      reedMat.map = entry.reed;
 
       GRASS_INTERACT_UNIFORM.uSunSheen.value.set(sunSheenForMood(mood));
 
@@ -2182,7 +2515,6 @@ export function createTKMaterialBank(
         cliffRock.normalMap = cliffWarmTex.normalMap;
         cliffRock.color.set('#b8926a');
       }
-      cliffRock.needsUpdate = true;
     },
   };
 

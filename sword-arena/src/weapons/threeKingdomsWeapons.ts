@@ -449,6 +449,11 @@ export function createTKWeaponRig(
       ? THREE.MathUtils.clamp(rawLen < 0.65 ? 1.25 : rawLen > 2.25 ? 2.15 / rawLen : 1.0, 0.72, 1.32)
       : baseSpec.displayScale;
     raw.position.set(0, -gripMid, 0);
+    // v8.5 Axis Normalization: 50/53 swordsmith weapons already place cutting edge on local +Z.
+    // Normalize the 3 X-axis-head outliers (fire-axe, ember-greatsword, twin-gold-blades) onto +Z!
+    if (ssSpec.id === 'fire-axe' || ssSpec.id === 'ember-greatsword' || ssSpec.id === 'twin-gold-blades') {
+      raw.rotation.y = -Math.PI * 0.5;
+    }
     // Boost metal reflectance & castShadow on every mesh
     raw.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
@@ -467,24 +472,79 @@ export function createTKWeaponRig(
 
     if (opts?.swordsmithOverrideId) {
       const tLow = `${ssSpec.type || ''} ${ssSpec.id || ''}`.toLowerCase();
+      const rawMass = Math.max(0.55, Number.isFinite(ssSpec.mass) ? ssSpec.mass : 1.4);
+      const inferredBlunt = /hammer|mace|nunchaku|san-jie-gun|gunbai|club/.test(tLow);
+      const inferredSpear = /yari|rail-lance|lance|trident/.test(tLow);
       const inferredPole =
+        inferredSpear ||
         rawLen >= 1.62 ||
-        /polearm|spear|halberd|glaive|guandao|naginata|yari|trident|scythe|lance|guisarme|gun/.test(tLow);
-      const inferredAxe = /axe|hammer|mace|chopper|saw/.test(tLow);
-      const inferredBlade = /dao|katana|tachi|wakizashi|odachi|scimitar|shashka|seax|hook|chakram|chainsaw/.test(tLow);
-      spec.category = inferredPole ? 'polearm' : inferredAxe ? 'axe' : inferredBlade ? 'blade' : 'sword';
+        /polearm|spear|halberd|glaive|guandao|naginata|scythe|guisarme/.test(tLow);
+      const inferredAxe = !inferredBlunt && /axe|chopper|saw/.test(tLow);
+      const inferredBlade =
+        /dao|katana|tachi|wakizashi|odachi|scimitar|shashka|seax|hook|chakram|chainsaw|kusarigama/.test(tLow);
+      const inferredHeavySword =
+        !inferredPole && !inferredAxe && !inferredBlunt && (rawMass >= 2.2 || /greatsword|zweihander|claymore|odachi|chainsaw/.test(tLow));
+      const isSym =
+        inferredBlunt ||
+        inferredSpear ||
+        /sword|jian|rapier|dagger|gladius|cinquedea|katar|frost-axe|halberd|trident|double-glaive|chakram|twin-gold|moon-shadow/.test(tLow);
+
+      spec.category = inferredPole ? 'polearm' : inferredAxe || inferredBlunt ? 'axe' : inferredBlade ? 'blade' : 'sword';
+      spec.audioClass = inferredBlunt
+        ? 'heavy_blunt'
+        : inferredAxe
+          ? 'heavy_axe'
+          : inferredSpear
+            ? 'spear'
+            : inferredPole
+              ? 'heavy_polearm'
+              : inferredHeavySword
+                ? 'heavy_sword'
+                : inferredBlade
+                  ? 'curved_blade'
+                  : 'straight_sword';
+      spec.symmetricEdge = isSym;
       spec.isRanged = false;
-      spec.withShield = !inferredPole && ssSpec.mass < 2.1;
+      spec.withShield = !inferredPole && !inferredHeavySword && rawMass < 2.0;
       spec.nameZh = ssSpec.name;
       spec.nameEn = ssSpec.nameEn || ssSpec.id.toUpperCase();
-      spec.massKg = Math.max(0.65, Number.isFinite(ssSpec.mass) ? ssSpec.mass : 1.4);
-      actualBladeLen = THREE.MathUtils.clamp((rawLen - gripMid) * sc, 0.52, 2.05);
+      spec.massKg = rawMass;
+      actualBladeLen = THREE.MathUtils.clamp((rawLen - gripMid) * sc, 0.56, 2.08);
       spec.bladeLength = actualBladeLen;
-      spec.cleaveMultiplier = inferredPole ? 1.32 : inferredAxe ? 1.38 : Math.min(1.35, 0.96 + spec.massKg * 0.11);
-      spec.armorPiercing = inferredAxe ? 0.64 : inferredPole ? 0.54 : 0.44;
-      spec.sweetSpot = inferredPole ? 0.84 : 0.72;
-      spec.inertia = THREE.MathUtils.clamp(spec.massKg * actualBladeLen * actualBladeLen * 0.22, 0.22, 1.45);
-      spec.maxTorque = THREE.MathUtils.clamp(34 + spec.massKg * 7.6, 36, 66);
+      // v8.5 Weighty-yet-explosive biomechanical scaling across ALL 53 swordsmith weapons!
+      const isHeavy = rawMass >= 2.3 || inferredPole || inferredAxe || inferredBlunt || inferredHeavySword;
+      spec.inertia = THREE.MathUtils.clamp(Math.pow(rawMass, 0.78) * Math.pow(actualBladeLen, 1.15) * 0.26, 0.24, 1.38);
+      spec.maxTorque = THREE.MathUtils.clamp(48 + spec.inertia * 38 + (isHeavy ? 10 : 0), 48, 108);
+      spec.brakeMultiplier = isHeavy ? 1.64 : 1.78;
+      spec.swingBoost = THREE.MathUtils.clamp(1.26 + Math.min(rawMass, 6.0) * 0.11 + (isHeavy ? 0.10 : 0), 1.26, 1.88);
+      spec.followThroughCarry = THREE.MathUtils.clamp(0.11 + spec.inertia * 0.23, 0.11, 0.42);
+      spec.cleaveKnockback = THREE.MathUtils.clamp(3.8 + rawMass * 1.65 + (inferredBlunt ? 2.2 : 0), 3.8, 12.5);
+      spec.cleaveMultiplier = inferredBlunt
+        ? 1.78
+        : inferredAxe
+          ? 1.74
+          : inferredPole
+            ? 1.66
+            : inferredHeavySword
+              ? 1.64
+              : THREE.MathUtils.clamp(1.18 + rawMass * 0.14, 1.18, 1.56);
+      spec.breakPower = THREE.MathUtils.clamp(1.0 + rawMass * 0.36 + (inferredBlunt || inferredAxe ? 0.45 : 0), 1.0, 2.85);
+      spec.armorPiercing = inferredBlunt ? 0.90 : inferredAxe ? 0.86 : inferredSpear ? 0.88 : inferredPole ? 0.76 : inferredHeavySword ? 0.74 : 0.52;
+      spec.sweetSpot = inferredPole || inferredAxe || inferredBlunt ? 0.85 : 0.74;
+      spec.hitstopBase = THREE.MathUtils.clamp(0.048 + rawMass * 0.011, 0.048, 0.095);
+      spec.ringFreqHz = inferredBlunt
+        ? 340
+        : inferredAxe
+          ? 460
+          : inferredPole
+            ? 530
+            : inferredHeavySword
+              ? 640
+              : inferredSpear
+                ? 880
+                : inferredBlade
+                  ? 1160
+                  : 1420;
       spec.displayScale = sc;
     }
   } else if (weaponId === 'fangtian') {
@@ -552,8 +612,27 @@ export function createTKWeaponRig(
       }
     },
     dispose() {
-      if (swordsmithRef) swordsmithRef.dispose();
-      bloodStrip.geometry.dispose();
+      const disposed = new Set<THREE.BufferGeometry>();
+      const sweepGeos = (grp: THREE.Object3D | null) => {
+        if (!grp) return;
+        grp.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const g = (obj as THREE.Mesh).geometry;
+            if (g && !disposed.has(g)) {
+              disposed.add(g);
+              g.dispose();
+            }
+          }
+        });
+      };
+      if (swordsmithRef) {
+        swordsmithRef.dispose();
+      } else {
+        // Free procedural Han weapon geometries (shared TKMaterialBank materials stay alive!)
+        sweepGeos(root);
+      }
+      sweepGeos(shieldGroup);
+      if (!disposed.has(bloodStrip.geometry)) bloodStrip.geometry.dispose();
       bloodMat.dispose();
     },
   };

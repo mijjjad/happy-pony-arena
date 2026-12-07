@@ -84,6 +84,16 @@ export interface BladeActuatorState {
   handVibAmp: number;
   /** Last stable settled grip roll angle (prevents 180° flipping when stopping mouse!) */
   settledRoll: number;
+  /** v8.5 Delayed blade-head whip lag (v8.6: resistive concentric startup only — zero rubber reversal!) */
+  headLagX: number;
+  headLagY: number;
+  /** v8.5 Active kinetic swing-boost surge [0..1] (peaks during fast committed cleave for audio/trail/FOV!) */
+  swingSurge: number;
+  /** v8.6 Heavy two-handed catch-settle downward dip on swing stop (grounded gravity heft, zero wobble!) */
+  stopCatchY: number;
+  /** v8.6 Active directional impact freeze recoil (pushes blade visibly against armor during hitstop!) */
+  impactHoldX: number;
+  impactHoldY: number;
 }
 
 export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
@@ -111,6 +121,12 @@ export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
     impaleTimer: 0,
     handVibAmp: 0,
     settledRoll: -0.45,
+    headLagX: 0,
+    headLagY: 0,
+    swingSurge: 0,
+    stopCatchY: 0,
+    impactHoldX: 0,
+    impactHoldY: 0,
   };
 }
 
@@ -126,11 +142,25 @@ export function feedMouseSwingInput(
   dxPixels: number,
   dyPixels: number,
   params: FeelParams,
-  dt: number
+  dt: number,
+  massKg = 1.2
 ): void {
   if (state.recoilTimer > 0.18) {
     dxPixels *= 0.35;
     dyPixels *= 0.35;
+  }
+  // v8.6 Heavy-iron grip steadiness: damp tiny involuntary 1–2px mouse hand tremors on heavy polearms/axes
+  // so 青龙偃月刀 / 方天画戟 sits planted like forged bronze instead of wobbling like plastic!
+  // Deliberate mouse swings (>= 4px) pass through at 100% full speed!
+  if (massKg >= 2.0) {
+    const pxMag = Math.hypot(dxPixels, dyPixels);
+    const deadBand = clamp((massKg - 1.8) * 1.15, 0.9, 2.8);
+    if (pxMag < deadBand * 2.0) {
+      const t = clamp(pxMag / (deadBand * 2.0), 0, 1);
+      const steadiness = 0.26 + 0.74 * t * t;
+      dxPixels *= steadiness;
+      dyPixels *= steadiness;
+    }
   }
   const halfSwordTighten = state.halfSwording ? 0.85 : 1.0;
   const sens = 0.0031 * params.mouseSensitivity * halfSwordTighten;
@@ -183,28 +213,46 @@ export function stepBladeActuator(
     spec.inertia * params.inertiaWeightScale * brokenInertiaFactor * halfSwordInertiaFactor
   );
 
-  const gripTorqueMult = (1.0 + 0.42 * state.powerCommit) * staminaFatigueMult;
+  const gripTorqueMult = (1.0 + 0.56 * state.powerCommit) * staminaFatigueMult;
   const recoilPenalty = state.recoilTimer > 0 ? 0.55 : 1.0;
+
+  // v8.5 Real-Time Kinetic Swing Boost (顺势助推加速力!):
+  // Heavy weapons launch & whip through the strike zone with explosive mass-driven authority
+  // instead of drifting sluggishly like cotton! Braking envelope stays strict -> ZERO bounce!
+  const baseBoost = spec.swingBoost ?? clamp(1.22 + (spec.massKg - 1.0) * 0.16, 1.18, 1.82);
+  const mouseDrive = clamp((state.recentMouseSpeed - 0.85) / 4.2, 0, 1);
+  const prevSpeed = Math.hypot(state.vel.x, state.vel.y);
+  const midArcMomentum = clamp((prevSpeed - 1.6) / 6.2, 0, 1);
+  const boostFactor =
+    state.recoilTimer <= 0
+      ? 1.0 + (baseBoost - 1.0) * (mouseDrive * 0.62 + midArcMomentum * 0.58 + state.powerCommit * 0.25)
+      : 1.0;
+
+  const targetSurge =
+    state.recoilTimer <= 0 ? clamp(mouseDrive * 0.55 + midArcMomentum * 0.72, 0, 1) : 0;
+  state.swingSurge += (targetSurge - state.swingSurge) * Math.min(1, dt * (targetSurge > state.swingSurge ? 22 : 9));
+
   const aAccel =
-    (spec.maxTorque * params.muscleTorqueScale * gripTorqueMult * recoilPenalty) / effInertia;
+    ((spec.maxTorque * params.muscleTorqueScale * gripTorqueMult * recoilPenalty) / effInertia) *
+    boostFactor;
+  // Constant eccentric braking floor guarantees mathematically ZERO spring overshoot at every velocity!
   const aBrake =
     ((spec.maxTorque * params.muscleTorqueScale * recoilPenalty) / effInertia) *
     spec.brakeMultiplier;
 
+  // Raised top-speed curve so heavy polearms/axes/greatswords whip fast & hard!
   const maxSpeed =
-    clamp(15.5 / Math.pow(effInertia, 0.34), 6.0, 22.0) *
-    (1 + 0.18 * state.powerCommit) *
-    (0.65 + 0.35 * staminaFatigueMult);
-
-  const prevSpeed = Math.hypot(state.vel.x, state.vel.y);
+    clamp(18.8 / Math.pow(effInertia, 0.24), 11.2, 25.5) *
+    (1 + 0.24 * state.powerCommit + 0.14 * state.swingSurge) *
+    (0.68 + 0.32 * staminaFatigueMult);
 
   // Heavy Follow-Through Carry when mouse stops mid-cleave
-  if (state.recentMouseSpeed < 0.8 && prevSpeed > 0.75 && state.recoilTimer <= 0) {
+  if (state.recentMouseSpeed < 1.1 && prevSpeed > 0.75 && state.recoilTimer <= 0) {
     const carryRate =
       spec.followThroughCarry *
       params.followThroughScale *
-      Math.min(1.6, effInertia) *
-      (state.halfSwording ? 0.35 : 0.65);
+      Math.min(1.65, effInertia) *
+      (state.halfSwording ? 0.35 : 0.85);
     state.target.x = clamp(state.target.x + state.vel.x * carryRate * dt, -1.08, 1.08);
     state.target.y = clamp(state.target.y + state.vel.y * carryRate * dt, -0.88, 1.04);
     const r = Math.hypot(state.target.x, state.target.y);
@@ -252,16 +300,48 @@ export function stepBladeActuator(
     if (dvMag > 1e-7) {
       const velDotChange =
         prevSpeed > 1e-4 ? (state.vel.x * dvX + state.vel.y * dvY) / (prevSpeed * dvMag) : 1;
-      const allowedAccel = velDotChange > 0.15 ? aAccel : aBrake;
+      // v8.5 Gravity-Assisted Overhead/Diagonal Downward Cleave Boost (ONLY when actively pushing down!)
+      const gravityDropBoost =
+        state.recoilTimer <= 0 && velDotChange > 0.2 && uy < -0.18 && dist > 0.08
+          ? (-uy) * clamp(spec.massKg * 5.2, 2.5, 28.0)
+          : 0;
+      const allowedAccel = velDotChange > 0.15 ? aAccel + gravityDropBoost : aBrake;
       const maxDv = allowedAccel * dt;
       const scale = dvMag > maxDv ? maxDv / dvMag : 1.0;
 
-      state.vel.x += dvX * scale;
-      state.vel.y += dvY * scale;
+      const addVx = dvX * scale;
+      const addVy = dvY * scale;
+      state.vel.x += addVx;
+      state.vel.y += addVy;
+
+      // v8.6 Rigid iron-shaft startup drag ONLY on positive concentric drive — NEVER flips on braking!
+      // Eliminates the rubber fishing-rod back-and-forth wobble of earlier headLag!
+      if (velDotChange > 0.28 && prevSpeed > 0.45 && state.recoilTimer <= 0) {
+        const lagGain = clamp(effInertia * 0.011, 0.003, 0.018);
+        state.headLagX = clamp(state.headLagX - addVx * lagGain, -0.052, 0.052);
+        state.headLagY = clamp(state.headLagY - addVy * lagGain, -0.044, 0.044);
+      }
+
+      // v8.6 Committed planar swing rail for heavy weapons: suppress tiny accidental vertical/cross-axis wobble
+      // during fast sweeps so horizontal cleaves carve razor-flat iron arcs!
+      if (effInertia >= 0.68 && state.recoilTimer <= 0) {
+        const sp = Math.hypot(state.vel.x, state.vel.y);
+        if (sp > 2.6 && Math.abs(state.swingDir.x) + Math.abs(state.swingDir.y) > 0.5) {
+          const sx = state.swingDir.x;
+          const sy = state.swingDir.y;
+          const along = state.vel.x * sx + state.vel.y * sy;
+          if (along > sp * 0.88) {
+            const perp = -state.vel.x * sy + state.vel.y * sx;
+            const dampPerp = perp * Math.exp(-dt * clamp(effInertia * 16, 10, 26));
+            state.vel.x = sx * along - sy * dampPerp;
+            state.vel.y = sy * along + sx * dampPerp;
+          }
+        }
+      }
 
       // Positive concentric muscle work drains stamina proportionally to weapon mass!
       if (velDotChange > 0.2 && prevSpeed > 1.8) {
-        workDoneImpulse = dvMag * scale * spec.massKg * (powerGripHeld ? 0.52 : 0.28);
+        workDoneImpulse = dvMag * scale * spec.massKg * (powerGripHeld ? 0.44 : 0.22);
       }
     }
 
@@ -321,39 +401,49 @@ export function stepBladeActuator(
     state.vel.y *= Math.exp(-dt * 28);
   }
 
-  // Rock-steady biomechanical edge alignment (v7.0 FIX: ZERO jittery 180° blade flipping in hand!)
+  // Overdamped relaxation for rigid-shaft startup drag, catch-settle dip, & impact freeze recoil
+  const lagDecay = Math.exp(-dt * 22.0);
+  state.headLagX *= lagDecay;
+  state.headLagY *= lagDecay;
+  state.stopCatchY *= Math.exp(-dt * 11.5);
+  state.impactHoldX *= Math.exp(-dt * 24.0);
+  state.impactHoldY *= Math.exp(-dt * 24.0);
+
+  // Rock-steady biomechanical edge alignment (v8.6: heavy single-edge blades refuse tiny micro-roll wobble!)
   const newSpeed = Math.hypot(state.vel.x, state.vel.y);
   const isSymmetricBlade =
-    spec.id === 'fangtian' ||
-    spec.id === 'han_jian' ||
-    spec.id === 'silver_spear' ||
-    spec.id === 'serpent_spear';
+    spec.symmetricEdge !== undefined
+      ? spec.symmetricEdge
+      : spec.id === 'fangtian' ||
+        spec.id === 'han_jian' ||
+        spec.id === 'silver_spear' ||
+        spec.id === 'serpent_spear';
 
-  if (newSpeed > 1.85 && state.recoilTimer <= 0.02) {
+  if (newSpeed > 1.55 && state.recoilTimer <= 0.02) {
     state.swingDir.x = state.vel.x / newSpeed;
     state.swingDir.y = state.vel.y / newSpeed;
     const rawDesired = Math.atan2(state.swingDir.y, state.swingDir.x);
 
-    // Measure current blade true-edge alignment BEFORE wrist corrects (powers flat-blade slap vs clean cut!)
+    // Measure current blade true-edge alignment BEFORE wrist corrects
     const curCos = Math.cos(rawDesired - state.edgeRoll);
     const rawAlign = isSymmetricBlade ? Math.abs(curCos) : Math.max(0, curCos * 0.65 + Math.abs(curCos) * 0.35);
-    state.edgeAlignment = clamp(state.edgeAlignment * 0.45 + Math.pow(rawAlign, 0.55) * 0.55, 0.25, 1.0);
+    state.edgeAlignment = clamp(state.edgeAlignment * 0.35 + Math.pow(rawAlign, 0.45) * 0.65, 0.35, 1.0);
 
-    // Only turn grip intentionally on real swings (hysteresis stops micro-tremor flipping!)
-    const turnThreshold = isSymmetricBlade ? 2.1 : 2.55;
+    // Only turn grip intentionally on real swings (higher threshold on heavy glaives/axes kills micro-roll wobble!)
+    const turnThreshold = isSymmetricBlade ? 1.85 : effInertia >= 0.75 ? 2.45 : 1.85;
     if (newSpeed > turnThreshold) {
       let diff = rawDesired - state.edgeRoll;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
 
-      // Double-edged / twin-crescent weapons (方天画戟, 汉剑, 枪矛) pick the nearest edge (<= 90°, NEVER spin 180°!)
+      // Double-edged / twin-crescent weapons (方天画戟, 汉剑, 枪矛, 双刃斧, 大剑) pick nearest edge (<= 90°!)
       if (isSymmetricBlade) {
         if (diff > Math.PI * 0.5) diff -= Math.PI;
         else if (diff < -Math.PI * 0.5) diff += Math.PI;
       }
 
-      // Smooth inertial wrist turn capped proportionally to weapon mass (heavy halberd turns solidly, zero snap!)
-      const wristRate = clamp(12.5 / Math.pow(Math.max(0.4, effInertia), 0.35), 5.8, 13.0);
+      // Snappy authoritative wrist turn so razor edge leads IMMEDIATELY when player swings!
+      const wristRate = clamp(21.0 / Math.pow(Math.max(0.35, effInertia), 0.26), 12.5, 24.0);
       const maxTurn = wristRate * dt;
       const step = clamp(diff * Math.min(1, dt * wristRate), -maxTurn, maxTurn);
       state.edgeRoll += step;
@@ -429,6 +519,8 @@ export function applyBladeStopOnHit(
   state.thrustVel = Math.min(0, state.thrustVel * -0.25);
   state.recoilTimer = Math.max(state.recoilTimer, recoilDuration);
   state.handVibAmp = Math.max(state.handVibAmp, vibAmp);
+  state.impactHoldX = clamp(bx * 0.042, -0.055, 0.055);
+  state.impactHoldY = clamp(by * 0.036, -0.048, 0.048);
 }
 
 /** Flesh Bite & Release (咬肉透体顺劈): viscous slowdown mid-cut before breaking cleanly through killed/heavy targets */
@@ -438,12 +530,17 @@ export function applyBladeFleshBite(
   dragDuration: number,
   vibAmp = 0.65
 ): void {
+  const sp = Math.hypot(state.vel.x, state.vel.y);
+  const bx = sp > 0.1 ? -state.vel.x / sp : -state.swingDir.x;
+  const by = sp > 0.1 ? -state.vel.y / sp : -state.swingDir.y;
   const f = clamp(dragFactor, 0.16, 0.68);
   state.vel.x *= f;
   state.vel.y *= f;
   state.hitDragFactor = Math.min(state.hitDragFactor, f);
   state.hitDragTimer = Math.max(state.hitDragTimer, dragDuration);
   state.handVibAmp = Math.max(state.handVibAmp, vibAmp);
+  state.impactHoldX = clamp(bx * 0.034, -0.048, 0.048);
+  state.impactHoldY = clamp(by * 0.028, -0.040, 0.040);
 }
 
 /** Spear/Halberd Impale Pin (钉穿停滞): holds thrust briefly embedded in chest before bloody yank extraction */
