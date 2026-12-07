@@ -331,7 +331,7 @@ export class WeaponBloodController {
     const u = this.uniforms;
     const toRootUniform = { value: toRootMat };
     const prevCompile = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => `tk-weapon-blood-v9-${mat.type}`;
+    mat.customProgramCacheKey = () => `tk-weapon-blood-v91-${mat.type}`;
     mat.onBeforeCompile = (shader, renderer) => {
       if (prevCompile) prevCompile.call(mat, shader, renderer);
       shader.uniforms.uWbToRoot = toRootUniform;
@@ -401,8 +401,12 @@ float wbFbm(vec2 p) {
           '#include <color_fragment>',
           `#include <color_fragment>
 float wbWetMask = 0.0;
+float wbWetCore = 0.0;
 float wbDryMask = 0.0;
 float wbThick = 0.0;
+float wbBeadRim = 0.0;
+vec3 wbWetColor = vec3(0.0);
+vec3 wbDryColor = vec3(0.0);
 if (uWbActive > 0.004) {
   float spanY = max(0.06, uWbBoundsY.y - uWbBoundsY.x);
   float spanZ = max(0.025, uWbBoundsZ.y - uWbBoundsZ.x);
@@ -412,16 +416,25 @@ if (uWbActive > 0.004) {
     // Break left/right side symmetry subtly so both blade faces look uniquely organic
     float sideSign = vWbNorm.x >= 0.0 ? 1.0 : -1.0;
     float sideOff = sideSign * 0.045 + uWbSeed * 1.37;
-    vec2 nCoord = vec2(vWbPos.z * 38.0 + sideOff * 11.0, vWbPos.y * 26.0 + uWbSeed * 7.3);
+    vec2 nCoord = vec2(vWbPos.z * 36.0 + sideOff * 11.0, vWbPos.y * 22.0 + uWbSeed * 7.3);
     float fbmCoarse = wbFbm(nCoord);
-    float fbmFine = wbNoise(nCoord * 3.15 + vec2(sideSign * 5.2, 2.7));
-    float fbmStreak = wbNoise(vec2(vWbPos.z * 62.0 + sideOff * 9.0, vWbPos.y * 9.5));
+    float fbmFine = wbNoise(nCoord * 3.25 + vec2(sideSign * 5.2, 2.7));
+    // Long glossy liquid gravity-drip rivulets running lengthwise along the blade!
+    float fbmStreak = wbNoise(vec2(vWbPos.z * 78.0 + sideOff * 9.0, vWbPos.y * 6.8 + fbmCoarse * 1.3));
+    // Crisp cellular surface-tension blood droplets clinging near splashed zones
+    vec2 cellUv = vec2(vWbPos.z * 58.0 + sideOff * 6.3, vWbPos.y * 34.0 + uWbSeed * 4.1);
+    vec2 cellId = floor(cellUv);
+    vec2 cellF = fract(cellUv) - 0.5;
+    vec2 jitter = vec2(wbHash(cellId) - 0.5, wbHash(cellId + vec2(17.3, 9.1)) - 0.5) * 0.56;
+    float dropD = length((cellF - jitter) * vec2(1.0, 0.72));
+    float dropRad = 0.14 + 0.16 * wbHash(cellId + vec2(3.7, 29.4));
+    float dropBlob = smoothstep(dropRad, dropRad * 0.35, dropD) * step(0.46, wbHash(cellId + vec2(11.1, 5.9)));
 
     // Wrap around circular/diamond spear cross-sections cleanly using vWbPos.x too
     float xShift = (vWbPos.x / max(0.014, uWbMaxX)) * (uWbProfile > 0.5 && uWbProfile < 1.5 ? 0.16 : 0.04);
     vec2 uvWarp = vec2(
-      clamp(rawU + xShift + (fbmCoarse - 0.5) * 0.11 + sideSign * (fbmStreak - 0.5) * 0.045, 0.005, 0.995),
-      clamp(rawV + (fbmCoarse - 0.5) * 0.055 + (fbmStreak - 0.5) * 0.04, 0.005, 0.995)
+      clamp(rawU + xShift + (fbmCoarse - 0.5) * 0.12 + sideSign * (fbmStreak - 0.5) * 0.055, 0.005, 0.995),
+      clamp(rawV + (fbmCoarse - 0.5) * 0.065 + (fbmStreak - 0.5) * 0.065, 0.005, 0.995)
     );
 
     vec4 wbSamp = texture2D(uWbTex, uvWarp);
@@ -430,41 +443,56 @@ if (uWbActive > 0.004) {
     float micro = wbSamp.a;
 
     // Fade softly right at socket/guard bottom edge so blood never terminates in a razor rectangle
-    float guardFade = smoothstep(-0.01, 0.10, rawV);
-    // Subtle capillary edge concentration (bevel shoulders & cutting edges hold thicker beads!)
+    float guardFade = smoothstep(-0.01, 0.09, rawV);
+    // Capillary edge concentration (bevel shoulders & cutting edges hold thick wet liquid beads!)
     float edgeDist = uWbSym > 0.5 ? abs(rawU - 0.5) * 2.0 : rawU;
-    float bevelBias = 0.86 + 0.28 * smoothstep(0.55, 0.98, edgeDist);
-    float detail = fbmCoarse * 0.55 + fbmFine * 0.27 + fbmStreak * 0.18;
+    float bevelBias = 0.88 + 0.34 * smoothstep(0.50, 0.98, edgeDist);
+    float detail = fbmCoarse * 0.48 + fbmFine * 0.24 + fbmStreak * 0.28;
 
-    // Crisp organic liquid surface-tension boundaries + directional brushed streaks (NOT blurry paint!)
-    float rivulet = smoothstep(0.46, 0.84, fbmStreak * 0.65 + fbmFine * 0.35);
-    float wetVal = wetField * guardFade * bevelBias + (detail - 0.49) * 0.34 * step(0.03, wetField) + (rivulet - 0.35) * 0.14 * smoothstep(0.06, 0.36, wetField);
-    wbWetMask = smoothstep(0.13, 0.25, wetVal);
-    float wetCore = smoothstep(0.28, 0.66, wetVal);
+    // Sharp liquid surface-tension boundaries + trailing vertical rivulets + beaded satellite droplets!
+    float rivulet = smoothstep(0.42, 0.80, fbmStreak * 0.72 + fbmFine * 0.28);
+    float wetVal = wetField * guardFade * bevelBias
+      + (detail - 0.48) * 0.34 * smoothstep(0.02, 0.12, wetField)
+      + (rivulet - 0.28) * 0.22 * smoothstep(0.04, 0.30, wetField);
+    float mainWet = smoothstep(0.11, 0.19, wetVal);
+    // Clinging glossy organic satellite droplets strictly OUTSIDE solid pools (no rings/bubbles inside pools!)
+    float satDrop = dropBlob * smoothstep(0.03, 0.16, wetField) * (1.0 - mainWet) * guardFade;
+    wbWetMask = clamp(max(mainWet, satDrop), 0.0, 1.0);
+    wbWetCore = clamp(smoothstep(0.24, 0.62, wetVal) + satDrop * 0.42, 0.0, 1.0);
+    // Subtle raised organic meniscus along continuous pool borders & vertical rivulets only (NO geometric circle rings!)
+    float poolRim = smoothstep(0.11, 0.18, wetVal) * (1.0 - smoothstep(0.20, 0.34, wetVal));
+    wbBeadRim = clamp(poolRim * 0.65 + rivulet * mainWet * 0.38, 0.0, 1.0);
 
-    // Persistent dried dark patina keeps wispy brushed streaks & micro spatter specks
-    float dryVal = dryField * guardFade * (0.88 + 0.24 * micro) + (detail - 0.50) * 0.38 * step(0.025, dryField);
-    wbDryMask = smoothstep(0.11, 0.28, dryVal) * 0.90;
-    float drySpeck = smoothstep(0.64, 0.79, fbmFine * fbmStreak * 1.52) * smoothstep(0.05, 0.22, max(wetField, dryField)) * guardFade;
-    wbDryMask = clamp(wbDryMask + drySpeck * 0.62, 0.0, 0.94);
+    // Sparse, crisp residual crimson wipe streaks after Chiburi / aging (NEVER a giant muddy brown blanket!)
+    float dryStreak = smoothstep(0.42, 0.80, fbmStreak * 0.68 + fbmFine * 0.32);
+    float dryVal = dryField * guardFade * (0.68 + 0.44 * dryStreak) * (0.84 + 0.28 * micro)
+      + (detail - 0.56) * 0.34 * smoothstep(0.05, 0.18, dryField);
+    wbDryMask = smoothstep(0.28, 0.50, dryVal) * 0.68;
+    float drySpeck = dropBlob * smoothstep(0.08, 0.28, dryField) * guardFade;
+    wbDryMask = clamp(max(wbDryMask, drySpeck * 0.72), 0.0, 0.76);
 
-    // Deep arterial/venous crimson & oxidized maroon in linear space (tuned to stay rich dark-red under bright sky IBL!)
-    vec3 colThinDry = vec3(0.068, 0.0055, 0.0042);
-    vec3 colThickDry = vec3(0.022, 0.0018, 0.0018);
-    vec3 colWetEdge = vec3(0.112, 0.0055, 0.0062);
-    vec3 colWetPool = vec3(0.026, 0.0014, 0.0020);
+    // TRUE DEEP GLOSSY ARTERIAL-TO-VENOUS BLOOD RED IN LINEAR SPACE
+    // (High R, tiny G, B ≈ 2.0×G — strictly in the sweet spot between rust-brown AND pastel strawberry-pink under ACES Filmic!)
+    vec3 colThinDry  = vec3(0.20, 0.0016, 0.0034);
+    vec3 colThickDry = vec3(0.068, 0.0007, 0.0015);
+    vec3 colWetEdge  = vec3(0.38, 0.0018, 0.0038); // vivid deep arterial crimson where wet film thins over steel
+    vec3 colWetPool  = vec3(0.115, 0.0009, 0.0019); // rich glossy dark ruby-oxblood liquid pool
 
-    // Layer 1: translucent dried oxidized-iron blood patina (rich warm rust-maroon, NOT chalky grey!)
-    vec3 dryCol = mix(colThinDry, colThickDry, smoothstep(0.22, 0.74, dryVal));
-    float dryAlpha = wbDryMask * mix(0.56, 0.88, smoothstep(0.18, 0.68, dryVal));
-    diffuseColor.rgb = mix(diffuseColor.rgb, dryCol + diffuseColor.rgb * dryCol * 1.15, dryAlpha);
+    // Layer 1: delicate translucent wiped/aged ruby-crimson streaks (gleaming forged steel stays clearly legible!)
+    wbDryColor = mix(colThinDry, colThickDry, smoothstep(0.28, 0.72, dryVal));
+    float dryAlpha = wbDryMask * mix(0.32, 0.66, smoothstep(0.26, 0.68, dryVal));
+    diffuseColor.rgb = mix(diffuseColor.rgb, wbDryColor, dryAlpha);
 
-    // Layer 2: fresh glossy wet blood film + darker coagulating core pools
-    vec3 wetCol = mix(colWetEdge, colWetPool, wetCore);
-    float wetAlpha = wbWetMask * mix(0.70, 0.96, wetCore);
-    diffuseColor.rgb = mix(diffuseColor.rgb, wetCol, wetAlpha);
+    // Layer 2: fresh glistening liquid crimson blood film, dripping rivulets & pooled beads!
+    wbWetColor = mix(colWetEdge, colWetPool, wbWetCore * 0.80);
+    float wetAlpha = wbWetMask * mix(0.86, 0.99, wbWetCore);
+    diffuseColor.rgb = mix(diffuseColor.rgb, wbWetColor, wetAlpha);
 
-    wbThick = clamp(wbWetMask * (0.45 + wetCore * 0.55) + wbDryMask * 0.22, 0.0, 1.0);
+    // Smooth undulating liquid height dome for genuine 3D specular reflection breakup (NO concentric rings!)
+    float ripple = fbmCoarse * 0.55 + fbmStreak * 0.45;
+    float poolDome = smoothstep(0.10, 0.36, wetVal) * (0.55 + 0.45 * ripple);
+    float dropDome = satDrop * smoothstep(dropRad, 0.0, dropD) * 0.85;
+    wbThick = clamp(max(poolDome, dropDome) + wbDryMask * 0.06, 0.0, 1.15);
   }
 }`
         )
@@ -472,35 +500,35 @@ if (uWbActive > 0.004) {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
 if (wbDryMask > 0.01) {
-  // Semi-matte oxidized iron-stained glaze (keeps subtle warm steel sheen without looking dusty grey)
-  roughnessFactor = mix(roughnessFactor, 0.44, wbDryMask * 0.72);
+  // Semi-glossy residual dried crimson glaze (never chalky dusty mud!)
+  roughnessFactor = mix(roughnessFactor, 0.24, wbDryMask * 0.75);
 }
 if (wbWetMask > 0.01) {
-  // Fresh blood pools have tight liquid specular reflection without washing flat cheeks milky white!
-  roughnessFactor = mix(roughnessFactor, 0.145, wbWetMask * 0.90);
+  // Mirror-wet glossy liquid blood film & beads!
+  roughnessFactor = mix(roughnessFactor, 0.045, wbWetMask * 0.96);
 }`
         )
         .replace(
           '#include <metalnessmap_fragment>',
           `#include <metalnessmap_fragment>
 if (wbDryMask > 0.01) {
-  // Thin dried stain keeps ~35-55% metallic glint so the blade still reads as forged steel
-  metalnessFactor = mix(metalnessFactor, 0.34, wbDryMask * 0.65);
+  // Residual ruby stain lets forged steel glint shine through
+  metalnessFactor = mix(metalnessFactor, 0.22, wbDryMask * 0.68);
 }
 if (wbWetMask > 0.01) {
-  // Thick wet blood behaves as a dielectric dark-crimson liquid film over steel
-  metalnessFactor = mix(metalnessFactor, 0.04, wbWetMask * 0.90);
+  // Fresh liquid blood behaves as a glossy dielectric liquid coat over steel
+  metalnessFactor = mix(metalnessFactor, 0.02, wbWetMask * 0.94);
 }`
         )
         .replace(
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
 {
-  // Compute screen-space thickness derivatives outside non-uniform branch for clean 2x2 quad edges
-  float wbDTx = dFdx(wbThick);
-  float wbDTy = dFdy(wbThick);
-  if (wbWetMask > 0.02 && wbWetMask < 0.98) {
-    vec3 bump = vec3(-wbDTx, -wbDTy, 0.0) * 1.85;
+  // Smooth organic screen-space liquid meniscus derivatives (drives genuine glossy wet reflection ripples!)
+  float wbDTx = clamp(dFdx(wbThick), -0.18, 0.18);
+  float wbDTy = clamp(dFdy(wbThick), -0.18, 0.18);
+  if (wbWetMask > 0.02) {
+    vec3 bump = vec3(-wbDTx, -wbDTy, 0.0) * 2.8;
     float bLen = length(normal + bump);
     if (bLen > 0.001) normal = (normal + bump) / bLen;
   }
@@ -510,12 +538,37 @@ if (wbWetMask > 0.01) {
           '#include <lights_fragment_end>',
           `#include <lights_fragment_end>
 if (wbWetMask > 0.01 || wbDryMask > 0.01) {
-  // Suppress flat pale sky-IBL wash over blood so wet & dried film read deep dark crimson (direct sun glint preserved!)
-  float wbSkyDamp = clamp(wbWetMask * 0.74 + wbDryMask * 0.58, 0.0, 0.80);
-  reflectedLight.indirectSpecular *= (1.0 - wbSkyDamp);
-  reflectedLight.indirectDiffuse *= (1.0 - wbDryMask * 0.28);
-  // Subtle crimson sheen tint on fresh wet specular reflection
-  reflectedLight.directSpecular = mix(reflectedLight.directSpecular, reflectedLight.directSpecular * vec3(1.06, 0.62, 0.60), wbWetMask * 0.38);
+  // Optical liquid blood shader: rich jewel-like deep glossy crimson body + crisp narrow wet lacquer specular!
+  // Zero frosted white haze, zero polka-dot rings, zero pink blowout, zero brown mud!
+  vec3 wbN = normalize(normal);
+  vec3 wbV = normalize(vViewPosition);
+  float wbNdotV = clamp(dot(wbN, wbV), 0.0, 1.0);
+  float wbFres = pow(1.0 - wbNdotV, 4.8);
+  vec3 wbRefl = reflect(-wbV, wbN);
+  // Two crisp pinpoint overhead sky/sun specular highlights reflecting off the curved liquid normal!
+  vec3 wbKeyDir = normalize(vec3(0.32, 0.86, 0.39));
+  vec3 wbRimDir = normalize(vec3(-0.48, 0.72, 0.50));
+  float wbSpecKey = pow(clamp(dot(wbRefl, wbKeyDir), 0.0, 1.0), 72.0);
+  float wbSpecRim = pow(clamp(dot(wbRefl, wbRimDir), 0.0, 1.0), 96.0);
+  float wbMeniscus = pow(clamp(dot(wbN, normalize(vec3(0.25, 0.78, 0.57))), 0.0, 1.0), 18.0) * wbBeadRim * 0.24;
+
+  // Strongly suppress blue/grey/white IBL mirror sheet over wet blood so deep crimson body stays 100% rich & saturated!
+  reflectedLight.indirectSpecular *= (1.0 - clamp(wbWetMask * 0.86 + wbDryMask * 0.76, 0.0, 0.90));
+  reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(0.95, 0.36, 0.42), wbWetMask * 0.78);
+  reflectedLight.indirectDiffuse *= (1.0 - clamp(wbWetMask * 0.38 + wbDryMask * 0.30, 0.0, 0.48));
+
+  // Translucent ruby hemoglobin-over-steel bounce so shadowed/backlit faces read rich wet crimson (NEVER black/brown!)
+  float wbLit = clamp(reflectedLight.directDiffuse.r * 2.2, 0.0, 1.0);
+  float wbShadowLift = mix(1.0, 0.30, wbLit);
+  vec3 wbRubyScatter = wbWetColor * (0.28 + 0.20 * (1.0 - wbWetCore)) * wbShadowLift * wbWetMask
+                     + wbDryColor * 0.18 * wbShadowLift * wbDryMask * (1.0 - wbWetMask);
+  reflectedLight.indirectDiffuse += wbRubyScatter;
+
+  // Taut wet-lacquer specular sparkles (tinted warm ruby-white so mid-tones stay scarlet, ONLY peak pixels gleam white!)
+  float wbSharpGlint = wbWetMask * (wbSpecKey * 0.62 + wbSpecRim * 0.44 + wbFres * 0.16);
+  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.46)) * mix(vec3(1.0), vec3(1.12, 0.72, 0.74), wbWetMask * 0.75)
+                                + vec3(0.88, 0.08, 0.10) * (wbMeniscus * wbWetMask)
+                                + vec3(1.0, 0.88, 0.88) * wbSharpGlint;
 }`
         );
     };
@@ -602,8 +655,9 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
       }
     };
 
-    const baseWet = (0.34 + amt * 0.48) * (isKill ? 1.18 : 1.0);
-    const baseDry = (0.07 + amt * 0.14) * (isKill ? 1.25 : 1.0);
+    // Fresh hits deposit rich glossy WET liquid blood with crisp drips & minimal instant dry haze
+    const baseWet = (0.56 + amt * 0.44) * (isKill ? 1.24 : 1.0);
+    const baseDry = (0.025 + amt * 0.055) * (isKill ? 1.20 : 1.0);
 
     if (this.profile === 'spear' || (isThrust && this.profile === 'halberd')) {
       // SPEAR: concentrated diamond-tip coat + longitudinal insertion/extraction drag lines
@@ -750,11 +804,11 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
     for (let i = 0; i < CELL_COUNT; i++) {
       const w = this.wet[i];
       if (w > 0.02) {
-        // Thick fluid leaves a faint oxidized trace as it shears off the steel
-        const shed = w * s * (0.72 + this.grain[i] * 0.35);
-        const clamped = Math.min(w, shed);
+        // Thick fluid shears cleanly off polished steel during Chiburi, leaving only sparse wispy ruby streaks & edge beads!
+        const shedFrac = Math.min(0.985, s * (1.04 + this.grain[i] * 0.24));
+        const clamped = Math.min(w, w * shedFrac);
         this.wet[i] = w - clamped;
-        this.dry[i] = Math.min(0.76, this.dry[i] + clamped * 0.09);
+        this.dry[i] = Math.min(0.46, this.dry[i] + clamped * 0.045);
         removed += clamped;
       }
     }
@@ -788,7 +842,11 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
   }
 
   public getCoatingLevel(): number {
-    return THREE.MathUtils.clamp(this.wetAvg * 3.2 + this.dryAvg * 1.45, 0, 1);
+    return THREE.MathUtils.clamp(this.wetAvg * 3.6 + this.dryAvg * 0.95, 0, 1);
+  }
+
+  public getWetAvg(): number {
+    return this.wetAvg;
   }
 
   public getStats(): WeaponBloodStats {
@@ -902,10 +960,10 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
     const grain = this.grain;
     next.fill(0);
 
-    // Coagulation rate: fresh pools stay fluid for ~22–32s then gradually dry into dark persistent battle stain
-    const dryFrac = Math.min(0.08, step * 0.028);
+    // Slow coagulation: fresh pools stay gleaming, wet & dripping for ~90s so the player clearly sees liquid blood!
+    const dryFrac = Math.min(0.03, step * 0.0065);
     // Surface tension threshold: only pools thicker than this actively creep on their own
-    const tensionBase = effSwing > 5.2 ? 0.09 : 0.22;
+    const tensionBase = effSwing > 6.8 ? 0.14 : 0.24;
 
     let shedMass = 0;
     let shedUSum = 0;
@@ -922,11 +980,11 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
         const w = wet[idx];
         if (w < 0.004) continue;
 
-        // Slowly precipitate oxidized dried stain underneath thick liquid
+        // Slowly precipitate subtle deep-crimson residual trace underneath thick liquid
         const coag = w * dryFrac * (0.7 + grain[idx] * 0.6);
         const rem = w - coag;
         if (coag > 0) {
-          dry[idx] = Math.min(0.82, dry[idx] + coag * 0.68);
+          dry[idx] = Math.min(0.58, dry[idx] + coag * 0.42);
         }
 
         // Only excess mobile liquid above capillary adhesion flows across neighboring texels
@@ -962,29 +1020,29 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
 
         if (nx >= 0 && nx < GRID_W) {
           next[row + nx] += fU;
-        } else if (effSwing > 4.6) {
-          // Detaches right off the cutting edge under lateral inertia!
-          const detach = fU * Math.min(0.92, (effSwing - 4.2) * 0.14);
+        } else if (effSwing > 8.6) {
+          // Detaches cleanly off the cutting edge only on very sharp whip swings (keeps rich wet edge beads in normal play!)
+          const detach = fU * Math.min(0.55, (effSwing - 8.2) * 0.09);
           next[idx] += fU - detach;
           shedMass += detach;
           shedUSum += detach * (nx >= GRID_W ? 1 : 0);
           shedVSum += detach * vNorm;
         } else {
-          // Beads along the edge without vanishing
-          next[idx] += fU * 0.96;
+          // Beads thickly along the cutting edge without vanishing!
+          next[idx] += fU * 0.99;
         }
 
         if (ny >= 0 && ny < GRID_H) {
           next[ny * GRID_W + x] += fV;
-        } else if (ny >= GRID_H && effSwing > 3.8) {
-          // Flung off the blade tip by centrifugal inertia!
-          const detach = fV * Math.min(0.95, (effSwing - 3.4) * 0.16);
+        } else if (ny >= GRID_H && effSwing > 7.8) {
+          // Flung off the blade tip by strong centrifugal inertia!
+          const detach = fV * Math.min(0.58, (effSwing - 7.4) * 0.10);
           next[idx] += fV - detach;
           shedMass += detach;
           shedUSum += detach * (x / (GRID_W - 1));
           shedVSum += detach * 0.98;
         } else {
-          next[idx] += fV * 0.92;
+          next[idx] += fV * 0.985;
         }
       }
     }
@@ -998,8 +1056,8 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
 
     // Emit physical detached blood droplets at exact weapon edge/tip world point!
     if (onEmitDrop) {
-      if (shedMass > 0.045 && effSwing > 5.2 && this.flingCooldown <= 0) {
-        this.flingCooldown = effSwing > 8.5 ? 0.045 : 0.085;
+      if (shedMass > 0.032 && effSwing > 8.0 && this.flingCooldown <= 0) {
+        this.flingCooldown = effSwing > 11.5 ? 0.045 : 0.085;
         const uEmit = shedUSum / shedMass;
         const vEmit = shedVSum / shedMass;
         _dropLocal.set(
@@ -1016,11 +1074,11 @@ if (wbWetMask > 0.01 || wbDryMask > 0.01) {
           position: _dropWorld.clone(),
           velocity: _dropVelW.clone(),
           isFling: true,
-          splatGround: shedMass > 0.11,
+          splatGround: shedMass > 0.09,
         });
-      } else if (this.wetMax > 0.34 && this.wetAvg > 0.03 && effSwing < 2.6 && this.dripCooldown <= 0) {
+      } else if (this.wetMax > 0.28 && this.wetAvg > 0.025 && effSwing < 3.6 && this.dripCooldown <= 0) {
         // Stationary gravity drip from the lowest wet portion of the blade!
-        this.dripCooldown = THREE.MathUtils.clamp(1.65 - this.wetAvg * 3.8, 0.42, 1.55) * (0.75 + this.rng() * 0.5);
+        this.dripCooldown = THREE.MathUtils.clamp(1.15 - this.wetAvg * 2.8, 0.30, 1.05) * (0.75 + this.rng() * 0.5);
         const lowV = _forceL.y < 0 ? 0.16 + this.rng() * 0.30 : 0.78 + this.rng() * 0.20;
         const lowU = this.symEdge ? 0.3 + this.rng() * 0.4 : 0.85;
         _dropLocal.set(

@@ -138,10 +138,10 @@ function createPoolTexture(): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(S, S);
   ctx.clearRect(0, 0, S, S);
   const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0, 'rgba(80,3,6,0.95)');
-  g.addColorStop(0.55, 'rgba(96,5,9,0.82)');
-  g.addColorStop(0.86, 'rgba(60,2,5,0.55)');
-  g.addColorStop(1, 'rgba(50,2,4,0)');
+  g.addColorStop(0, 'rgba(138,5,13,0.95)');
+  g.addColorStop(0.55, 'rgba(156,7,15,0.84)');
+  g.addColorStop(0.86, 'rgba(96,3,9,0.56)');
+  g.addColorStop(1, 'rgba(72,2,6,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
   // organic blob outline
@@ -218,13 +218,15 @@ export class BloodSystem {
     }
 
     const dropMat = new THREE.MeshStandardMaterial({
-      color: 0x6d0409,
-      roughness: 0.12,
-      metalness: 0.04,
-      envMapIntensity: 1.8,
+      color: 0x98040c,
+      emissive: 0x2b0104,
+      emissiveIntensity: 0.48,
+      roughness: 0.05,
+      metalness: 0.02,
+      envMapIntensity: 1.4,
     });
     this.dropMesh = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.0085, 8, 6),
+      new THREE.SphereGeometry(0.0115, 8, 6),
       dropMat,
       BloodSystem.MAX_DROPLETS
     );

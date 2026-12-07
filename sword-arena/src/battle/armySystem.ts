@@ -628,8 +628,8 @@ export class ArmySystem {
   }
 
   private readonly stainScratch = new THREE.Color();
-  private readonly oxbloodArmor = new THREE.Color('#3f1314');
-  private readonly oxbloodCloth = new THREE.Color('#361011');
+  private readonly oxbloodArmor = new THREE.Color('#7a0712');
+  private readonly oxbloodCloth = new THREE.Color('#640610');
   private stainColorsDirty = false;
 
   /**

@@ -1634,6 +1634,9 @@ class ThreeKingdomsGame {
           ? Math.ceil(target.hp) + 999
           : Math.min(diff.ougiNonLethalCap, Math.round(Math.max(150, target.maxHp * diff.ougiNonLethalRatio)));
       const res = target.executeFromOugi(dmg, this.execPendingIsKill);
+      this.fpWeapon?.registerBloodHit(0.92, { hitFrac: 0.72, isKill: res.killed });
+      this.playerAvatarRig?.weapon.registerBloodHit(0.92, { hitFrac: 0.72, isKill: res.killed });
+      if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
       if (!res.killed && target.isMounted) target.damageMount(diff.ougiMountDmg);
       const burstOrigin = target.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
       this.siegeFx?.spawnMusouDome(burstOrigin, res.killed ? 9.5 : 7.8, res.killed ? 0xd91822 : 0xff6b2a);
@@ -2834,6 +2837,9 @@ class ThreeKingdomsGame {
             const ratio = outcome === 'perfect' ? 0.52 : 0.30;
             const dmg = Math.round(Math.max(160, foe.maxHp * ratio));
             const res = foe.executeFromOugi(dmg, false);
+            this.fpWeapon?.registerBloodHit(outcome === 'perfect' ? 0.94 : 0.72, { hitFrac: 0.76, isKill: res.killed });
+            this.playerAvatarRig?.weapon.registerBloodHit(outcome === 'perfect' ? 0.94 : 0.72, { hitFrac: 0.76, isKill: res.killed });
+            if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
             if (foe.isMounted && outcome === 'perfect') foe.damageMount(140);
             this.musouCd = outcome === 'perfect' ? 0 : Math.max(0, this.musouCd - 8);
             this.stamina = Math.min(100, this.stamina + (outcome === 'perfect' ? 40 : 20));
@@ -3218,7 +3224,13 @@ class ThreeKingdomsGame {
     // Tear through enemy soldiers, breakable props & fortress gate!
     const mountedBonus = this.isMounted ? 1.25 : 1.0;
     const hitSoldiers = this.army?.launchSoldiersInRadius('ally', hitCenter, art.radius, art.damage * mountedBonus, 13.5, 8.6, true) ?? 0;
-    if (hitSoldiers > 0) this.bravery = Math.min(100, this.bravery + Math.min(24, hitSoldiers * 2.2));
+    if (hitSoldiers > 0) {
+      this.bravery = Math.min(100, this.bravery + Math.min(24, hitSoldiers * 2.2));
+      const artBlood = Math.min(0.92, 0.36 + hitSoldiers * 0.14);
+      this.fpWeapon?.registerBloodHit(artBlood, { hitFrac: 0.68, isKill: hitSoldiers >= 2 });
+      this.playerAvatarRig?.weapon.registerBloodHit(artBlood, { hitFrac: 0.68, isKill: hitSoldiers >= 2 });
+      if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
+    }
     if (this.physWorld) {
       this.consumePhysicsEvents(this.physWorld.applyHit(hitCenter.x, hitCenter.z, art.radius, art.damage * 1.15, fx, fz, true));
     }
@@ -3229,6 +3241,17 @@ class ThreeKingdomsGame {
       if (!fh.alive || fh.daisHoldY !== null) continue;
       if (Math.hypot(fh.pos.x - hitCenter.x, fh.pos.z - hitCenter.z) <= art.radius + 1.4) {
         fh.hp = Math.max(1, fh.hp - Math.round(art.damage * mountedBonus * 0.92));
+        fh.rig.applyDamageStain({
+          zone: 'cuirass',
+          hpRatioAfter: fh.hp / Math.max(1, fh.maxHp),
+          severity: 0.76,
+          localX: (Math.random() - 0.5) * 0.18,
+          localY: 0.30,
+          localZ: 0.138,
+        });
+        this.fpWeapon?.registerBloodHit(0.74, { hitFrac: 0.72 });
+        this.playerAvatarRig?.weapon.registerBloodHit(0.74, { hitFrac: 0.72 });
+        if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
         const broke = fh.applyPostureDamage(art.posture * mountedBonus, 3.5);
         this.voice.onBossHeavyHit(fh.profile.id, art.damage, fh.maxHp, this.buildVoiceContext());
         if (broke) {
@@ -3286,6 +3309,17 @@ class ThreeKingdomsGame {
       this.bravery = Math.min(100, this.bravery + 28);
       this.stamina = Math.min(100, this.stamina + 35);
       target.hp = Math.max(1, target.hp - Math.round(target.maxHp * 0.09 + 45));
+      target.rig.applyDamageStain({
+        zone: 'helm',
+        hpRatioAfter: target.hp / Math.max(1, target.maxHp),
+        severity: 0.78,
+        localX: (Math.random() - 0.5) * 0.14,
+        localY: 0.42,
+        localZ: 0.135,
+      });
+      this.fpWeapon?.registerBloodHit(0.68, { hitFrac: 0.66 });
+      this.playerAvatarRig?.weapon.registerBloodHit(0.68, { hitFrac: 0.66 });
+      if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
       target.applyPostureDamage(target.maxFortitude + 99, 4.0);
       this.siegeFx?.spawnSlamRing(target.pos, 7.2, 0xffd562);
       this.hud.pushCallout(`【角力压制！】击碎${target.profile.nameZh}架势 · 速按 [R] 处决！`, '#ffe880', 2.4);
@@ -3310,6 +3344,21 @@ class ThreeKingdomsGame {
     if (!target) return false;
     const riposteDmg = Math.round(Math.max(180, target.maxHp * 0.24));
     target.hp = Math.max(0, target.hp - riposteDmg);
+    target.rig.applyDamageStain({
+      zone: 'cuirass',
+      hpRatioAfter: target.hp / Math.max(1, target.maxHp),
+      severity: 0.95,
+      localX: 0,
+      localY: 0.32,
+      localZ: 0.138,
+      brokeZone: true,
+    });
+    this.fpWeapon?.registerBloodHit(0.95, { hitFrac: 0.78, isKill: target.hp <= 0 });
+    this.playerAvatarRig?.weapon.registerBloodHit(0.95, { hitFrac: 0.78, isKill: target.hp <= 0 });
+    if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
+    const ripPos = target.pos.clone().add(new THREE.Vector3(0, 1.35, 0));
+    this.blood.spawnSpray(ripPos, new THREE.Vector3(0, 0.45, 0), 34, 5.8);
+    this.fx.spawnBloodSpray(ripPos, new THREE.Vector3(0, 0.5, 0), 20);
     target.postureBrokenTimer = 0;
     target.fortitude = Math.round(target.maxFortitude * 0.72);
     this.audio.playDismemberFinisher();
@@ -5649,12 +5698,13 @@ class ThreeKingdomsGame {
     // V9.0 Step physically-attached weapon blood AFTER camera/fpPivot world matrices are current!
     this.fpWeapon.update(this.simTime, dt, b.tipSpeed, (dropEv) => {
       const spd = Math.max(0.45, dropEv.velocity.length());
-      const dir = dropEv.velocity.clone().divideScalar(spd);
-      this.blood.spawnSpray(dropEv.position, dir, dropEv.isFling ? 2 : 1, spd);
+      const invSpd = 1 / spd;
+      const dir = dropEv.velocity.multiplyScalar(invSpd);
+      this.blood.spawnSpray(dropEv.position, dir, dropEv.isFling ? 4 : 2, spd);
       if (dropEv.splatGround) {
         const sx = dropEv.position.x + dir.x * (dropEv.isFling ? 0.55 : 0.08);
         const sz = dropEv.position.z + dir.z * (dropEv.isFling ? 0.55 : 0.08);
-        this.battlefield?.addBloodSplat(sx, sz, dropEv.isFling ? 0.11 : 0.06);
+        this.battlefield?.addBloodSplat(sx, sz, dropEv.isFling ? 0.12 : 0.07);
       }
     });
     this.fpWeapon.root.getWorldPosition(this.tmpBase);
@@ -5684,15 +5734,17 @@ class ThreeKingdomsGame {
             : spec.trailColor;
     this.bladeTrail.pushSample(this.tmpBase, this.tmpTip, trailInt, trailHex);
 
-    // Automatic high-speed Chiburi blood-fling (sheds mobile wet film while preserving aged dried battle patina!)
-    if (b.bloodCoat > 0.28 && tipSpeed > 9.4 && this.clashCooldown <= 0 && this.chiburiCd <= 0) {
-      this.chiburiCd = 0.34;
-      this.blood.spawnSpray(this.tmpTip, swingDirW, 18, 5.2);
-      this.fx.spawnBloodSpray(this.tmpTip, swingDirW, 12);
-      this.battlefield.addBloodSplat(this.tmpTip.x + swingDirW.x * 0.65, this.tmpTip.z + swingDirW.z * 0.65, 0.55);
-      const heavy = b.bloodCoat > 0.65;
-      this.fpWeapon.flingBlood(0.62);
-      this.playerAvatarRig?.weapon.flingBlood(0.62);
+    // Automatic high-speed whip blood-fling: ONLY on extreme whip-flicks when thickly coated in FRESH wet blood,
+    // so normal combat swings NEVER prematurely strip the glossy crimson liquid off your blade! (Manual [Shift+G] always works!)
+    const curWetAvg = this.fpWeapon.bloodCtrl.getWetAvg();
+    if (curWetAvg > 0.14 && tipSpeed > 13.8 && this.clashCooldown <= 0 && this.chiburiCd <= 0) {
+      this.chiburiCd = 2.4;
+      this.blood.spawnSpray(this.tmpTip, swingDirW, 24, 5.8);
+      this.fx.spawnBloodSpray(this.tmpTip, swingDirW, 14);
+      this.battlefield.addBloodSplat(this.tmpTip.x + swingDirW.x * 0.65, this.tmpTip.z + swingDirW.z * 0.65, 0.42);
+      const heavy = curWetAvg > 0.28;
+      this.fpWeapon.flingBlood(0.30);
+      this.playerAvatarRig?.weapon.flingBlood(0.30);
       b.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
       if (heavy) this.hud.pushCallout('【振血拭刃】 · 寒锋重现', '#ff9e9e', 0.8);
     }
@@ -7183,7 +7235,13 @@ class ThreeKingdomsGame {
     }
 
     const launched = this.army.launchSoldiersInRadius('ally', origin, 7.2, 92, 13.5, 8.8, true);
-    if (launched > 0) this.army.applyMoraleWave('foe', -Math.min(10, launched * 0.8), origin, 14);
+    if (launched > 0) {
+      this.army.applyMoraleWave('foe', -Math.min(10, launched * 0.8), origin, 14);
+      const mBlood = Math.min(0.88, 0.32 + launched * 0.12);
+      this.fpWeapon?.registerBloodHit(mBlood, { hitFrac: 0.70, isKill: launched >= 2 });
+      this.playerAvatarRig?.weapon.registerBloodHit(mBlood, { hitFrac: 0.70, isKill: launched >= 2 });
+      if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
+    }
 
     // "发劲破招" — Interrupt enemy generals & smash their Outer Fortitude!
     for (const h of this.foeHeroes) {

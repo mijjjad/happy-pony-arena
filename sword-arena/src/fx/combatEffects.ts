@@ -252,11 +252,13 @@ export class CombatEffectsManager {
     scene.add(this.sparkLines);
 
     // Instanced crimson droplets for visceral hits
-    const dropGeo = new THREE.DodecahedronGeometry(0.026, 0);
+    const dropGeo = new THREE.DodecahedronGeometry(0.028, 0);
     const dropMat = new THREE.MeshStandardMaterial({
-      color: 0x8a0910,
-      roughness: 0.25,
-      metalness: 0.1,
+      color: 0x9e050d,
+      emissive: 0x2c0104,
+      emissiveIntensity: 0.44,
+      roughness: 0.06,
+      metalness: 0.03,
     });
     this.bloodMesh = new THREE.InstancedMesh(dropGeo, dropMat, this.MAX_PARTICLES);
     this.bloodMesh.frustumCulled = false;

@@ -644,8 +644,17 @@ export class HeroController {
     this.flameBuffTimer = 0; // Interrupting Lu Bu extinguishes his Demon Flame Halberd!
     const bonusFort = (wasGold ? 55 : 0) + (wasLit ? 30 : 0);
     const bonusHp = wasGold ? 45 : 0;
+    const totalHpDmg = hpDmg + bonusHp;
     this.fortitude = Math.max(0, this.fortitude - (fortDmg + bonusFort));
-    this.hp = Math.max(1, this.hp - (hpDmg + bonusHp));
+    this.hp = Math.max(1, this.hp - totalHpDmg);
+    this.rig.applyDamageStain({
+      zone: wasGold ? 'helm' : 'cuirass',
+      hpRatioAfter: this.hp / Math.max(1, this.maxHp),
+      severity: THREE.MathUtils.clamp(totalHpDmg / Math.max(60, this.maxHp * 0.10), 0.45, 0.92),
+      localX: (Math.random() - 0.5) * 0.18,
+      localY: wasGold ? 0.42 : 0.28 + (Math.random() - 0.5) * 0.14,
+      localZ: 0.135,
+    });
     if (this.fortitude <= 0) {
       this.state = 'broken';
       this.stateTimer = 2.9;
@@ -723,6 +732,24 @@ export class HeroController {
     const dealt = Math.min(Math.max(1, Math.floor(this.hp - 1)), dmg);
     this.hp = Math.max(1, this.hp - dealt);
     this.fortitude = Math.max(0, this.fortitude - 70);
+    // Heavy Ougi / Standoff slash leaves unmistakable crimson battle wounds & facial blood!
+    this.rig.applyDamageStain({
+      zone: 'cuirass',
+      hpRatioAfter: this.hp / Math.max(1, this.maxHp),
+      severity: 0.92,
+      localX: (Math.random() - 0.5) * 0.14,
+      localY: 0.30,
+      localZ: 0.138,
+      brokeZone: true,
+    });
+    this.rig.applyDamageStain({
+      zone: 'helm',
+      hpRatioAfter: this.hp / Math.max(1, this.maxHp),
+      severity: 0.85,
+      localX: (Math.random() - 0.5) * 0.10,
+      localY: 0.45,
+      localZ: 0.11,
+    });
     if (this.isMounted) this.damageMount(140);
     this.state = 'staggered';
     this.stateTimer = 1.45;

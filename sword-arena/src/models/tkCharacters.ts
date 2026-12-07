@@ -460,20 +460,19 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const skullH = isSharp ? 0.116 : isHawk ? 0.118 : isTitan ? 0.110 : 0.114;
-  const widthMul = isSharp ? 0.94 : isHawk ? 0.97 : isTitan ? 1.10 : 1.01;
-  // Refined mandibular taper & crisp gonion for handsome_sharp (Zhao Yun): lean, noble youthful V-oval!
-  const jawTaper = isSharp ? 0.226 : isHawk ? 0.20 : isTitan ? 0.08 : 0.15;
-  const jawFlare = isSharp ? 0.0046 : isHawk ? 0.0068 : isTitan ? 0.0110 : 0.0072;
-  const cheekOut = isSharp ? 0.0098 : isHawk ? 0.0115 : isTitan ? 0.0130 : 0.0110;
-  const cheekHollow = isSharp ? 0.0008 : isHawk ? 0.0036 : isTitan ? 0.0010 : 0.0020;
+  const skullH = isSharp ? 0.114 : isHawk ? 0.118 : isTitan ? 0.110 : 0.114;
+  const widthMul = isSharp ? 0.925 : isHawk ? 0.97 : isTitan ? 1.10 : 1.01;
+  // Lean, slim mandibular taper (NO wide/bulky masseter!) + orthognathic forward-projected jawline for handsome_sharp!
+  const jawTaper = isSharp ? 0.255 : isHawk ? 0.20 : isTitan ? 0.08 : 0.15;
+  const jawFlare = isSharp ? 0.0018 : isHawk ? 0.0068 : isTitan ? 0.0110 : 0.0072;
+  const cheekOut = isSharp ? 0.0085 : isHawk ? 0.0115 : isTitan ? 0.0130 : 0.0110;
+  const cheekHollow = isSharp ? 0.0018 : isHawk ? 0.0036 : isTitan ? 0.0010 : 0.0020;
   const browHeavy = isSharp ? 0.0098 : isHawk ? 0.0145 : isTitan ? 0.0155 : 0.0125;
-  const noseLen = isSharp ? 0.0255 : isHawk ? 0.0270 : isTitan ? 0.0210 : 0.0245;
-  const noseBaseW = isSharp ? 0.0074 : isHawk ? 0.0080 : isTitan ? 0.0122 : 0.0092;
-  // Balanced with antMandible so Zhao Yun's chin aligns naturally 3-4mm beneath his lower lip (zero jut/beak!)
-  const chinJut = isSharp ? 0.0084 : isHawk ? 0.0146 : isTitan ? 0.0148 : 0.0138;
-  // Gentle convex dome supporting maxilla, lips & chin so profile follows classical vertical harmony!
-  const jawLift = isSharp ? 0.0138 : isHawk ? 0.0134 : isTitan ? 0.0128 : 0.0124;
+  const noseLen = isSharp ? 0.0205 : isHawk ? 0.0270 : isTitan ? 0.0210 : 0.0245;
+  const noseBaseW = isSharp ? 0.0068 : isHawk ? 0.0080 : isTitan ? 0.0122 : 0.0092;
+  // Classical orthognathic chin flush with lower lip (~2.5mm behind upper lip — zero receding scoop, zero underbite hook!)
+  const chinJut = isSharp ? 0.0052 : isHawk ? 0.0146 : isTitan ? 0.0148 : 0.0138;
+  const jawLift = isSharp ? 0.0110 : isHawk ? 0.0134 : isTitan ? 0.0128 : 0.0124;
 
   for (let iv = 0; iv <= segV; iv++) {
     const v = iv / segV; // 0 = crown top, 1 = chin bottom
@@ -482,13 +481,13 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
     const cosP = Math.cos(phi);
 
     // Sculpted East-Asian warrior skull proportions: high cheekbones smoothly tapering to a chiseled jawline
-    const y = cosP * skullH + 0.006;
-    const jawFactor = THREE.MathUtils.smoothstep(v, 0.56, 0.88);
-    const chinV = THREE.MathUtils.smoothstep(v, 0.72, 0.96);
-    const baseW = 0.081 * widthMul * sinP * (1.0 - jawFactor * jawTaper - chinV * (isSharp ? 0.215 : isHawk ? 0.20 : isTitan ? 0.12 : 0.17));
-    const baseD = 0.095 * sinP * (1.0 - jawFactor * (isSharp ? 0.015 : 0.03));
-    // Smooth anterior plane supporting maxilla, lips & lower jaw (no hollow scoop or recessed chin!)
-    const faceForward = THREE.MathUtils.smoothstep(v, 0.48, 0.67) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.79 : 0.78, 0.94));
+    const baseY = cosP * skullH + 0.006;
+    const jawFactor = THREE.MathUtils.smoothstep(v, isSharp ? 0.54 : 0.56, isSharp ? 0.85 : 0.88);
+    const chinV = THREE.MathUtils.smoothstep(v, isSharp ? 0.72 : 0.72, isSharp ? 0.96 : 0.96);
+    const baseW = 0.081 * widthMul * sinP * (1.0 - jawFactor * jawTaper - chinV * (isSharp ? 0.145 : isHawk ? 0.20 : isTitan ? 0.12 : 0.17));
+    const baseD = 0.095 * sinP * (1.0 - jawFactor * (isSharp ? 0.0 : 0.03));
+    // Smooth anterior plane supporting maxilla, lips & forward lower jaw
+    const faceForward = THREE.MathUtils.smoothstep(v, 0.48, isSharp ? 0.65 : 0.67) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.81 : 0.78, isSharp ? 0.94 : 0.94));
 
     for (let iu = 0; iu <= segU; iu++) {
       const u = iu / segU; // 0.5 = dead center front (+Z)
@@ -496,55 +495,74 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
       const sx = Math.sin(theta);
       const cz = Math.cos(theta);
 
-      // Asaro hard-plane superellipse squaring on brow & cheekbones ONLY (fades softly toward chin so jaw stays tapered!)
+      // Asaro hard-plane superellipse squaring on brow & upper cheekbones ONLY (fades well above jaw/masseter on handsome_sharp!)
       const absSx = Math.abs(sx);
-      const midBand = THREE.MathUtils.smoothstep(v, 0.24, 0.40) * (1 - THREE.MathUtils.smoothstep(v, 0.64, 0.82));
+      const midBand = THREE.MathUtils.smoothstep(v, 0.24, isSharp ? 0.38 : 0.40) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.54 : 0.64, isSharp ? 0.68 : 0.82));
       const sqFactor = cz > 0 ? THREE.MathUtils.smoothstep(cz, 0.05, 0.52) * midBand : 0;
-      const planarSx = Math.sign(sx) * THREE.MathUtils.lerp(absSx, Math.pow(absSx, 0.90), sqFactor * 0.40);
+      const planarSx = Math.sign(sx) * THREE.MathUtils.lerp(absSx, Math.pow(absSx, isSharp ? 0.92 : 0.90), sqFactor * (isSharp ? 0.32 : 0.40));
       const planarCz = cz > 0 ? THREE.MathUtils.lerp(cz, Math.pow(cz, 0.90), sqFactor * 0.34) : cz;
 
       let x = planarSx * baseW;
+      let y = baseY;
       let z = planarCz * baseD;
 
-      // Flatten side-temple & side-cheek planes slightly (sculpted clay/bronze feel!)
-      if (absSx > 0.76 && cz > -0.25 && v > 0.28 && v < 0.78) {
+      // Slim side-temple & lean flat masseter plane (NEVER wide/puffy chewing muscles on Zhao Yun!)
+      if (isSharp && absSx > 0.66 && cz > -0.22 && v > 0.28 && v < 0.82) {
+        const sideFlat = THREE.MathUtils.smoothstep(absSx, 0.66, 0.96);
+        const lowerSlim = 1.0 + THREE.MathUtils.smoothstep(v, 0.56, 0.74) * 0.65;
+        x -= Math.sign(x) * sideFlat * 0.0032 * lowerSlim;
+      } else if (!isSharp && absSx > 0.76 && cz > -0.25 && v > 0.28 && v < 0.78) {
         const sideFlat = THREE.MathUtils.smoothstep(absSx, 0.76, 0.96);
         x -= Math.sign(x) * sideFlat * (isTitan ? 0.0020 : 0.0036);
       }
 
-      // Continuous anatomical mandibular arch & crisp gonion angle (ear-drop rear corner -> clean jaw border -> chin)
-      if (v > 0.60 && v < 0.90 && cz > -0.24) {
-        const gonionV = isSharp ? 0.728 : 0.705;
-        const jCorner = planeRidge(absSx, 0.76, 0.24, 1.30) * planeRidge(v, gonionV, 0.088, 1.35);
+      // Forward-projected orthognathic sleek mandibular jawline (+Z aligned with lower lip, balanced noble facial thirds!)
+      if (isSharp && v > 0.56 && v < 0.97 && cz > -0.28) {
+        const jawLineV = THREE.MathUtils.lerp(0.812, 0.718, Math.pow(absSx, 1.15));
+        // Subtle crisp rear gonion under the ear (tiny flare so front cheeks stay slender!)
+        const jCorner = planeRidge(absSx, 0.80, 0.18, 1.45) * planeRidge(v, 0.718, 0.064, 1.45);
         x += Math.sign(x) * jCorner * jawFlare;
-        z += jCorner * (isSharp ? 0.0095 : 0.0062);
+        z += jCorner * 0.0042;
 
-        if (isSharp && cz > -0.05) {
-          // Graceful diagonal mandibular rim from rounded chin (v=0.808 at center) up to clean gonion (v=0.728 at side)
-          const jawLineV = THREE.MathUtils.lerp(0.808, 0.728, Math.pow(absSx, 1.32));
-          const sideReach = 1.0 - THREE.MathUtils.smoothstep(absSx, 0.78, 0.96);
-          const ridgeBand = planeRidge(v, jawLineV, 0.072, 1.25) * sideReach;
-          // Continuous smooth anterior alveolar-to-mandible arch (lips lead slightly; chin firmly supported, zero beak!)
-          const alveolarArch =
-            THREE.MathUtils.smoothstep(v, 0.61, 0.70) *
-            (1.0 - THREE.MathUtils.smoothstep(v, 0.76, 0.86)) *
-            Math.pow(Math.max(0, cz), 0.78);
-          const antMandible =
-            THREE.MathUtils.smoothstep(v, 0.68, 0.775) *
-            (1.0 - THREE.MathUtils.smoothstep(v, 0.825, 0.925)) *
-            Math.pow(Math.max(0, cz), 0.75);
-          z += alveolarArch * 0.0052 + antMandible * 0.0086 + ridgeBand * 0.0028 * Math.max(0, cz);
-          // Very restrained mid-jaw taper support (keeps front view youthful V-oval, NOT rectangular!)
-          const latBody = planeRidge(absSx, 0.56, 0.30, 1.3) * ridgeBand;
-          x += Math.sign(x) * latBody * 0.0016;
-          // Clean athletic submental turn-under below jawLineV (~108° cervicomental angle, no pinched shelf!)
-          const subMental =
-            THREE.MathUtils.smoothstep(v, jawLineV + 0.026, jawLineV + 0.105) *
-            (1.0 - THREE.MathUtils.smoothstep(v, 0.92, 0.99)) *
-            sideReach *
-            Math.max(0, cz);
-          z -= subMental * 0.0046;
+        // Subtle noble masculine rounded-chisel width ONLY at the very front chin pad (avoids needle-point witch triangle!)
+        const chinPadWidth =
+          THREE.MathUtils.smoothstep(v, 0.74, 0.812) *
+          (1.0 - THREE.MathUtils.smoothstep(v, 0.838, 0.92)) *
+          THREE.MathUtils.smoothstep(absSx, 0.06, 0.28) *
+          (1.0 - THREE.MathUtils.smoothstep(absSx, 0.36, 0.62)) *
+          THREE.MathUtils.smoothstep(cz, 0.45, 0.88);
+        x += Math.sign(x) * chinPadWidth * 0.0048;
+
+        // Carry lower maxilla + lips + anterior jawline FORWARD (+Z) together along classical E-line (NO underbite hook!)
+        const frontArc = Math.pow(Math.max(0, cz), 0.72);
+        const maxillaLowerSupport =
+          THREE.MathUtils.smoothstep(v, 0.61, 0.70) *
+          (1.0 - THREE.MathUtils.smoothstep(v, 0.78, 0.89));
+        const chinSupport =
+          THREE.MathUtils.smoothstep(v, 0.69, 0.79) *
+          (1.0 - THREE.MathUtils.smoothstep(v, 0.828, 0.915));
+        const sideMandibleFwd =
+          planeRidge(v, jawLineV, 0.065, 1.35) *
+          THREE.MathUtils.smoothstep(cz, -0.02, 0.58) *
+          THREE.MathUtils.smoothstep(absSx, 0.10, 0.44) *
+          (1.0 - THREE.MathUtils.smoothstep(absSx, 0.78, 0.95));
+        z += maxillaLowerSupport * frontArc * 0.0055 + chinSupport * frontArc * 0.0178 + sideMandibleFwd * 0.0110;
+
+        // Taut horizontal submental underside lifted cleanly to v=0.812 (smooth feathered cz falloff -> zero rear notch!)
+        if (v > jawLineV + 0.002 && cz > -0.28) {
+          const underT = THREE.MathUtils.smoothstep(v, jawLineV + 0.002, 0.94);
+          const underMask = THREE.MathUtils.smoothstep(cz, -0.28, 0.36);
+          const jawY = Math.cos(jawLineV * Math.PI) * skullH + 0.006;
+          y = THREE.MathUtils.lerp(y, jawY - 0.0032, underT * underMask * 0.82);
+          const tuck =
+            THREE.MathUtils.smoothstep(v, jawLineV + 0.022, 0.90) *
+            (1.0 - THREE.MathUtils.smoothstep(v, 0.92, 0.99));
+          z -= tuck * frontArc * 0.011;
         }
+      } else if (!isSharp && v > 0.60 && v < 0.90 && cz > -0.24) {
+        const jCorner = planeRidge(absSx, 0.76, 0.24, 1.30) * planeRidge(v, 0.705, 0.088, 1.35);
+        x += Math.sign(x) * jCorner * jawFlare;
+        z += jCorner * 0.0062;
       }
 
       if (cz > 0) {
@@ -604,35 +622,30 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
           planeRidge(y, -0.011 + (ax - 0.035) * 0.22, 0.0155, 1.35);
         d += cheekOut * ck;
 
-        // 5b. Full convex oral barrel / maxilla support (keeps lower cheeks smoothly filled beside the mouth!)
-        d += (isSharp ? 0.0044 : 0.0040) * planeRidge(y, -0.056, 0.022, 1.4) * planeRidge(ax, 0, 0.038, 1.4);
+        // 5b. Full convex oral barrel / maxilla support (balanced with chin on straight orthognathic E-line!)
+        d += (isSharp ? 0.0030 : 0.0040) * planeRidge(y, isSharp ? -0.054 : -0.056, isSharp ? 0.018 : 0.022, 1.4) * planeRidge(ax, 0, isSharp ? 0.030 : 0.038, 1.4);
 
-        // 6. Subtle lean sub-malar cheek plane (athletic & youthful on Zhao Yun, grittier on Lu Bu!)
+        // 6. Subtle lean sub-malar cheek plane (athletic & lean on Zhao Yun, grittier on Lu Bu!)
         const hollow =
-          (planeRidge(x, ckX + 0.003, 0.018, 1.2) + planeRidge(x, -(ckX + 0.003), 0.018, 1.2)) *
-          planeRidge(y, -0.041, 0.018, 1.25);
+          (planeRidge(x, ckX + 0.002, 0.017, 1.2) + planeRidge(x, -(ckX + 0.002), 0.017, 1.2)) *
+          planeRidge(y, isSharp ? -0.044 : -0.041, 0.018, 1.25);
         d -= cheekHollow * hollow;
 
         // 7. Philtrum & firm proud martial lips (aligned 1:1 with painted mouth at v=0.680, y=-0.056!)
-        d -= 0.0016 * planeRidge(ax, 0, 0.0045, 1.2) * planeRidge(y, -0.0445, 0.0055, 1.2);
-        // Forward upper lip bow (leads slightly forward of lower lip & chin for classic heroic profile)
-        d += (isSharp ? 0.0058 : 0.0045) * planeRidge(y, -0.0512, 0.0052, 1.3) * planeRidge(ax, 0, 0.022, 1.45);
+        d -= (isSharp ? 0.0014 : 0.0016) * planeRidge(ax, 0, 0.0045, 1.2) * planeRidge(y, -0.0445, 0.0055, 1.2);
+        // Balanced upper lip on straight E-line
+        d += (isSharp ? 0.0048 : 0.0045) * planeRidge(y, isSharp ? -0.0505 : -0.0512, isSharp ? 0.0048 : 0.0050, 1.3) * planeRidge(ax, 0, isSharp ? 0.020 : 0.022, 1.45);
         // Crisp horizontal mouth parting crease
-        d -= (isSharp ? 0.0026 : 0.0036) * planeRidge(y, -0.0562, 0.0028, 1.2) * planeRidge(ax, 0, 0.021, 1.4);
-        // Firm balanced lower lip pillow (gently behind upper lip, above smooth shallow labiomental dip)
-        d += (isSharp ? 0.0052 : 0.0042) * planeRidge(y, -0.0616, 0.0058, 1.3) * planeRidge(ax, 0, 0.019, 1.4);
-        // Shallow natural labiomental fold (prevents hollow concave scoop above chin in side view!)
-        d -= (isSharp ? 0.0014 : 0.0032) * planeRidge(y, -0.0705, 0.0054, 1.35) * planeRidge(ax, 0, 0.017, 1.4);
+        d -= (isSharp ? 0.0018 : 0.0036) * planeRidge(y, isSharp ? -0.0558 : -0.0562, isSharp ? 0.0024 : 0.0026, 1.2) * planeRidge(ax, 0, isSharp ? 0.019 : 0.021, 1.4);
+        // Firm balanced lower lip pillow
+        d += (isSharp ? 0.0034 : 0.0042) * planeRidge(y, isSharp ? -0.0612 : -0.0616, isSharp ? 0.0048 : 0.0054, 1.3) * planeRidge(ax, 0, isSharp ? 0.018 : 0.019, 1.4);
+        // Gentle natural labiomental fold above forward-aligned chin pad
+        d -= (isSharp ? 0.0016 : 0.0032) * planeRidge(y, isSharp ? -0.0705 : -0.0715, isSharp ? 0.0045 : 0.0048, 1.35) * planeRidge(ax, 0, isSharp ? 0.015 : 0.017, 1.4);
 
-        // 8. Sculpted softly-rounded warrior chin boss (vertically aligned 3-4mm behind lower lip on Zhao Yun!)
-        const chinW = isSharp ? 0.0158 : isHawk ? 0.019 : isTitan ? 0.026 : 0.021;
-        const chinY = isSharp ? -0.0815 : -0.080;
-        d += chinJut * planeRidge(ax, 0, chinW * 1.42, 1.45) * planeRidge(y, chinY, isSharp ? 0.0185 : 0.0150, 1.28);
-        if (isSharp) {
-          // Smooth gentle curve blending mental symphysis downward/sideways into cheek-jaw contour
-          d += 0.0024 * planeRidge(ax, 0.015, 0.020, 1.3) * planeRidge(y, -0.079, 0.018, 1.3);
-          d += 0.0030 * planeRidge(ax, 0, 0.022, 1.35) * planeRidge(y, -0.0735, 0.011, 1.25);
-        }
+        // 8. Sculpted rounded-chisel FORWARD-projected warrior chin pad (flush with lower lip, never underbite hook!)
+        const chinW = isSharp ? 0.0168 : isHawk ? 0.019 : isTitan ? 0.026 : 0.021;
+        const chinY = isSharp ? -0.0825 : -0.080;
+        d += chinJut * planeRidge(ax, 0, chinW * 1.34, 1.35) * planeRidge(y, chinY, isSharp ? 0.0145 : 0.0150, 1.25);
 
         // 9. Recessed temporal hollows (accentuates sharp brow-tail corners!)
         d -= 0.0055 * planeRidge(ax, 0.066, 0.014, 1.25) * planeRidge(y, 0.037, 0.020, 1.2);
@@ -842,19 +855,140 @@ function buildLamellarPauldron(
   return g;
 }
 
+/** Shared piecewise-linear torso profile so cuirass, inner linen, quilted liner & lapels conform with ZERO clipping! */
+const TORSO_PROFILE_PTS: Array<[number, number]> = [
+  [0.165, -0.22], // lower waist flare
+  [0.152, -0.14], // narrow athletic waist
+  [0.172, -0.02], // lower ribcage
+  [0.205, 0.12],  // broad chest pectorals
+  [0.214, 0.21],  // heroic upper shoulders/lats
+  [0.160, 0.27],  // trapezius slope
+  [0.098, 0.295], // neck collar base
+];
+
+function evalTorsoRadius(y: number): number {
+  const pts = TORSO_PROFILE_PTS;
+  if (y <= pts[0][1]) return pts[0][0];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [r0, y0] = pts[i];
+    const [r1, y1] = pts[i + 1];
+    if (y <= y1) {
+      const t = (y - y0) / Math.max(1e-5, y1 - y0);
+      return r0 + (r1 - r0) * t;
+    }
+  }
+  return pts[pts.length - 1][0];
+}
+
+function evalTorsoPoint(y: number, phi: number, scaleX: number, scaleZ: number, outOff = 0): [number, number, number] {
+  const r = evalTorsoRadius(y);
+  const rawX = r * Math.sin(phi);
+  const rawZ = r * Math.cos(phi);
+  let x = rawX * 1.06 * scaleX;
+  let z = rawZ * 0.68 * scaleZ;
+  if (rawZ > 0 && y > 0.02 && y < 0.23) {
+    z += Math.sin(((y - 0.02) / 0.21) * Math.PI) * 0.026 * scaleZ * (1 - Math.abs(rawX) * 2.2);
+  }
+  if (outOff !== 0) {
+    const len = Math.hypot(x, z) || 1;
+    x += (x / len) * outOff;
+    z += (z / len) * outOff;
+  }
+  return [x, y, z];
+}
+
+/** Builds a curved surface-conforming strip/ribbon along the exact anatomical torso shell (ZERO piercing/clipping!) */
+function buildConformalTorsoRibbon(
+  y0: number,
+  y1: number,
+  phiAtT: (t: number) => number,
+  halfPhiWidth: number,
+  scaleX: number,
+  scaleZ: number,
+  outOff: number,
+  segY = 12,
+  segW = 3
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (let iy = 0; iy <= segY; iy++) {
+    const ty = iy / segY;
+    const y = THREE.MathUtils.lerp(y0, y1, ty);
+    const phiC = phiAtT(ty);
+    for (let iw = 0; iw <= segW; iw++) {
+      const tw = iw / segW;
+      const phi = phiC + (tw - 0.5) * 2 * halfPhiWidth;
+      const [px, py, pz] = evalTorsoPoint(y, phi, scaleX, scaleZ, outOff);
+      pos.push(px, py, pz);
+      uv.push(tw, ty * 2.0);
+    }
+  }
+  const stride = segW + 1;
+  for (let iy = 0; iy < segY; iy++) {
+    for (let iw = 0; iw < segW; iw++) {
+      const a = iy * stride + iw;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Builds a closed curved horizontal cloth/leather compression band wrapping cleanly around the torso shell */
+function buildConformalTorsoBand(
+  yCenter: number,
+  halfH: number,
+  scaleX: number,
+  scaleZ: number,
+  outOff: number,
+  segs = 22
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const rows = 3;
+  for (let ir = 0; ir <= rows; ir++) {
+    const tr = ir / rows;
+    const y = yCenter + (tr - 0.5) * 2 * halfH;
+    const bulge = Math.sin(tr * Math.PI) * 0.0055;
+    for (let is = 0; is <= segs; is++) {
+      const ts = is / segs;
+      const phi = ts * Math.PI * 2;
+      const [px, py, pz] = evalTorsoPoint(y, phi, scaleX, scaleZ, outOff + bulge);
+      pos.push(px, py, pz);
+      uv.push(ts * 3.0, tr);
+    }
+  }
+  const stride = segs + 1;
+  for (let ir = 0; ir < rows; ir++) {
+    for (let is = 0; is < segs; is++) {
+      const a = ir * stride + is;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /** Builds a curved tapered anatomical warrior chest cuirass (Lathe with elliptical cross-section) */
 function buildSculptedCuirassGeo(): THREE.BufferGeometry {
-  const pts = [
-    new THREE.Vector2(0.165, -0.22), // lower waist flare
-    new THREE.Vector2(0.152, -0.14), // narrow athletic waist
-    new THREE.Vector2(0.172, -0.02), // lower ribcage
-    new THREE.Vector2(0.205, 0.12),  // broad chest pectorals
-    new THREE.Vector2(0.214, 0.21),  // heroic upper shoulders/lats
-    new THREE.Vector2(0.160, 0.27),  // trapezius slope
-    new THREE.Vector2(0.098, 0.295), // neck collar base
-  ];
-  const geo = new THREE.LatheGeometry(pts, 20);
-  // Flatten Z slightly so chest is broad & natural (NOT a round barrel!)
+  const pts = TORSO_PROFILE_PTS.map(([r, y]) => new THREE.Vector2(r, y));
+  const geo = new THREE.LatheGeometry(pts, 22);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -870,37 +1004,27 @@ function buildSculptedCuirassGeo(): THREE.BufferGeometry {
   return geo;
 }
 
-/** Builds an anatomical inner cloth tunic / quilted lamellar liner seated cleanly INSIDE cuirassMesh */
-function buildInnerTorsoLayerGeo(scaleX: number, scaleZ: number, tornVest = false): THREE.BufferGeometry {
-  const pts = [
-    new THREE.Vector2(0.162, -0.22),
-    new THREE.Vector2(0.150, -0.14),
-    new THREE.Vector2(0.169, -0.02),
-    new THREE.Vector2(0.200, 0.12),
-    new THREE.Vector2(0.208, 0.21),
-    new THREE.Vector2(0.156, 0.268),
-    new THREE.Vector2(0.095, 0.292),
-  ];
-  // For asymmetric torn quilted leather liner, leave an open diagonal V-split across front-right chest
-  // so the woven linen cross-collar tunic underneath clearly shows through when cuirass breaks!
-  const phiStart = tornVest ? Math.PI * 0.24 : 0;
-  const phiLen = tornVest ? Math.PI * 1.62 : Math.PI * 2;
-  const geo = new THREE.LatheGeometry(pts, tornVest ? 18 : 20, phiStart, phiLen);
+/** Builds an anatomical inner cloth tunic / quilted lamellar liner seated cleanly INSIDE cuirassMesh (ZERO rotation.y!) */
+function buildInnerTorsoLayerGeo(
+  scaleX: number,
+  scaleZ: number,
+  tornVest = false,
+  splitSide: 1 | -1 = 1
+): THREE.BufferGeometry {
+  const pts = TORSO_PROFILE_PTS.map(([r, y]) => new THREE.Vector2(r, y));
+  // Open asymmetric front-chest split cut directly in parametric phi BEFORE elliptical flattening -> ZERO clipping!
+  const phiStart = tornVest ? (splitSide > 0 ? Math.PI * 0.26 : Math.PI * 0.14) : 0;
+  const phiLen = tornVest ? Math.PI * 1.58 : Math.PI * 2;
+  const geo = new THREE.LatheGeometry(pts, tornVest ? 20 : 22, phiStart, phiLen);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     let z = pos.getZ(i) * 0.68 * scaleZ;
     if (z > 0 && y > 0.02 && y < 0.23) {
-      z += Math.sin(((y - 0.02) / 0.21) * Math.PI) * 0.022 * scaleZ * (1 - Math.abs(x) * 2.2);
+      z += Math.sin(((y - 0.02) / 0.21) * Math.PI) * 0.026 * scaleZ * (1 - Math.abs(x) * 2.2);
     }
-    // Organic cloth/leather drape ripple folds (strictly subtle <= 3.5mm so zero clipping through outer cuirass!)
-    const fold = tornVest
-      ? Math.sin(y * 34 + x * 18) * 0.0022
-      : Math.sin(y * 28 + x * 24) * 0.0028 + Math.cos(y * 16 - x * 30) * 0.0018;
-    const tx = x * 1.06 * scaleX + Math.sign(x || 1) * fold * 0.45;
-    const tz = z + Math.sign(z || 1) * fold;
-    pos.setXYZ(i, tx, y, tz);
+    pos.setXYZ(i, x * 1.06 * scaleX, y, z);
   }
   geo.computeVertexNormals();
   return geo;
@@ -988,12 +1112,26 @@ export function buildHeroGeneral(
     roughness: 0.66,
   });
 
+  // Clone ALL per-bone material variants BEFORE attaching `damageCtrl` shader so NO material is ever double-wrapped!
+  const tassetMat = armorMat.clone();
+  tassetMat.side = THREE.DoubleSide;
+  const rPaulArmorMat = armorMat.clone();
+  const lPaulArmorMat = armorMat.clone();
+  const rSleeveMat = robeMat.clone();
+  const lSleeveMat = robeMat.clone();
+  const rPadMat = paddedLeatherMat.clone();
+  const lPadMat = paddedLeatherMat.clone();
+  const rTunicMat = tunicMat.clone();
+  const lTunicMat = tunicMat.clone();
+
   // Per-hero persistent battle stain controller (face + body materials, lazy-allocated, 0 extra DC!)
   const damageCtrl = new HeroDamageController(profile.id, skinMat, faceTex.map, faceTex.roughnessMap, {
     hasEyepatch: Boolean(profile.eyepatch),
     hasBeard: Boolean(profile.beardStyle && profile.beardStyle !== 'none'),
+    hasLowDiadem: profile.headgear === 'lubu_crown',
   });
   damageCtrl.attachMaterial(armorMat, 'metal', [0, 0, 0]);
+  damageCtrl.attachMaterial(tassetMat, 'metal', [0, -0.08, 0]);
   damageCtrl.attachMaterial(bronzeMat, 'metal', [0, 0, 0]);
   damageCtrl.attachMaterial(robeMat, 'cloth', [0, 0, 0]);
   damageCtrl.attachMaterial(sashMat, 'cloth', [0, -0.06, 0]);
@@ -1001,9 +1139,18 @@ export function buildHeroGeneral(
   damageCtrl.attachMaterial(tunicMat, 'cloth', [0, 0, 0]);
   damageCtrl.attachMaterial(paddedLeatherMat, 'leather', [0, 0, 0]);
   damageCtrl.attachMaterial(tornStrapMat, 'leather', [0, 0, 0]);
+  damageCtrl.attachMaterial(rPaulArmorMat, 'metal', [-0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(lPaulArmorMat, 'metal', [0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(rSleeveMat, 'cloth', [-0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(lSleeveMat, 'cloth', [0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(rPadMat, 'leather', [-0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(lPadMat, 'leather', [0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(rTunicMat, 'cloth', [-0.255, 0.44, 0]);
+  damageCtrl.attachMaterial(lTunicMat, 'cloth', [0.255, 0.44, 0]);
 
   const ownedMaterials: THREE.Material[] = [
     armorMat,
+    tassetMat,
     bronzeMat,
     robeMat,
     sashMat,
@@ -1011,6 +1158,14 @@ export function buildHeroGeneral(
     tunicMat,
     paddedLeatherMat,
     tornStrapMat,
+    rPaulArmorMat,
+    lPaulArmorMat,
+    rSleeveMat,
+    lSleeveMat,
+    rPadMat,
+    lPadMat,
+    rTunicMat,
+    lTunicMat,
     skinMat,
     plainSkinMat,
   ];
@@ -1065,10 +1220,6 @@ export function buildHeroGeneral(
   }
 
   // 4-panel overlapping Han lamellar thigh tassets (腿裙)
-  const tassetMat = armorMat.clone();
-  tassetMat.side = THREE.DoubleSide;
-  damageCtrl.attachMaterial(tassetMat, 'metal', [0, -0.08, 0]);
-  ownedMaterials.push(tassetMat);
   const tassetAngles = [0, Math.PI * 0.52, -Math.PI * 0.52, Math.PI];
   tassetAngles.forEach((ang, idx) => {
     const w = idx === 0 ? 0.19 : 0.21;
@@ -1123,79 +1274,81 @@ export function buildHeroGeneral(
   torsoPivot.position.set(0, 0.08, 0);
   pelvis.add(torsoPivot);
 
-  // ═══ V9.0 Layered Non-Metallic Under-Armor Torso Structure (exposed when cuirass shatters!) ═══
-  // Layer 1 (innermost): Anatomical woven Han linen cross-collar tunic (交领中衣) with sculpted cloth pleats
-  const innerTorso = new THREE.Mesh(buildInnerTorsoLayerGeo(0.89, 0.87, false), tunicMat);
+  // ═══ V9.1 Zero-Clipping Conformal Under-Armor Torso Structure (exposed ONLY when cuirass shatters!) ═══
+  // Layer 1 (innermost): Anatomical woven Han linen cross-collar tunic (交领中衣) safely deep inside intact cuirass
+  const innerTorso = new THREE.Mesh(buildInnerTorsoLayerGeo(0.85, 0.84, false), tunicMat);
   innerTorso.position.y = 0.23;
   innerTorso.castShadow = true;
   innerTorso.receiveShadow = true;
   torsoPivot.add(innerTorso);
 
-  // Layer 2 (middle soft armor): Asymmetric open-split diamond-quilted padded leather lamellar liner (绗缝战袄)
-  const quiltedLiner = new THREE.Mesh(buildInnerTorsoLayerGeo(0.942, 0.928, true), paddedLeatherMat);
-  quiltedLiner.position.y = 0.228;
-  quiltedLiner.rotation.y = profile.id.charCodeAt(0) % 2 === 0 ? 0.14 : -0.32;
-  quiltedLiner.castShadow = true;
-  quiltedLiner.receiveShadow = true;
-  torsoPivot.add(quiltedLiner);
-
-  // Layer 3 (revealed ONLY once outer cuirass shatters — zero clipping while intact!):
-  // Han right-over-left cloth V-lapels, diagonal pleated fabric folds, padded chest-mirror backing cushion,
-  // waist wrapping cloth band, frayed severed leather lacing straps & dangling tie ring!
+  // Layers 2 & 3 (revealed ONLY once outer cuirass shatters — mathematically IMPOSSIBLE to clip intact armor!):
   const cuirassBreakReveal = new THREE.Group();
   cuirassBreakReveal.name = 'cuirass-under-reveal';
   cuirassBreakReveal.visible = false;
   torsoPivot.add(cuirassBreakReveal);
 
-  // Sculpted Han cross-collar overlapping linen lapel folds (交领右衽)
-  for (const [side, zPush, yOff, tilt] of [
-    [-1, 0.122, 0.34, 0.42],
-    [1, 0.129, 0.33, -0.44],
-  ] as Array<[number, number, number, number]>) {
-    const fold = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.31, 0.016), tunicMat);
-    fold.position.set(side * 0.042, yOff, zPush);
-    fold.rotation.set(-0.08, side * 0.18, tilt);
-    cuirassBreakReveal.add(fold);
-    // Contrasting woven cloth lapel trim border
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.30, 0.019), sashMat);
-    trim.position.set(side * 0.022, yOff, zPush + 0.002);
-    trim.rotation.set(-0.08, side * 0.18, tilt);
-    cuirassBreakReveal.add(trim);
-  }
-  // Horizontal rib/waist cloth compression wrap (裹腹布带) showing pleated depth above the leather belt
+  // Layer 2: Asymmetric open-split diamond-quilted padded leather lamellar liner (绗缝战袄, ZERO rotation.y!)
+  const splitSide: 1 | -1 = profile.id.charCodeAt(0) % 2 === 0 ? 1 : -1;
+  const quiltedLiner = new THREE.Mesh(buildInnerTorsoLayerGeo(0.922, 0.914, true, splitSide), paddedLeatherMat);
+  quiltedLiner.position.y = 0.23;
+  quiltedLiner.castShadow = true;
+  quiltedLiner.receiveShadow = true;
+  cuirassBreakReveal.add(quiltedLiner);
+
+  // Conformal curved Han right-over-left cloth V-lapels (交领右衽) hugging the exact curved chest shell!
+  const leftLapelGeo = buildConformalTorsoRibbon(
+    -0.08, 0.255, (t) => THREE.MathUtils.lerp(0.28, -0.44, t), 0.145, 0.85, 0.84, 0.0055
+  );
+  const leftLapel = new THREE.Mesh(leftLapelGeo, tunicMat);
+  leftLapel.position.y = 0.23;
+  const leftTrimGeo = buildConformalTorsoRibbon(
+    -0.08, 0.255, (t) => THREE.MathUtils.lerp(0.16, -0.34, t), 0.042, 0.85, 0.84, 0.0075
+  );
+  const leftTrim = new THREE.Mesh(leftTrimGeo, sashMat);
+  leftTrim.position.y = 0.23;
+  const rightLapelGeo = buildConformalTorsoRibbon(
+    -0.08, 0.255, (t) => THREE.MathUtils.lerp(-0.26, 0.44, t), 0.150, 0.85, 0.84, 0.0105
+  );
+  const rightLapel = new THREE.Mesh(rightLapelGeo, tunicMat);
+  rightLapel.position.y = 0.23;
+  const rightTrimGeo = buildConformalTorsoRibbon(
+    -0.08, 0.255, (t) => THREE.MathUtils.lerp(-0.14, 0.34, t), 0.042, 0.85, 0.84, 0.0125
+  );
+  const rightTrim = new THREE.Mesh(rightTrimGeo, sashMat);
+  rightTrim.position.y = 0.23;
+  cuirassBreakReveal.add(leftLapel, leftTrim, rightLapel, rightTrim);
+
+  // Conformal waist cloth compression wrap bands (裹腹布带) cleanly OUTSIDE quiltedLiner!
   for (let w = 0; w < 3; w++) {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.148 + w * 0.005, 0.016, 6, 18), w === 1 ? paddedLeatherMat : tunicMat);
-    band.rotation.x = Math.PI * 0.5 + (w - 1) * 0.045;
-    band.scale.set(1.06, 0.69, 1.0);
-    band.position.set(0, 0.095 + w * 0.032, 0.004);
+    const bandGeo = buildConformalTorsoBand(
+      -0.145 + w * 0.032, 0.014, 0.922, 0.914, 0.0075 + (w === 1 ? 0.003 : 0)
+    );
+    const band = new THREE.Mesh(bandGeo, w === 1 ? paddedLeatherMat : tunicMat);
+    band.position.y = 0.23;
     cuirassBreakReveal.add(band);
   }
-  // Padded circular quilted backing pad left behind where the shattered bronze chest mirror rested
-  const backingPad = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.076, 0.012, 14), paddedLeatherMat);
-  backingPad.rotation.x = Math.PI * 0.5 - 0.10;
-  backingPad.position.set(0, 0.325, 0.130);
-  cuirassBreakReveal.add(backingPad);
-  // Quilted leather liner hem strips framing the torn vest edge + hemp lace ties
-  for (let t = 0; t < 4; t++) {
-    const lace = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.068, 5), tornStrapMat);
-    lace.position.set(-0.02 + (t % 2) * 0.035, 0.17 + t * 0.058, 0.136);
-    lace.rotation.z = Math.PI * 0.5 + (t % 2 === 0 ? 0.34 : -0.38);
-    cuirassBreakReveal.add(lace);
-  }
-  // Severed shoulder-to-chest leather armor tie straps curling outward after cuirass shatters!
+
+  // Conformal severed shoulder-to-chest leather armor tie straps hugging outside of the quilted liner
   for (const s of [-1, 1]) {
-    const tornUpper = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.155, 0.012), tornStrapMat);
-    tornUpper.position.set(s * 0.105, 0.425, 0.118);
-    tornUpper.rotation.set(-0.24, s * 0.22, s * 0.26);
-    cuirassBreakReveal.add(tornUpper);
-    const tornLower = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.115, 0.011), tornStrapMat);
-    tornLower.position.set(s * 0.092, 0.135, 0.125);
-    tornLower.rotation.set(0.28, s * 0.16, -s * 0.32);
-    cuirassBreakReveal.add(tornLower);
-    // Dangling small bronze lacing buckle ring at shoulder trap
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.004, 5, 10), bronzeMat);
-    ring.position.set(s * 0.125, 0.465, 0.092);
-    ring.rotation.set(0.35, s * 0.45, 0.2);
+    const upperStrapGeo = buildConformalTorsoRibbon(
+      0.11, 0.255, (t) => s * THREE.MathUtils.lerp(0.46, 0.62, t), 0.072, 0.922, 0.914, 0.0085, 7, 2
+    );
+    const upperStrap = new THREE.Mesh(upperStrapGeo, tornStrapMat);
+    upperStrap.position.y = 0.23;
+    cuirassBreakReveal.add(upperStrap);
+
+    const lowerStrapGeo = buildConformalTorsoRibbon(
+      -0.13, -0.02, (t) => s * THREE.MathUtils.lerp(0.52, 0.42, t), 0.064, 0.922, 0.914, 0.0125, 5, 2
+    );
+    const lowerStrap = new THREE.Mesh(lowerStrapGeo, tornStrapMat);
+    lowerStrap.position.y = 0.23;
+    cuirassBreakReveal.add(lowerStrap);
+
+    const [rx, ry, rz] = evalTorsoPoint(0.24, s * 0.62, 0.922, 0.914, 0.014);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.014, 0.0038, 5, 10), bronzeMat);
+    ring.position.set(rx, ry + 0.23, rz);
+    ring.rotation.set(0.32, s * 0.48, 0.16);
     cuirassBreakReveal.add(ring);
   }
   // Subtle quilted rear neck-yoke soft pad revealed once rigid bronze 盆领 breaks off
@@ -1239,11 +1392,13 @@ export function buildHeroGeneral(
   mirrorBoss.position.set(0, 0.33, 0.172);
   cuirassZone.add(mirrorBoss);
 
-  // Bronze diagonal chest straps
+  // Conformal curved leather chest harness straps hugging intact cuirassMesh (no sticking-out bars!)
   for (const s of [-1, 1]) {
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.42, 0.018), mats.darkLeather);
-    strap.position.set(s * 0.095, 0.31, 0.138);
-    strap.rotation.z = s * 0.22;
+    const strapGeo = buildConformalTorsoRibbon(
+      -0.14, 0.255, (t) => s * THREE.MathUtils.lerp(0.32, 0.64, t), 0.082, 1.0, 1.0, 0.008, 10, 2
+    );
+    const strap = new THREE.Mesh(strapGeo, tornStrapMat);
+    strap.position.y = 0.23;
     cuirassZone.add(strap);
   }
 
@@ -1363,18 +1518,26 @@ export function buildHeroGeneral(
   skullMesh.receiveShadow = true;
   headPivot.add(skullMesh);
 
-  // Sculpted ears tucked naturally at temple sides (subtly warmer shadow tone matching side-cheek!)
+  // Sculpted ears tucked naturally at temple sides (warm recessed shadow tone + inner concha hollow matching side-cheek!)
   const earMat = plainSkinMat.clone();
-  earMat.color.multiplyScalar(0.84);
-  earMat.roughness = 0.78;
-  ownedMaterials.push(earMat);
-  const earX = faceArchetype === 'broad_titan' ? 0.090 : faceArchetype === 'handsome_sharp' ? 0.077 : 0.082;
+  earMat.color.multiplyScalar(0.56);
+  earMat.roughness = 0.88;
+  const earInnerMat = plainSkinMat.clone();
+  earInnerMat.color.multiplyScalar(0.32);
+  earInnerMat.roughness = 0.94;
+  ownedMaterials.push(earMat, earInnerMat);
+  const earX = faceArchetype === 'broad_titan' ? 0.090 : faceArchetype === 'handsome_sharp' ? 0.071 : 0.082;
   for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 6), earMat);
-    ear.scale.set(0.32, 1.16, 0.68);
-    ear.position.set(s * earX, -0.005, -0.006);
-    ear.rotation.y = s * -0.28;
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), earMat);
+    ear.scale.set(0.28, 1.12, 0.62);
+    ear.position.set(s * earX, -0.004, -0.006);
+    ear.rotation.y = s * -0.26;
     headPivot.add(ear);
+    const concha = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), earInnerMat);
+    concha.scale.set(0.22, 0.86, 0.52);
+    concha.position.set(s * (earX + 0.0024), -0.004, -0.004);
+    concha.rotation.y = s * -0.26;
+    headPivot.add(concha);
   }
 
   // Sculpted Curved Organic Eyelids & Living Fierce East-Asian Gaze (NO flat BoxGeometry Lego strips!)
@@ -2107,21 +2270,6 @@ export function buildHeroGeneral(
   lShoulder.position.set(0.255, 0.44, 0); // character's left arm (+X)
   torsoPivot.add(lShoulder);
 
-  // Per-shoulder cloned armor mats with exact bone offset (0 extra DC, 0 stain swimming during arm swings!)
-  const rPaulArmorMat = armorMat.clone();
-  const lPaulArmorMat = armorMat.clone();
-  const rSleeveMat = robeMat.clone();
-  const lSleeveMat = robeMat.clone();
-  const rPadMat = paddedLeatherMat.clone();
-  const lPadMat = paddedLeatherMat.clone();
-  damageCtrl.attachMaterial(rPaulArmorMat, 'metal', [-0.255, 0.44, 0]);
-  damageCtrl.attachMaterial(lPaulArmorMat, 'metal', [0.255, 0.44, 0]);
-  damageCtrl.attachMaterial(rSleeveMat, 'cloth', [-0.255, 0.44, 0]);
-  damageCtrl.attachMaterial(lSleeveMat, 'cloth', [0.255, 0.44, 0]);
-  damageCtrl.attachMaterial(rPadMat, 'leather', [-0.255, 0.44, 0]);
-  damageCtrl.attachMaterial(lPadMat, 'leather', [0.255, 0.44, 0]);
-  ownedMaterials.push(rPaulArmorMat, lPaulArmorMat, rSleeveMat, lSleeveMat, rPadMat, lPadMat);
-
   // Guan Yu wears draped green silk over right shoulder & iconic bronze beast pauldron on left!
   const rPauldronZone = buildLamellarPauldron(-1, profile.hasAsymRobe ? rSleeveMat : rPaulArmorMat, bronzeMat, goldMat, !profile.hasAsymRobe);
   rShoulder.add(rPauldronZone);
@@ -2144,37 +2292,39 @@ export function buildHeroGeneral(
     sleeveMat: THREE.MeshStandardMaterial,
     armArmorMat: THREE.MeshStandardMaterial,
     padMat: THREE.MeshStandardMaterial,
+    armTunicMat: THREE.MeshStandardMaterial,
     breakReveal: THREE.Group
   ): THREE.Group => {
     // Organic rounded deltoid / pleated linen tunic shoulder cap (cleanly visible if outer pauldron shatters!)
-    const delt = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 10), tunicMat);
-    delt.scale.set(1.02, 0.96, 0.92);
+    const delt = new THREE.Mesh(new THREE.SphereGeometry(0.090, 12, 10), armTunicMat);
+    delt.scale.set(1.00, 0.94, 0.90);
     delt.position.set(-sideSign * 0.012, -0.02, 0);
     shoulder.add(delt);
 
-    // Quilted leather shoulder liner & severed pauldron laces (revealed on pauldron break — zero clipping intact!)
+    // Quilted leather shoulder liner & severed pauldron laces (revealed ONLY on pauldron break — zero clipping!)
     const padCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.100, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.SphereGeometry(0.101, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
       padMat
     );
-    padCap.scale.set(1.02, 0.90, 0.94);
-    padCap.position.set(-sideSign * 0.008, -0.006, 0);
-    padCap.rotation.z = sideSign * -0.24;
+    padCap.scale.set(1.03, 0.92, 0.95);
+    padCap.position.set(-sideSign * 0.008, -0.004, 0);
+    padCap.rotation.z = sideSign * -0.22;
     breakReveal.add(padCap);
-    // Double circumferential leather lacing straps around upper sleeve
+    // Double circumferential leather lacing straps wrapping cleanly OUTSIDE the r=0.084 silk bicep sleeve!
     for (let k = 0; k < 2; k++) {
-      const strapRing = new THREE.Mesh(new THREE.TorusGeometry(0.079 - k * 0.003, 0.0085, 5, 14), tornStrapMat);
-      strapRing.rotation.x = Math.PI * 0.5 + (k === 0 ? 0.12 : -0.06);
+      const strapRad = k === 0 ? 0.089 : 0.091;
+      const strapRing = new THREE.Mesh(new THREE.TorusGeometry(strapRad, 0.0065, 6, 16), tornStrapMat);
+      strapRing.rotation.x = Math.PI * 0.5 + (k === 0 ? 0.06 : -0.04);
       strapRing.position.set(0, -0.088 - k * 0.048, 0);
       breakReveal.add(strapRing);
     }
-    // Dangling severed tie strap + small bronze lacing buckle
-    const looseTie = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.105, 0.009), tornStrapMat);
-    looseTie.position.set(sideSign * 0.068, -0.095, 0.042);
-    looseTie.rotation.set(0.18, sideSign * 0.45, sideSign * 0.28);
+    // Dangling severed tie strap + small bronze lacing buckle safely outside sleeve surface
+    const looseTie = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.098, 0.008), tornStrapMat);
+    looseTie.position.set(sideSign * 0.086, -0.098, 0.046);
+    looseTie.rotation.set(0.14, sideSign * 0.48, sideSign * 0.22);
     breakReveal.add(looseTie);
     const buckleRing = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.0035, 5, 10), bronzeMat);
-    buckleRing.position.set(sideSign * 0.048, 0.022, 0.056);
+    buckleRing.position.set(sideSign * 0.064, 0.022, 0.072);
     buckleRing.rotation.y = sideSign * 0.5;
     breakReveal.add(buckleRing);
 
@@ -2232,8 +2382,8 @@ export function buildHeroGeneral(
     return elbow;
   };
 
-  const rElbow = buildArm(rShoulder, -1, rSleeveMat, rPaulArmorMat, rPadMat, rPaulBreakReveal);
-  const lElbow = buildArm(lShoulder, 1, lSleeveMat, lPaulArmorMat, lPadMat, lPaulBreakReveal);
+  const rElbow = buildArm(rShoulder, -1, rSleeveMat, rPaulArmorMat, rPadMat, rTunicMat, rPaulBreakReveal);
+  const lElbow = buildArm(lShoulder, 1, lSleeveMat, lPaulArmorMat, lPadMat, lTunicMat, lPaulBreakReveal);
 
   // Mount real swordsmith / bespoke Three Kingdoms weapon in right hand (lightweight persistent blood!)
   const weapon = createTKWeaponRig(profile.weapon, mats, {
@@ -2355,6 +2505,7 @@ export function buildHeroGeneral(
   const skipMeshes = new Set<THREE.Object3D>([telegraphGlint, shadowDisc]);
   const skipMats = new Set<THREE.Material>(eyeGlowMats);
   const keepGeos = new Set<THREE.BufferGeometry>(cachedSkullGeos.values());
+  if (cachedNeckGeo) keepGeos.add(cachedNeckGeo);
   mergeRigidPivotByMaterial(root, { stopGroups, skipMeshes, skipMats, keepGeos });
 
   const breakRevealMap: Record<ArmorZoneId, THREE.Group> = {
@@ -2428,8 +2579,9 @@ export function buildHeroGeneral(
     dispose() {
       weapon.dispose();
       damageCtrl.dispose();
-      // Dispose all owned hero geometries (preserving shared cachedSkullGeos & cachedHeroFaceTex maps!)
+      // Dispose all owned hero geometries (preserving shared cachedSkullGeos, cachedNeckGeo & face textures!)
       const keep = new Set<THREE.BufferGeometry>(cachedSkullGeos.values());
+      if (cachedNeckGeo) keep.add(cachedNeckGeo);
       const disposedGeos = new Set<THREE.BufferGeometry>();
       root.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {

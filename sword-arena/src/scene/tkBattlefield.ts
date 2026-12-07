@@ -2739,18 +2739,20 @@ export function buildTKBattlefield(
   const embers = new THREE.Points(eGeo, eMat);
   group.add(embers);
 
-  // Blood splat pool decals
+  // Blood splat pool decals (true rich crimson in sRGB, never muddy brown!)
   const splatTex = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const ctx = c.getContext('2d')!;
     const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 29);
-    g.addColorStop(0, 'rgba(68,6,8,0.82)');
-    g.addColorStop(0.65, 'rgba(48,4,6,0.52)');
-    g.addColorStop(1, 'rgba(38,2,4,0)');
+    g.addColorStop(0, 'rgba(138,6,14,0.90)');
+    g.addColorStop(0.58, 'rgba(104,4,10,0.68)');
+    g.addColorStop(1, 'rgba(72,2,6,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   })();
   const splatMat = new THREE.MeshBasicMaterial({
     map: splatTex,

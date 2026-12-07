@@ -328,6 +328,7 @@ export class HeroDamageController {
   private readonly cleanFaceRough: THREE.CanvasTexture;
   private readonly hasEyepatch: boolean;
   private readonly hasBeard: boolean;
+  private readonly hasLowDiadem: boolean;
   private readonly seedFloat: number;
 
   private dynFaceMap: THREE.CanvasTexture | null = null;
@@ -355,7 +356,7 @@ export class HeroDamageController {
     skinMat: THREE.MeshPhysicalMaterial,
     cleanFaceMap: THREE.CanvasTexture,
     cleanFaceRough: THREE.CanvasTexture,
-    opts?: { hasEyepatch?: boolean; hasBeard?: boolean; instanceSalt?: number }
+    opts?: { hasEyepatch?: boolean; hasBeard?: boolean; hasLowDiadem?: boolean; instanceSalt?: number }
   ) {
     const salt = opts?.instanceSalt ?? Math.floor(Math.random() * 99991);
     const seedInt = (hashId(heroId) ^ Math.imul(salt + 17, 2654435761)) >>> 0;
@@ -366,27 +367,29 @@ export class HeroDamageController {
     this.cleanFaceRough = cleanFaceRough;
     this.hasEyepatch = Boolean(opts?.hasEyepatch);
     this.hasBeard = Boolean(opts?.hasBeard);
+    this.hasLowDiadem = Boolean(opts?.hasLowDiadem);
 
-    // Deterministic unique shuffle so two heroes never collect stains in the exact same order.
-    // Bearded generals prioritize visible upper/mid-face slots so marks aren't lost under dense beard hair!
-    const baseOrder: FaceMarkSlot[] = this.hasBeard
-      ? ['cheek_spray', 'brow_nick', 'nose_bridge', 'forehead_graze', 'jaw_splatter']
-      : [
-          'cheek_spray',
-          'jaw_splatter',
-          'brow_nick',
-          'nose_bridge',
-          'forehead_graze',
-          'lip_corner',
-          'chin_scuff',
-        ];
-    for (let i = baseOrder.length - 1; i > 0; i--) {
+    // Deterministic unique shuffle prioritizing highly-visible exposed face zones first
+    // (so even the first 1-2 wounds are clearly readable in real combat, never hidden behind Lu Bu's diadem or beards!)
+    const frontPriority: FaceMarkSlot[] = this.hasBeard
+      ? ['cheek_spray', 'nose_bridge', 'brow_nick', 'forehead_graze', 'jaw_splatter']
+      : this.hasLowDiadem
+        ? ['cheek_spray', 'lip_corner', 'nose_bridge', 'brow_nick', 'jaw_splatter', 'chin_scuff', 'forehead_graze']
+        : ['cheek_spray', 'nose_bridge', 'lip_corner', 'brow_nick', 'jaw_splatter', 'forehead_graze', 'chin_scuff'];
+    // Lightly shuffle within early/late groups so every general keeps unique asymmetry while keeping early marks visible!
+    for (let i = 2; i > 0; i--) {
       const j = Math.floor(this.rng() * (i + 1));
-      const tmp = baseOrder[i];
-      baseOrder[i] = baseOrder[j];
-      baseOrder[j] = tmp;
+      const tmp = frontPriority[i];
+      frontPriority[i] = frontPriority[j];
+      frontPriority[j] = tmp;
     }
-    this.slotOrder = baseOrder;
+    for (let i = frontPriority.length - 1; i > 3; i--) {
+      const j = 3 + Math.floor(this.rng() * (i - 2));
+      const tmp = frontPriority[i];
+      frontPriority[i] = frontPriority[j];
+      frontPriority[j] = tmp;
+    }
+    this.slotOrder = frontPriority;
 
     const pickSide = (preferUnpatched = false): -1 | 1 => {
       // Xiahou Dun's eyepatch is at +X (u > 0.5); keep brow marks away from patch!
@@ -422,12 +425,16 @@ export class HeroDamageController {
     kind: HeroStainMatKind,
     boneOffset?: [number, number, number]
   ): void {
+    // Hard guard against accidentally double-wrapping a cloned already-patched material!
+    if (mat.userData.__tkHeroStainAttached) return;
+    mat.userData.__tkHeroStainAttached = true;
+
     const kindNum = kind === 'cloth' ? 1.0 : kind === 'leather' ? 2.0 : 0.0;
     const offVec = boneOffset
       ? new THREE.Vector3(boneOffset[0], boneOffset[1], boneOffset[2])
       : new THREE.Vector3(0, 0, 0);
     const prevCompile = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => `tk-hero-stain-v9-${kind}-${mat.type}`;
+    mat.customProgramCacheKey = () => `tk-hero-stain-v91-${kind}-${mat.type}`;
     mat.onBeforeCompile = (shader, renderer) => {
       if (prevCompile) prevCompile.call(mat, shader, renderer);
       shader.uniforms.uHdSpots = this.spotsUniform;
@@ -486,69 +493,70 @@ float hdNoise(vec3 p) {
           '#include <color_fragment>',
           `#include <color_fragment>
 float hdBlood = 0.0;
-float hdGrime = 0.0;
+float hdWet = 0.0;
+vec3 hdBloodCol = vec3(0.0);
 if (uHdSpotCount > 0.5 || uHdAmbient > 0.005) {
-  vec3 sp = vHdPos * 11.5 + vec3(uHdSeed * 4.7, uHdSeed * 2.3, uHdSeed * 6.1);
+  vec3 sp = vHdPos * 16.5 + vec3(uHdSeed * 4.7, uHdSeed * 2.3, uHdSeed * 6.1);
   float n1 = hdNoise(sp);
-  float n2 = hdNoise(sp * 2.65 + vec3(5.3, 1.7, 9.2));
-  float dripN = hdNoise(vec3(vHdPos.x * 26.0 + uHdSeed * 5.0, vHdPos.y * 5.5, vHdPos.z * 26.0));
-  float fbm = n1 * 0.62 + n2 * 0.38;
+  float n2 = hdNoise(sp * 2.85 + vec3(5.3, 1.7, 9.2));
+  float dripN = hdNoise(vec3(vHdPos.x * 34.0 + uHdSeed * 5.0, vHdPos.y * 6.5, vHdPos.z * 34.0));
+  float fbm = n1 * 0.58 + n2 * 0.42;
 
-  // Cloth fibers soak slightly wider; metal holds tighter crisp splashes
-  float radMul = uHdMatKind > 0.5 && uHdMatKind < 1.5 ? 1.24 : (uHdMatKind > 1.5 ? 1.12 : 0.94);
+  // Crisp localized droplet splatter around real impact sites (never giant whole-body blurry slabs!)
+  float radMul = uHdMatKind > 0.5 && uHdMatKind < 1.5 ? 1.12 : (uHdMatKind > 1.5 ? 1.04 : 0.90);
 
   float accum = 0.0;
+  float haloField = 0.0;
   for (int i = 0; i < ${MAX_BODY_SPOTS}; i++) {
     vec4 s = uHdSpots[i];
     if (s.w <= 0.001) continue;
-    // Decode strength (0.2..1.0) from fractional part and radius from integer scale
-    float rad = (0.09 + fract(s.w) * 0.14) * radMul;
-    float str = clamp(floor(s.w) * 0.1, 0.15, 1.0);
+    float rad = (0.056 + fract(s.w) * 0.088) * radMul;
+    float str = clamp(floor(s.w) * 0.1, 0.22, 1.0);
     vec3 delta = vHdPos - s.xyz;
+    // Prevent front chest impacts from bleeding straight through to back armor plates!
+    float sameSide = s.z >= 0.0 ? smoothstep(-0.04, 0.05, vHdPos.z) : smoothstep(0.04, -0.05, vHdPos.z);
     // Gravity downward drip elongation below impact center!
-    float dripStretch = delta.y < 0.0 ? (uHdMatKind < 0.5 ? 0.56 : 0.72) : 1.08;
+    float dripStretch = delta.y < 0.0 ? (uHdMatKind < 0.5 ? 0.46 : 0.64) : 1.14;
     delta.y *= dripStretch;
     float d = length(delta) / rad;
-    float warp = (fbm - 0.46) * 0.85 + (delta.y < 0.0 ? (dripN - 0.5) * 0.55 : 0.0);
-    float m = 1.0 - smoothstep(0.32, 1.02, d + warp);
+    float warp = (fbm - 0.46) * 0.88 + (delta.y < 0.0 ? (dripN - 0.5) * 0.62 : 0.0);
+    float m = (1.0 - smoothstep(0.28, 0.98, d + warp)) * sameSide;
     accum += m * str;
+    haloField += (1.0 - smoothstep(0.65, 1.75, d)) * str * sameSide;
   }
 
-  // Subtle seam/edge accumulation on metal lamellar rows & lower grime with prolonged fighting
+  // Fine arterial splatter flecks scattered around impact sites
+  float specks = smoothstep(0.73, 0.84, n2 * 0.65 + dripN * 0.45) * smoothstep(0.08, 0.45, haloField);
+  // Subtle lamellar seam crimson pooling & battle spatter at late stages (kept restrained!)
   float seamBias = uHdMatKind < 0.5
-    ? smoothstep(0.68, 0.96, abs(sin(vHdPos.y * 54.0 + n1 * 1.4))) * 0.32 + (1.0 - abs(vHdNorm.y)) * 0.12
+    ? smoothstep(0.74, 0.96, abs(sin(vHdPos.y * 58.0 + n1 * 1.4))) * 0.28
     : 0.0;
-  float ambientSpeck = smoothstep(0.66, 0.86, fbm * 0.75 + dripN * 0.35 + seamBias) * uHdAmbient * 0.68;
+  float ambientSpeck = smoothstep(0.70, 0.86, fbm * 0.68 + dripN * 0.40 + seamBias) * uHdAmbient * 0.56;
 
-  // Hard visual cap so heroes ALWAYS stay recognizable (weathered warrior, NEVER painted red!)
-  float rawField = min(1.0, accum + ambientSpeck);
+  float rawField = min(1.0, accum + specks * 0.82 + ambientSpeck);
   if (uHdMatKind < 0.5) {
-    // Metal: crisp organic droplet rim & deep oxblood pooling (dark enough to stay rich under bright sun!)
-    hdBlood = smoothstep(0.20, 0.40, rawField) * 0.86;
-    vec3 metalOx = mix(vec3(0.095, 0.008, 0.008), vec3(0.032, 0.003, 0.003), smoothstep(0.38, 0.85, rawField));
-    diffuseColor.rgb = mix(diffuseColor.rgb, metalOx, hdBlood);
-    // Faint dark soot/edge scratch patina
-    hdGrime = smoothstep(0.54, 0.86, n1) * uHdAmbient * 0.24;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62 + vec3(0.025, 0.02, 0.016), hdGrime);
+    // Metal armor / bronze: deep glossy oxblood-crimson liquid splashes (sweet spot between rust-brown & hot pink!)
+    hdBlood = smoothstep(0.18, 0.34, rawField) * 0.94;
+    hdWet = hdBlood;
+    hdBloodCol = mix(vec3(0.27, 0.0015, 0.0032), vec3(0.072, 0.0006, 0.0014), smoothstep(0.34, 0.80, rawField));
+    diffuseColor.rgb = mix(diffuseColor.rgb, hdBloodCol, hdBlood);
   } else if (uHdMatKind < 1.5) {
-    // Cloth / linen tunic: soft capillary halo + dark matte brown-crimson soak
-    float halo = smoothstep(0.11, 0.46, rawField) * 0.62;
-    float core = smoothstep(0.32, 0.72, rawField) * 0.85;
+    // Woven cloth / linen tunic: soft capillary soak in TRUE DEEP CRIMSON (NEVER terracotta brown, never neon pink!)
+    float halo = smoothstep(0.14, 0.46, rawField) * 0.60;
+    float core = smoothstep(0.30, 0.66, rawField) * 0.90;
     hdBlood = max(halo, core);
-    vec3 clothHalo = vec3(0.115, 0.019, 0.016);
-    vec3 clothCore = vec3(0.048, 0.006, 0.006);
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45 + clothHalo * 0.55, halo);
-    diffuseColor.rgb = mix(diffuseColor.rgb, clothCore, core * 0.78);
-    // Subtle battlefield dust/ash scuff
-    hdGrime = smoothstep(0.48, 0.84, fbm) * uHdAmbient * 0.30;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.072, 0.056), hdGrime);
+    hdWet = core * 0.30;
+    vec3 clothHalo = vec3(0.30, 0.0024, 0.0048);
+    vec3 clothCore = vec3(0.105, 0.0010, 0.0022);
+    hdBloodCol = mix(clothHalo, clothCore, smoothstep(0.28, 0.72, rawField));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.30 + clothHalo * 0.70, halo);
+    diffuseColor.rgb = mix(diffuseColor.rgb, clothCore, core * 0.86);
   } else {
-    // Padded leather / lining: semi-matte umber-crimson soak + scuffed rim
-    hdBlood = smoothstep(0.20, 0.48, rawField) * 0.76;
-    vec3 leatherStain = mix(vec3(0.11, 0.018, 0.015), vec3(0.048, 0.008, 0.007), smoothstep(0.45, 0.85, rawField));
-    diffuseColor.rgb = mix(diffuseColor.rgb, leatherStain, hdBlood);
-    hdGrime = smoothstep(0.55, 0.86, n2) * uHdAmbient * 0.22;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.72, hdGrime);
+    // Padded leather / lining: semi-glossy rich dark ruby-crimson soak (B > G, ZERO rust brown!)
+    hdBlood = smoothstep(0.18, 0.42, rawField) * 0.88;
+    hdWet = hdBlood * 0.48;
+    hdBloodCol = mix(vec3(0.25, 0.0018, 0.0036), vec3(0.078, 0.0007, 0.0016), smoothstep(0.38, 0.80, rawField));
+    diffuseColor.rgb = mix(diffuseColor.rgb, hdBloodCol, hdBlood);
   }
 }`
         )
@@ -556,15 +564,37 @@ if (uHdSpotCount > 0.5 || uHdAmbient > 0.005) {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
 if (hdBlood > 0.02) {
-  float targetR = uHdMatKind < 0.5 ? 0.16 : (uHdMatKind < 1.5 ? 0.90 : 0.60);
-  roughnessFactor = mix(roughnessFactor, targetR, hdBlood * 0.85);
+  float targetR = uHdMatKind < 0.5 ? 0.065 : (uHdMatKind < 1.5 ? 0.78 : 0.36);
+  roughnessFactor = mix(roughnessFactor, targetR, hdBlood * 0.90);
 }`
         )
         .replace(
           '#include <metalnessmap_fragment>',
           `#include <metalnessmap_fragment>
 if (hdBlood > 0.02 && uHdMatKind < 0.5) {
-  metalnessFactor = mix(metalnessFactor, 0.14, hdBlood * 0.82);
+  metalnessFactor = mix(metalnessFactor, 0.04, hdBlood * 0.90);
+}`
+        )
+        .replace(
+          '#include <lights_fragment_end>',
+          `#include <lights_fragment_end>
+if (hdBlood > 0.02) {
+  // Keep blood unmistakably deep glossy dark crimson (ZERO neon pink UnrealBloom blowout on sunlit bracers/cuirass!)
+  vec3 hdN = normalize(normal);
+  vec3 hdV = normalize(vViewPosition);
+  float hdNdotV = clamp(dot(hdN, hdV), 0.0, 1.0);
+  float hdFres = pow(1.0 - hdNdotV, 4.4);
+  reflectedLight.indirectSpecular *= (1.0 - hdWet * 0.72);
+  reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(0.86, 0.42, 0.48), hdWet * 0.68);
+  float hdLit = clamp(reflectedLight.directDiffuse.r * 2.5, 0.0, 1.0);
+  float hdShadowLift = mix(1.0, 0.18, hdLit);
+  reflectedLight.indirectDiffuse += hdBloodCol * (uHdMatKind < 0.5 ? 0.18 : 0.11) * hdShadowLift * hdBlood;
+  if (hdWet > 0.05) {
+    vec3 hdRefl = reflect(-hdV, hdN);
+    float hdGlint = pow(clamp(hdRefl.y * 0.72 + hdRefl.z * 0.40 + 0.16, 0.0, 1.0), 62.0);
+    reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.58))
+                                  + vec3(0.95, 0.86, 0.86) * hdWet * (hdFres * 0.11 + hdGlint * 0.22);
+  }
 }`
         );
     };
@@ -590,9 +620,10 @@ if (hdBlood > 0.02 && uHdMatKind < 0.5) {
     if (lost > this.maxHpLostRatio) this.maxHpLostRatio = lost;
     const sev = THREE.MathUtils.clamp(opts.severity, 0.12, 1.0);
 
-    // Stage progression (clean -> light -> mid -> late battle-worn)
-    if (this.maxHpLostRatio >= 0.56 || this.hitCount >= 9) this.damageStage = 3;
-    else if (this.maxHpLostRatio >= 0.24 || this.hitCount >= 4) this.damageStage = 2;
+    // Stage progression (clean -> light -> mid -> heavy battle-worn)
+    // Tuned so high-HP bosses like Lu Bu (1920 HP) clearly show progressive battle wounds after real hits!
+    if (this.maxHpLostRatio >= 0.38 || this.hitCount >= 6) this.damageStage = 3;
+    else if (this.maxHpLostRatio >= 0.15 || this.hitCount >= 3) this.damageStage = 2;
     else this.damageStage = 1;
 
     // 1. Add real localized 3D impact spot to armor / cloth / lining uniform buffer
@@ -633,29 +664,37 @@ if (hdBlood > 0.02 && uHdMatKind < 0.5) {
     const targetAmb = Math.min(0.58, this.maxHpLostRatio * 0.48 + Math.min(0.16, this.hitCount * 0.018));
     this.ambientUniform.value = Math.max(this.ambientUniform.value, targetAmb);
 
-    // 2. Restrained progressive facial marks (HARD CAP: max 5 small localized marks total!)
+    // 2. Crisp, readable, localized progressive facial blood marks (eyes/brows/nostrils/center lips stay 100% clear!)
     const maxMarksForStage =
-      this.damageStage === 3 ? 5 : this.damageStage === 2 ? 3 : 1;
+      this.damageStage === 3 ? this.slotOrder.length : this.damageStage === 2 ? 4 : 2;
 
-    // Don't immediately splash the face on every tiny body poke — make it feel earned & natural!
     const shouldAddFaceMark =
       this.paintedSlots.size < maxMarksForStage &&
       (opts.zone === 'helm' ||
         opts.brokeZone ||
-        (this.damageStage === 1 && this.paintedSlots.size === 0 && (this.hitCount >= 2 || sev >= 0.45)) ||
-        (this.damageStage === 2 && this.paintedSlots.size < 2 && this.rng() < 0.62) ||
-        (this.damageStage === 2 && this.paintedSlots.size < 3 && (sev > 0.55 || this.rng() < 0.35)) ||
-        (this.damageStage === 3 && this.rng() < 0.68));
+        this.paintedSlots.size === 0 ||
+        (this.damageStage === 1 && this.hitCount >= 2) ||
+        (this.damageStage === 2 && (this.paintedSlots.size < 3 || sev >= 0.28 || this.rng() < 0.72)) ||
+        (this.damageStage === 3 && (sev >= 0.22 || this.rng() < 0.82)));
 
     if (shouldAddFaceMark) {
       const preferred: FaceMarkSlot[] =
         opts.zone === 'helm'
-          ? ['forehead_graze', 'brow_nick', 'nose_bridge', ...this.slotOrder]
+          ? ['brow_nick', 'forehead_graze', 'nose_bridge', ...this.slotOrder]
           : this.slotOrder;
       for (const slot of preferred) {
         if (!this.paintedSlots.has(slot)) {
-          this.paintFaceMark(slot, THREE.MathUtils.clamp(0.45 + sev * 0.45, 0.38, 0.92));
+          this.paintFaceMark(slot, THREE.MathUtils.clamp(0.72 + sev * 0.28, 0.70, 1.0));
           break;
+        }
+      }
+      // Heavy critical / armor break / high-damage ougi splash can leave a companion second mark immediately
+      if ((opts.brokeZone || sev >= 0.78) && this.paintedSlots.size < maxMarksForStage) {
+        for (const slot of this.slotOrder) {
+          if (!this.paintedSlots.has(slot)) {
+            this.paintFaceMark(slot, 0.90);
+            break;
+          }
         }
       }
     }
@@ -674,10 +713,10 @@ if (hdBlood > 0.02 && uHdMatKind < 0.5) {
     } else if (zone === 'lPauldron') {
       this.addBodySpot(0.22, 0.39, 0.05, 6 + 0.44);
     } else if (zone === 'helm') {
-      // One crisp forehead or brow graze when a helmet is cleaved off
-      for (const s of ['forehead_graze', 'brow_nick'] as FaceMarkSlot[]) {
-        if (!this.paintedSlots.has(s) && this.paintedSlots.size < 5) {
-          this.paintFaceMark(s, 0.78);
+      // Crisp crimson forehead/brow split trickle when a helmet is cleaved off
+      for (const s of ['brow_nick', 'forehead_graze', 'nose_bridge'] as FaceMarkSlot[]) {
+        if (!this.paintedSlots.has(s) && this.paintedSlots.size < this.slotOrder.length) {
+          this.paintFaceMark(s, 0.96);
           break;
         }
       }
@@ -752,18 +791,19 @@ if (hdBlood > 0.02 && uHdMatKind < 0.5) {
     const H = ax.canvas.height;
     const rng = this.rng;
     const side = this.slotSides[slot];
-    const alphaMul = THREE.MathUtils.clamp(intensity, 0.35, 0.90);
+    const alphaMul = THREE.MathUtils.clamp(intensity, 0.68, 1.0);
 
-    const drawScuff = (u: number, v: number, rxU: number, ryV: number, a: number, rgb = [58, 34, 24]) => {
+    // Subtle translucent crimson blood-smear halo (NEVER muddy brown dirt!)
+    const drawSmear = (u: number, v: number, rxU: number, ryV: number, a: number) => {
       if (!this.isSafeFaceUV(u, v)) return;
       ax.save();
       ax.translate(u * W, v * H);
-      ax.rotate((rng() - 0.5) * 0.9);
+      ax.rotate((rng() - 0.5) * 0.75);
       ax.scale(1, ryV / Math.max(0.001, rxU));
       const g = ax.createRadialGradient(0, 0, 0, 0, 0, rxU * W);
-      g.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`);
-      g.addColorStop(0.6, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a * 0.45})`);
-      g.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+      g.addColorStop(0, `rgba(118,6,12,${a})`);
+      g.addColorStop(0.58, `rgba(136,8,15,${a * 0.46})`);
+      g.addColorStop(1, 'rgba(136,8,15,0)');
       ax.fillStyle = g;
       ax.beginPath();
       ax.arc(0, 0, rxU * W, 0, Math.PI * 2);
@@ -773,51 +813,66 @@ if (hdBlood > 0.02 && uHdMatKind < 0.5) {
 
     const drawSpeck = (u: number, v: number, rU: number, a: number, elongateY = 1.0) => {
       if (!this.isSafeFaceUV(u, v)) return;
-      const rPx = Math.max(0.8, rU * W);
+      const rPx = Math.max(1.5, rU * W);
       ax.save();
       ax.translate(u * W, v * H);
-      ax.rotate((rng() - 0.5) * 0.8);
+      ax.rotate((rng() - 0.5) * 0.55);
       ax.scale(1, elongateY);
-      // Soft dark brownish-crimson rim
-      ax.fillStyle = `rgba(98,18,18,${a * 0.58})`;
+      // Vivid deep arterial crimson wet edge
+      ax.fillStyle = `rgba(146,7,14,${a * 0.84})`;
       ax.beginPath();
-      ax.arc(0, 0, rPx * 1.25, 0, Math.PI * 2);
+      ax.arc(0, 0, rPx * 1.18, 0, Math.PI * 2);
       ax.fill();
-      // Deep venous crimson core
-      ax.fillStyle = `rgba(68,9,11,${a * 0.92})`;
+      // Deep glistening oxblood-crimson blood body
+      ax.fillStyle = `rgba(88,3,8,${a * 0.96})`;
       ax.beginPath();
-      ax.arc(0, 0, rPx * 0.78, 0, Math.PI * 2);
+      ax.arc(0, 0, rPx * 0.76, 0, Math.PI * 2);
       ax.fill();
+      // Tiny wet liquid specular highlight dot inside larger drops!
+      if (rPx >= 2.2) {
+        ax.fillStyle = `rgba(255,190,194,${a * 0.42})`;
+        ax.beginPath();
+        ax.arc(-rPx * 0.24, -rPx * 0.28, rPx * 0.18, 0, Math.PI * 2);
+        ax.fill();
+      }
       ax.restore();
 
-      // Subtle glossy wet sheen in roughness map
-      rx.fillStyle = `rgba(48,48,48,${a * 0.72})`;
+      // Mirror-wet glossy sheen in roughness map
+      rx.fillStyle = `rgba(22,22,22,${a * 0.90})`;
       rx.beginPath();
-      rx.arc(u * W, v * H, rPx * 1.1, 0, Math.PI * 2);
+      rx.arc(u * W, v * H, rPx * 1.2, 0, Math.PI * 2);
       rx.fill();
     };
 
     const drawTrickle = (u0: number, v0: number, lenV: number, driftU: number, widthPx: number, a: number) => {
-      const steps = 10;
+      const steps = 12;
       let cu = u0;
       let cv = v0;
       ax.save();
       ax.lineCap = 'round';
       for (let i = 0; i < steps; i++) {
         const t = i / steps;
-        const nu = cu + (driftU / steps) + (rng() - 0.5) * 0.0022;
+        const nu = cu + (driftU / steps) + (rng() - 0.5) * 0.0024;
         const nv = cv + lenV / steps;
         if (!this.isSafeFaceUV(nu, nv)) break;
-        const w = Math.max(0.7, widthPx * (1 - t * 0.58));
-        ax.strokeStyle = `rgba(82,11,13,${a * (0.88 - t * 0.38)})`;
-        ax.lineWidth = w;
+        const w = Math.max(1.4, widthPx * (1 - t * 0.48));
+        // Vivid deep arterial outer rim
+        ax.strokeStyle = `rgba(146,7,14,${a * (0.86 - t * 0.24)})`;
+        ax.lineWidth = w * 1.32;
+        ax.beginPath();
+        ax.moveTo(cu * W, cv * H);
+        ax.lineTo(nu * W, nv * H);
+        ax.stroke();
+        // Rich liquid oxblood-crimson core
+        ax.strokeStyle = `rgba(82,3,8,${a * (0.96 - t * 0.22)})`;
+        ax.lineWidth = w * 0.74;
         ax.beginPath();
         ax.moveTo(cu * W, cv * H);
         ax.lineTo(nu * W, nv * H);
         ax.stroke();
 
-        rx.strokeStyle = `rgba(52,52,52,${a * 0.65})`;
-        rx.lineWidth = w * 1.1;
+        rx.strokeStyle = `rgba(20,20,20,${a * 0.88})`;
+        rx.lineWidth = w * 1.3;
         rx.beginPath();
         rx.moveTo(cu * W, cv * H);
         rx.lineTo(nu * W, nv * H);
@@ -825,93 +880,110 @@ if (hdBlood > 0.02 && uHdMatKind < 0.5) {
         cu = nu;
         cv = nv;
       }
-      // Tiny terminal bead at end of trickle
+      // Glossy pooled tear-bead at bottom of every blood trickle!
       if (this.isSafeFaceUV(cu, cv)) {
-        drawSpeck(cu, cv, widthPx / (W * 1.65), a * 0.75, 1.25);
+        drawSpeck(cu, cv, Math.max(0.0046, widthPx / (W * 1.15)), a * 0.94, 1.35);
       }
       ax.restore();
     };
 
     const drawFineCut = (u0: number, v0: number, u1: number, v1: number, wPx: number, a: number) => {
       if (!this.isSafeFaceUV((u0 + u1) * 0.5, (v0 + v1) * 0.5)) return;
+      const mx = ((u0 + u1) * 0.5 + (rng() - 0.5) * 0.004) * W;
+      const my = ((v0 + v1) * 0.5 + (rng() - 0.5) * 0.003) * H;
       ax.save();
       ax.lineCap = 'round';
-      // Faint flushed bruise edge
-      ax.strokeStyle = `rgba(116,28,24,${a * 0.34})`;
-      ax.lineWidth = wPx * 2.4;
+      // Vivid bright arterial bleed halo around cut
+      ax.strokeStyle = `rgba(182,14,24,${a * 0.52})`;
+      ax.lineWidth = wPx * 2.15;
       ax.beginPath();
       ax.moveTo(u0 * W, v0 * H);
-      ax.quadraticCurveTo(((u0 + u1) * 0.5 + (rng() - 0.5) * 0.004) * W, ((v0 + v1) * 0.5 + (rng() - 0.5) * 0.003) * H, u1 * W, v1 * H);
+      ax.quadraticCurveTo(mx, my, u1 * W, v1 * H);
       ax.stroke();
-      // Crisp thin dark blood cut line
-      ax.strokeStyle = `rgba(62,7,10,${a * 0.88})`;
+      // Deep glossy crimson laceration core
+      ax.strokeStyle = `rgba(98,3,10,${a * 0.96})`;
       ax.lineWidth = wPx;
       ax.stroke();
       ax.restore();
+
+      rx.save();
+      rx.lineCap = 'round';
+      rx.strokeStyle = `rgba(22,22,22,${a * 0.86})`;
+      rx.lineWidth = wPx * 1.6;
+      rx.beginPath();
+      rx.moveTo(u0 * W, v0 * H);
+      rx.quadraticCurveTo(mx, my, u1 * W, v1 * H);
+      rx.stroke();
+      rx.restore();
     };
 
     if (slot === 'forehead_graze') {
-      // Localized upper-side forehead/temple graze BELOW helm rim & headband + thin vertical trickle!
-      const u = 0.5 + side * (0.056 + rng() * 0.036);
-      const v = 0.402 + rng() * 0.018;
-      drawScuff(u, v, 0.022, 0.013, 0.30 * alphaMul, [72, 26, 20]);
-      drawFineCut(u - 0.014, v - 0.005, u + 0.015, v + 0.006, 2.1, 0.88 * alphaMul);
-      drawTrickle(u + side * 0.006, v + 0.003, 0.048 + rng() * 0.018, side * 0.012, 2.0, 0.82 * alphaMul);
-      for (let i = 0; i < 5; i++) {
-        drawSpeck(u + (rng() - 0.5) * 0.030, v + (rng() - 0.5) * 0.020, 0.0024 + rng() * 0.0028, 0.74 * alphaMul);
+      // Positioned cleanly BELOW helmet rim (and shifted lower under Lu Bu's eagle diadem!) + bold running trickle!
+      const u = 0.5 + side * (this.hasLowDiadem ? 0.032 + rng() * 0.018 : 0.048 + rng() * 0.028);
+      const v = this.hasLowDiadem ? 0.440 + rng() * 0.008 : 0.408 + rng() * 0.014;
+      drawSmear(u, v, 0.024, 0.015, 0.44 * alphaMul);
+      drawFineCut(u - 0.018, v - 0.006, u + 0.018, v + 0.007, 3.6, 0.95 * alphaMul);
+      drawTrickle(u + side * 0.004, v + 0.004, 0.072 + rng() * 0.024, side * 0.014, 3.2, 0.92 * alphaMul);
+      for (let i = 0; i < 6; i++) {
+        drawSpeck(u + (rng() - 0.5) * 0.036, v + (rng() - 0.5) * 0.024, 0.0038 + rng() * 0.0042, 0.88 * alphaMul);
       }
     } else if (slot === 'brow_nick') {
-      // Crisp outer brow-ridge split sliding past outer temple (NEVER enters eye socket!)
-      const u = 0.5 + side * (0.088 + rng() * 0.018);
-      const v = 0.438 + rng() * 0.014;
-      drawFineCut(u - side * 0.009, v - 0.008, u + side * 0.010, v + 0.007, 2.0, 0.90 * alphaMul);
-      drawTrickle(u + side * 0.006, v + 0.004, 0.070 + rng() * 0.024, side * 0.011, 1.9, 0.80 * alphaMul);
-      drawScuff(u, v, 0.018, 0.011, 0.28 * alphaMul, [82, 24, 18]);
+      // Crisp outer brow-ridge split with long glossy crimson blood trickle running past outer eye down cheekbone!
+      const u = 0.5 + side * (this.hasLowDiadem ? 0.074 + rng() * 0.012 : 0.082 + rng() * 0.014);
+      const v = this.hasLowDiadem ? 0.464 + rng() * 0.010 : 0.446 + rng() * 0.012;
+      drawSmear(u, v + 0.004, 0.020, 0.014, 0.42 * alphaMul);
+      drawFineCut(u - side * 0.012, v - 0.009, u + side * 0.014, v + 0.009, 3.8, 0.96 * alphaMul);
+      drawTrickle(u + side * 0.005, v + 0.005, 0.118 + rng() * 0.028, -side * 0.008, 3.4, 0.94 * alphaMul);
+      drawTrickle(u - side * 0.003, v + 0.010, 0.068 + rng() * 0.018, side * 0.006, 2.3, 0.82 * alphaMul);
     } else if (slot === 'cheek_spray') {
-      // Sparse organic battle splatter on mid-outer cheekbone (keeps cheekbone light & eye clear!)
-      const u = 0.5 + side * (0.068 + rng() * 0.032);
-      const v = this.hasBeard ? 0.542 + rng() * 0.024 : 0.576 + rng() * 0.036;
-      drawScuff(u, v, 0.028, 0.016, 0.28 * alphaMul, [64, 24, 18]);
-      const count = 8 + Math.floor(rng() * 5);
+      // Bold cinematic diagonal arterial battle splatter across exposed mid cheekbone (100% visible in duels!)
+      const u = 0.5 + side * (0.056 + rng() * 0.024);
+      const v = this.hasBeard ? 0.548 + rng() * 0.018 : 0.580 + rng() * 0.028;
+      drawSmear(u, v, 0.032, 0.018, 0.46 * alphaMul);
+      drawFineCut(u - side * 0.022, v - 0.012, u + side * 0.024, v + 0.014, 3.4, 0.92 * alphaMul);
+      drawTrickle(u, v + 0.005, this.hasBeard ? 0.044 : 0.072, side * 0.006, 2.8, 0.90 * alphaMul);
+      const count = 11 + Math.floor(rng() * 5);
       for (let i = 0; i < count; i++) {
-        const ang = (rng() - 0.5) * 0.8 + (side > 0 ? 0.35 : -0.35);
-        const dist = rng() * 0.042;
+        const ang = (rng() - 0.5) * 0.9 + (side > 0 ? 0.42 : -0.42);
+        const dist = rng() * 0.046;
         drawSpeck(
           u + Math.cos(ang) * dist,
-          v + Math.sin(ang) * dist * 0.65,
-          0.0024 + rng() * 0.0044,
-          (0.60 + rng() * 0.35) * alphaMul,
+          v + Math.sin(ang) * dist * 0.72,
+          0.0040 + rng() * 0.0062,
+          (0.76 + rng() * 0.24) * alphaMul,
           1.15 + rng() * 0.95
         );
       }
     } else if (slot === 'nose_bridge') {
-      // Crisp narrow diagonal graze across the mid nasal bridge (classic martial cinema detail!)
-      const v = 0.534 + rng() * 0.022;
-      const tilt = side * 0.009;
-      drawFineCut(0.482, v - tilt, 0.518, v + tilt, 1.95, 0.86 * alphaMul);
-      drawSpeck(0.5 + side * 0.010, v + tilt * 0.5, 0.0030, 0.76 * alphaMul);
-      drawScuff(0.5, v, 0.016, 0.009, 0.24 * alphaMul, [78, 26, 20]);
+      // Iconic diagonal crimson slash-graze across the nasal bridge + trickling side droplet!
+      const v = 0.540 + rng() * 0.018;
+      const tilt = side * 0.012;
+      drawSmear(0.5, v, 0.020, 0.011, 0.42 * alphaMul);
+      drawFineCut(0.474, v - tilt, 0.526, v + tilt, 3.5, 0.95 * alphaMul);
+      drawTrickle(0.5 + side * 0.018, v + tilt * 0.7, 0.048, side * 0.010, 2.5, 0.88 * alphaMul);
+      drawSpeck(0.5 - side * 0.012, v - tilt * 0.4, 0.0048, 0.88 * alphaMul);
     } else if (slot === 'lip_corner') {
-      // Restrained thin trickle of blood from one corner of the mouth toward chin
+      // Classic martial cinema crimson blood trickle from the corner of the mouth down onto the chin!
       const u = 0.5 + side * 0.046;
       const v = 0.684;
-      drawSpeck(u, v, 0.0036, 0.86 * alphaMul, 1.2);
-      drawTrickle(u, v + 0.002, 0.052 + rng() * 0.020, side * 0.005, 1.95, 0.86 * alphaMul);
+      drawSmear(u + side * 0.004, v + 0.006, 0.016, 0.012, 0.42 * alphaMul);
+      drawSpeck(u, v, 0.0062, 0.96 * alphaMul, 1.25);
+      drawTrickle(u, v + 0.003, 0.088 + rng() * 0.022, side * 0.006, 3.4, 0.95 * alphaMul);
     } else if (slot === 'chin_scuff') {
-      // Subtle lower-chin grit scuff + tiny blood flecks
-      const u = 0.5 + side * (0.018 + rng() * 0.022);
-      const v = 0.778 + rng() * 0.020;
-      drawScuff(u, v, 0.024, 0.014, 0.30 * alphaMul, [58, 26, 20]);
-      for (let i = 0; i < 5; i++) {
-        drawSpeck(u + (rng() - 0.5) * 0.028, v + (rng() - 0.5) * 0.018, 0.0023 + rng() * 0.0030, 0.72 * alphaMul);
+      // Distinct lower-chin graze & glossy blood splatter droplets
+      const u = 0.5 + side * (0.016 + rng() * 0.020);
+      const v = 0.772 + rng() * 0.018;
+      drawSmear(u, v, 0.026, 0.016, 0.44 * alphaMul);
+      for (let i = 0; i < 7; i++) {
+        drawSpeck(u + (rng() - 0.5) * 0.034, v + (rng() - 0.5) * 0.022, 0.0038 + rng() * 0.0048, 0.88 * alphaMul);
       }
     } else {
-      // jaw_splatter: oblique dust smudge + fine side-jaw droplets (lifted to upper cheekbone on bearded generals!)
-      const u = 0.5 + side * (this.hasBeard ? 0.096 + rng() * 0.024 : 0.106 + rng() * 0.026);
-      const v = this.hasBeard ? 0.562 + rng() * 0.028 : 0.688 + rng() * 0.036;
-      drawScuff(u, v, 0.030, 0.018, 0.30 * alphaMul, [54, 24, 18]);
-      for (let i = 0; i < 7; i++) {
-        drawSpeck(u + (rng() - 0.5) * 0.038, v + (rng() - 0.5) * 0.028, 0.0024 + rng() * 0.0040, 0.68 * alphaMul, 1.35);
+      // jaw_splatter: vivid opposite-cheek/jaw arterial spray flecks (raised to upper cheekbone on bearded generals!)
+      const u = 0.5 + side * (this.hasBeard ? 0.088 + rng() * 0.018 : 0.078 + rng() * 0.022);
+      const v = this.hasBeard ? 0.562 + rng() * 0.022 : 0.656 + rng() * 0.028;
+      drawSmear(u, v, 0.032, 0.020, 0.44 * alphaMul);
+      for (let i = 0; i < 9; i++) {
+        drawSpeck(u + (rng() - 0.5) * 0.040, v + (rng() - 0.5) * 0.030, 0.0038 + rng() * 0.0056, 0.86 * alphaMul, 1.35);
       }
     }
 
