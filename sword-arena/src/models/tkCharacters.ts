@@ -89,12 +89,10 @@ const cachedHeroFaceTex = new Map<string, {
   roughnessMap: THREE.CanvasTexture;
 }>();
 
-/** Exact mandibular edge-loop V curve for `handsome_sharp` (shared 1:1 between 3D edge-loop jaw topology & 2D face texture shading). */
-function sharpJawLineV(absSx: number, cz: number): number {
-  const sideT = cz >= 0 ? Math.pow(absSx, 1.48) : 1.0;
-  const backT = cz < 0 ? THREE.MathUtils.smoothstep(-cz, 0.05, 0.72) : 0;
-  // With skullH=0.111: full rounded front chin v=0.822 (y≈-88mm) -> crisp ~22° diagonal -> gonion under ear v=0.706 (y≈-61mm) -> smoothly curves into rear nape behind ear
-  return THREE.MathUtils.lerp(0.822, 0.706, sideT) + backT * 0.018;
+/** Smooth C1 polynomial maximum — rounds off the submental plane smoothly without sharp kinks or concave undershoot. */
+function smoothMax(a: number, b: number, k: number): number {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + h * h * k * 0.25;
 }
 
 /** Paints a high-res 512x512 weathered East-Asian warrior face texture (albedo + pore/wrinkle normal) */
@@ -214,48 +212,8 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
   paintBlush(0.654, 0.635, 0.064, 0.095, cheekShadowA, [48, 30, 22]);
   paintBlush(0.34, 0.40, 0.052, 0.052, isSharp ? 0.10 : 0.24, [48, 30, 22]); // left temple
   paintBlush(0.66, 0.40, 0.052, 0.052, isSharp ? 0.10 : 0.24, [48, 30, 22]); // right temple
-  paintBlush(0.50, isSharp ? 0.878 : 0.895, 0.25, 0.068, isSharp ? 0.14 : 0.38, [38, 22, 16]);
-  paintBlush(0.50, 0.728, 0.030, 0.0085, isSharp ? 0.10 : 0.24, [48, 28, 22]); // subtle labiomental dip
-  if (isSharp) {
-    // Soft translucent warm submental AO strictly inside the flat underside plane (starts at jv+0.024 so physical PBR normals sculpt a clean flesh-toned jaw edge with ZERO dark band!)
-    ax.save();
-    ax.beginPath();
-    for (let i = 0; i <= 96; i++) {
-      const u = i / 96;
-      const th = (u - 0.5) * Math.PI * 2;
-      const jv = sharpJawLineV(Math.abs(Math.sin(th)), Math.cos(th));
-      const px = u * W;
-      const py = (jv + 0.024) * H;
-      if (i === 0) ax.moveTo(px, py);
-      else ax.lineTo(px, py);
-    }
-    ax.lineTo(W, H);
-    ax.lineTo(0, H);
-    ax.closePath();
-    const subGrad = ax.createLinearGradient(0, H * 0.72, 0, H * 0.96);
-    subGrad.addColorStop(0, 'rgba(116, 68, 54, 0.09)');
-    subGrad.addColorStop(0.45, 'rgba(92, 50, 38, 0.16)');
-    subGrad.addColorStop(1, 'rgba(68, 36, 26, 0.24)');
-    ax.fillStyle = subGrad;
-    ax.fill();
-
-    // Subtle crisp warm rim highlight tracing the mandibular bone from gonion straight to rounded chin
-    ax.beginPath();
-    for (let i = 0; i <= 64; i++) {
-      const u = 0.25 + (i / 64) * 0.50;
-      const th = (u - 0.5) * Math.PI * 2;
-      const jv = sharpJawLineV(Math.abs(Math.sin(th)), Math.cos(th));
-      const px = u * W;
-      const py = (jv - 0.015) * H;
-      if (i === 0) ax.moveTo(px, py);
-      else ax.lineTo(px, py);
-    }
-    ax.strokeStyle = `rgba(${hiR},${hiG},${hiB},0.22)`;
-    ax.lineWidth = 6.5;
-    ax.lineCap = 'round';
-    ax.stroke();
-    ax.restore();
-  }
+  paintBlush(0.50, isSharp ? 0.890 : 0.895, isSharp ? 0.28 : 0.25, 0.068, isSharp ? 0.14 : 0.38, [44, 26, 20]);
+  paintBlush(0.50, 0.728, 0.030, 0.0085, isSharp ? 0.06 : 0.24, [48, 28, 22]); // ultra-soft labiomental shading (no concave dent!)
 
   // Smooth tapered nose bridge height relief in normal map (no hard rectangular step edges!)
   const nGrad = hx.createLinearGradient(0.478 * W, 0, 0.522 * W, 0);
@@ -555,26 +513,24 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
   const isTitan = archetype === 'broad_titan';
 
   const segU = isSharp ? 72 : 60;
-  const segV = isSharp ? 84 : 50;
+  const segV = isSharp ? 80 : 50;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const skullH = isSharp ? 0.111 : isHawk ? 0.118 : isTitan ? 0.110 : 0.114;
-  const widthMul = isSharp ? 0.930 : isHawk ? 0.97 : isTitan ? 1.10 : 1.01;
-  // Full, solid, natural handsome young warrior proportions (DW Origins Zhao Yun & real male side profile):
-  // vertical ramus down to crisp gonion (y=-61mm) -> clean ~22° diagonal -> FULL rounded chin (y=-88mm) -> taut nearly-flat submental floor into neck!
-  const jawTaper = isSharp ? 0.180 : isHawk ? 0.20 : isTitan ? 0.08 : 0.15;
+  const skullH = isSharp ? 0.112 : isHawk ? 0.118 : isTitan ? 0.110 : 0.114;
+  const widthMul = isSharp ? 0.935 : isHawk ? 0.97 : isTitan ? 1.10 : 1.01;
+  // Smooth, natural, solid young warrior skull (no hard jawRow knife cut, no concave underside scoop, no drooping sphere bulge!)
+  const jawTaper = isSharp ? 0.190 : isHawk ? 0.20 : isTitan ? 0.08 : 0.15;
   const jawFlare = isSharp ? 0.0014 : isHawk ? 0.0068 : isTitan ? 0.0110 : 0.0072;
-  const cheekOut = isSharp ? 0.0052 : isHawk ? 0.0115 : isTitan ? 0.0130 : 0.0110;
+  const cheekOut = isSharp ? 0.0048 : isHawk ? 0.0115 : isTitan ? 0.0130 : 0.0110;
   const cheekHollow = isSharp ? 0.0 : isHawk ? 0.0036 : isTitan ? 0.0010 : 0.0020;
   const browHeavy = isSharp ? 0.0066 : isHawk ? 0.0145 : isTitan ? 0.0155 : 0.0125;
-  const noseLen = isSharp ? 0.0168 : isHawk ? 0.0270 : isTitan ? 0.0210 : 0.0245;
+  const noseLen = isSharp ? 0.0162 : isHawk ? 0.0270 : isTitan ? 0.0210 : 0.0245;
   const noseBaseW = isSharp ? 0.0044 : isHawk ? 0.0080 : isTitan ? 0.0122 : 0.0092;
-  const chinJut = isSharp ? 0.0052 : isHawk ? 0.0146 : isTitan ? 0.0148 : 0.0138;
-  const jawLift = isSharp ? 0.0048 : isHawk ? 0.0134 : isTitan ? 0.0128 : 0.0124;
+  const chinJut = isSharp ? 0.0032 : isHawk ? 0.0146 : isTitan ? 0.0148 : 0.0138;
+  const jawLift = isSharp ? 0.0046 : isHawk ? 0.0134 : isTitan ? 0.0128 : 0.0124;
 
-  // Evaluate upper/anterior face point at exact (u, v) — used directly above sharpJawLineV AND at v=jv for seamless mandibular bevel!
   const evalVertex = (u: number, v: number): [number, number, number] => {
     const phi = v * Math.PI;
     const sinP = Math.sin(phi);
@@ -583,9 +539,9 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
     const baseY = cosP * skullH + 0.006;
     const jawFactor = THREE.MathUtils.smoothstep(v, isSharp ? 0.54 : 0.56, 0.88);
     const chinV = THREE.MathUtils.smoothstep(v, isSharp ? 0.74 : 0.72, 0.96);
-    const baseW = 0.081 * widthMul * sinP * (1.0 - jawFactor * jawTaper - chinV * (isSharp ? 0.155 : isHawk ? 0.20 : isTitan ? 0.12 : 0.17));
+    const baseW = 0.081 * widthMul * sinP * (1.0 - jawFactor * jawTaper - chinV * (isSharp ? 0.17 : isHawk ? 0.20 : isTitan ? 0.12 : 0.17));
     const baseD = (isSharp ? 0.094 : 0.095) * sinP * (1.0 - jawFactor * (isSharp ? 0.0 : 0.03));
-    const faceForward = THREE.MathUtils.smoothstep(v, isSharp ? 0.36 : 0.48, isSharp ? 0.54 : 0.67) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.82 : 0.78, isSharp ? 0.95 : 0.94));
+    const faceForward = THREE.MathUtils.smoothstep(v, isSharp ? 0.35 : 0.48, isSharp ? 0.54 : 0.67) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.82 : 0.78, isSharp ? 0.96 : 0.94));
 
     const theta = (u - 0.5) * Math.PI * 2;
     const sx = Math.sin(theta);
@@ -594,50 +550,37 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
 
     const midBand = THREE.MathUtils.smoothstep(v, 0.24, isSharp ? 0.38 : 0.40) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.54 : 0.64, isSharp ? 0.68 : 0.82));
     const sqFactor = cz > 0 ? THREE.MathUtils.smoothstep(cz, 0.05, 0.52) * midBand : 0;
-    const planarSx = Math.sign(sx) * THREE.MathUtils.lerp(absSx, Math.pow(absSx, isSharp ? 0.92 : 0.90), sqFactor * (isSharp ? 0.30 : 0.40));
-    const planarCz = cz > 0 ? THREE.MathUtils.lerp(cz, Math.pow(cz, 0.90), sqFactor * 0.32) : cz;
+    const planarSx = Math.sign(sx) * THREE.MathUtils.lerp(absSx, Math.pow(absSx, isSharp ? 0.92 : 0.90), sqFactor * (isSharp ? 0.28 : 0.40));
+    const planarCz = cz > 0 ? THREE.MathUtils.lerp(cz, Math.pow(cz, 0.90), sqFactor * (isSharp ? 0.30 : 0.32)) : cz;
 
     let x = planarSx * baseW;
     let y = baseY;
     let z = planarCz * baseD;
 
     if (isSharp && absSx > 0.76 && cz > -0.20 && v > 0.28 && v < 0.72) {
-      x -= Math.sign(x) * THREE.MathUtils.smoothstep(absSx, 0.76, 0.98) * 0.0022;
+      x -= Math.sign(x) * THREE.MathUtils.smoothstep(absSx, 0.76, 0.98) * 0.0020;
     } else if (!isSharp && absSx > 0.76 && cz > -0.25 && v > 0.28 && v < 0.78) {
       const sideFlat = THREE.MathUtils.smoothstep(absSx, 0.76, 0.96);
       x -= Math.sign(x) * sideFlat * (isTitan ? 0.0020 : 0.0036);
     }
 
-    // Smoothly tuck rear occiput behind the ear into the back of the neck (eliminates flat floating shelf behind ear!)
-    if (isSharp && cz < -0.02 && v > 0.56) {
-      const napePull = THREE.MathUtils.smoothstep(-cz, 0.02, 0.62) * THREE.MathUtils.smoothstep(v, 0.56, 0.724);
-      x *= THREE.MathUtils.lerp(1.0, 0.76, napePull);
-      z = THREE.MathUtils.lerp(z, -0.068, napePull * 0.42);
+    // Smoothly curve rear occiput behind the ear into the back of the neck (no sharp horizontal shelf!)
+    if (isSharp && cz < -0.05 && v > 0.58) {
+      const napeT = THREE.MathUtils.smoothstep(-cz, 0.05, 0.68) * THREE.MathUtils.smoothstep(v, 0.58, 0.84);
+      x *= THREE.MathUtils.lerp(1.0, 0.80, napeT);
+      z = THREE.MathUtils.lerp(z, -0.064, napeT * 0.38);
     }
 
     if (isSharp && v > 0.48 && cz > -0.20) {
-      const sideT = cz >= 0 ? Math.pow(absSx, 1.48) : 1.0;
-      const backT = cz < 0 ? THREE.MathUtils.smoothstep(-cz, 0, 0.45) : 0;
-      const jv = sharpJawLineV(absSx, cz);
-      // Full youthful mid-face & oral support (never sunken!)
-      const midSupp = THREE.MathUtils.smoothstep(v, 0.48, 0.63) * (1.0 - THREE.MathUtils.smoothstep(v, 0.78, 0.90)) * Math.pow(Math.max(0, cz), 0.76);
-      // Solid full-height mandible body that smoothly curves around the lower chin arc (no boxy lower edge!)
-      const chinBotRound = 1.0 - THREE.MathUtils.smoothstep(v, jv - 0.048, jv) * THREE.MathUtils.lerp(0.14, 0.06, sideT);
-      const jawDepthCounter = THREE.MathUtils.smoothstep(v, 0.62, jv - 0.012) * chinBotRound * Math.pow(Math.max(0, cz), 1.24);
-      const chinCenter = THREE.MathUtils.smoothstep(v, 0.71, jv) * Math.pow(Math.max(0, cz), 5.2);
-      // Clean mandibular border line from gonion angle straight down-forward to full rounded chin
-      const mandEdge = planeRidge(v, jv - 0.014, 0.052, 1.35) * THREE.MathUtils.smoothstep(cz, -0.10, 0.42) * (1 - backT);
-      // Subtle crisp youthful gonion corner right below earlobe (~53mm half-width — slender, NOT wide masseter!)
-      const gonion = planeRidge(absSx, 0.94, 0.18, 1.40) * planeRidge(v, 0.706, 0.046, 1.35) * THREE.MathUtils.smoothstep(cz, -0.10, 0.28);
-      // Smooth healthy youthful cheek fullness flanking mouth
-      const cheekFull =
-        THREE.MathUtils.smoothstep(v, 0.50, 0.66) *
-        (1.0 - THREE.MathUtils.smoothstep(v, 0.76, 0.87)) *
-        THREE.MathUtils.smoothstep(absSx, 0.14, 0.44) *
-        (1.0 - THREE.MathUtils.smoothstep(absSx, 0.68, 0.92)) *
-        THREE.MathUtils.smoothstep(cz, 0.06, 0.76);
-      z += midSupp * 0.0044 + jawDepthCounter * 0.0185 + chinCenter * 0.0072 + mandEdge * (0.0030 * (1 - sideT * 0.40)) + cheekFull * 0.0032;
-      x += Math.sign(x) * (gonion * 0.0028 + mandEdge * sideT * (1 - backT) * 0.0018);
+      const backT = cz < 0 ? THREE.MathUtils.smoothstep(-cz, 0, 0.40) : 0;
+      // Uniform smooth vertical facial support counteracting sphere falloff from nose base to rounded chin (strictly convex!)
+      const maxillaFill = THREE.MathUtils.smoothstep(v, 0.48, 0.65) * (1.0 - THREE.MathUtils.smoothstep(v, 0.75, 0.88)) * Math.pow(Math.max(0, cz), 0.95);
+      const falloffFill = THREE.MathUtils.smoothstep(v, 0.60, 0.81) * (1.0 - THREE.MathUtils.smoothstep(v, 0.82, 0.95)) * Math.pow(Math.max(0, cz), 1.18);
+      const chinFull = THREE.MathUtils.smoothstep(v, 0.69, 0.80) * (1.0 - THREE.MathUtils.smoothstep(v, 0.81, 0.92)) * Math.pow(Math.max(0, cz), 2.1);
+      // Subtle slender youthful jaw angle right under earlobe (NO wide masseter!)
+      const gonion = planeRidge(absSx, 0.93, 0.20, 1.35) * planeRidge(v, 0.715, 0.065, 1.35) * THREE.MathUtils.smoothstep(cz, -0.10, 0.32);
+      z += maxillaFill * 0.0052 + falloffFill * 0.0195 + chinFull * 0.0050;
+      x += Math.sign(x) * gonion * 0.0024 * (1 - backT);
     } else if (!isSharp && v > 0.60 && v < 0.90 && cz > -0.24) {
       const jCorner = planeRidge(absSx, 0.76, 0.24, 1.30) * planeRidge(v, 0.705, 0.088, 1.35);
       x += Math.sign(x) * jCorner * jawFlare;
@@ -687,9 +630,9 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
         const proj = (0.24 + 0.76 * Math.pow(noseT, isSharp ? 0.82 : 0.78)) * noseLen + hump;
         d += Math.pow(ridgeX, isSharp ? 1.28 : 1.18) * ridgeProfile * proj;
       }
-      d -= (isSharp ? 0.0022 : 0.0040) * planeRidge(y, isSharp ? -0.0345 : -0.0375, isSharp ? 0.0048 : 0.0048, 1.25) * planeRidge(ax, 0, isSharp ? 0.013 : 0.015, 1.15);
+      d -= (isSharp ? 0.0012 : 0.0040) * planeRidge(y, isSharp ? -0.0345 : -0.0375, 0.0048, 1.3) * planeRidge(ax, 0, isSharp ? 0.012 : 0.015, 1.2);
       const wingX = isTitan ? 0.0175 : isSharp ? 0.0104 : 0.0148;
-      d += (isTitan ? 0.0095 : isSharp ? 0.0038 : 0.0076) *
+      d += (isTitan ? 0.0095 : isSharp ? 0.0036 : 0.0076) *
         (planeRidge(x, wingX, isSharp ? 0.0064 : 0.0082, 1.35) + planeRidge(x, -wingX, isSharp ? 0.0064 : 0.0082, 1.35)) *
         planeRidge(y, isSharp ? -0.0252 : -0.029, isSharp ? 0.0056 : 0.0065, 1.3);
 
@@ -700,8 +643,8 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
         planeRidge(y, (isSharp ? -0.013 : -0.011) + (ax - 0.035) * (isSharp ? 0.14 : 0.22), isSharp ? 0.024 : 0.0155, 1.35);
       d += cheekOut * ck;
 
-      // 5b. Full youthful convex oral barrel / maxilla support
-      d += (isSharp ? 0.0044 : 0.0040) * planeRidge(y, isSharp ? -0.049 : -0.056, isSharp ? 0.020 : 0.022, 1.35) * planeRidge(ax, 0, isSharp ? 0.033 : 0.038, 1.35);
+      // 5b. Continuous smooth oral barrel / maxilla support (no sunken dent under nose or below lower lip!)
+      d += (isSharp ? 0.0046 : 0.0040) * planeRidge(y, isSharp ? -0.052 : -0.056, isSharp ? 0.024 : 0.022, 1.35) * planeRidge(ax, 0, isSharp ? 0.034 : 0.038, 1.35);
 
       // 6. Sub-malar cheek plane
       const hollow =
@@ -709,72 +652,51 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
         planeRidge(y, isSharp ? -0.042 : -0.041, 0.018, 1.25);
       d -= cheekHollow * hollow;
 
-      // 7. Philtrum & sculpted 3D youthful lips (with segV=84, jawRow=64 fine rings, aligned 1:1 with painted mouth at v=0.680 -> y=-0.0535!)
-      d -= (isSharp ? 0.0018 : 0.0016) * planeRidge(ax, 0, isSharp ? 0.0060 : 0.0042, 1.2) * planeRidge(y, isSharp ? -0.0405 : -0.0445, isSharp ? 0.0058 : 0.0052, 1.2);
-      d += (isSharp ? 0.0064 : 0.0045) * planeRidge(y, isSharp ? -0.0472 : -0.0512, isSharp ? 0.0056 : 0.0050, 1.22) * planeRidge(ax, 0, isSharp ? 0.020 : 0.022, 1.45);
-      d -= (isSharp ? 0.0032 : 0.0036) * planeRidge(y, isSharp ? -0.0535 : -0.0562, isSharp ? 0.0035 : 0.0026, 1.15) * planeRidge(ax, 0, isSharp ? 0.019 : 0.021, 1.4);
-      d += (isSharp ? 0.0056 : 0.0042) * planeRidge(y, isSharp ? -0.0598 : -0.0616, isSharp ? 0.0056 : 0.0054, 1.22) * planeRidge(ax, 0, isSharp ? 0.018 : 0.019, 1.4);
-      d -= (isSharp ? 0.0034 : 0.0032) * planeRidge(y, isSharp ? -0.0685 : -0.0715, isSharp ? 0.0062 : 0.0048, 1.25) * planeRidge(ax, 0, isSharp ? 0.017 : 0.017, 1.32);
+      // 7. Natural, subtle, smooth 3D lips (aligned 1:1 with painted mouth at v=0.680 -> y=-0.0540; strictly convex, zero deep notch/cave-in!)
+      d -= (isSharp ? 0.0006 : 0.0016) * planeRidge(ax, 0, isSharp ? 0.0055 : 0.0042, 1.2) * planeRidge(y, isSharp ? -0.041 : -0.0445, isSharp ? 0.0055 : 0.0052, 1.2);
+      d += (isSharp ? 0.0038 : 0.0045) * planeRidge(y, isSharp ? -0.0480 : -0.0512, isSharp ? 0.0058 : 0.0050, 1.25) * planeRidge(ax, 0, isSharp ? 0.019 : 0.022, 1.45);
+      d -= (isSharp ? 0.0015 : 0.0036) * planeRidge(y, isSharp ? -0.0540 : -0.0562, isSharp ? 0.0034 : 0.0026, 1.20) * planeRidge(ax, 0, isSharp ? 0.018 : 0.021, 1.4);
+      d += (isSharp ? 0.0032 : 0.0042) * planeRidge(y, isSharp ? -0.0600 : -0.0616, isSharp ? 0.0058 : 0.0054, 1.25) * planeRidge(ax, 0, isSharp ? 0.017 : 0.019, 1.4);
+      d -= (isSharp ? 0.0009 : 0.0032) * planeRidge(y, isSharp ? -0.0680 : -0.0715, isSharp ? 0.0060 : 0.0048, 1.30) * planeRidge(ax, 0, isSharp ? 0.016 : 0.017, 1.35);
 
-      // 8. FULL, solid, gently rounded masculine chin pad (~2.3mm behind lower lip, real vertical height y=-0.074..-0.088!)
-      const chinW = isSharp ? 0.0185 : isHawk ? 0.019 : isTitan ? 0.026 : 0.021;
-      const chinY = isSharp ? -0.0792 : -0.080;
-      d += chinJut * planeRidge(ax, 0, chinW * 1.28, 1.38) * planeRidge(y, chinY, isSharp ? 0.0128 : 0.0150, 1.22);
+      // 8. Full, natural, softly rounded chin pad (strictly convex, zero protruding spike, zero concave notch above!)
+      const chinW = isSharp ? 0.0180 : isHawk ? 0.019 : isTitan ? 0.026 : 0.021;
+      const chinY = isSharp ? -0.0775 : -0.080;
+      d += chinJut * planeRidge(ax, 0, chinW * 1.28, 1.38) * planeRidge(y, chinY, isSharp ? 0.0155 : 0.0150, 1.25);
 
       // 9. Recessed temporal hollows
-      d -= 0.0055 * planeRidge(ax, 0.066, 0.014, 1.25) * planeRidge(y, 0.037, 0.020, 1.2);
+      d -= (isSharp ? 0.0050 : 0.0055) * planeRidge(ax, 0.066, 0.014, 1.25) * planeRidge(y, 0.037, 0.020, 1.2);
 
       z += d * frontMask;
+    }
+
+    // Single global C1-smooth submental floor (`smoothMax`) for `handsome_sharp`:
+    // watertight smooth bottom pole, flat taut horizontal underside (chin -87mm -> throat -86mm, ZERO drooping bulge & ZERO concave hollow scoop!),
+    // clean ~19° diagonal jawline along the sides (under-ear gonion -65mm -> chin -87mm) rounded with a natural ~12mm bone fillet!
+    if (isSharp && v > 0.58) {
+      const zFront = THREE.MathUtils.smoothstep(z, -0.005, 0.088);
+      const zBack = THREE.MathUtils.smoothstep(-z, 0.005, 0.065);
+      const xSide = THREE.MathUtils.smoothstep(Math.abs(x), 0.010, 0.054);
+      const centerY = THREE.MathUtils.lerp(-0.0840, -0.0885, zFront);
+      const sideY = THREE.MathUtils.lerp(-0.0650, -0.0880, Math.pow(zFront, 0.90));
+      let floorY = THREE.MathUtils.lerp(centerY, sideY, Math.pow(xSide, 1.45) * (1.0 - zFront * 0.55));
+      floorY = THREE.MathUtils.lerp(floorY, -0.072, zBack * 0.85);
+      y = smoothMax(y, floorY, THREE.MathUtils.lerp(0.0125, 0.0105, xSide));
+      if (v > 0.86) {
+        const poleT = THREE.MathUtils.smoothstep(v, 0.86, 1.0);
+        z = THREE.MathUtils.lerp(z, -0.018, poleT * 0.85);
+      }
     }
     return [x, y, z];
   };
 
-  // For handsome_sharp, pack 64 fine rings down to exact mandibular rim sharpJawLineV(u) (iv=64/84, ~3.4mm spacing across lips/chin!)
-  const jawRow = 64;
   for (let iv = 0; iv <= segV; iv++) {
+    const v = iv / segV;
     for (let iu = 0; iu <= segU; iu++) {
       const u = iu / segU; // 0.5 = dead center front (+Z)
-      if (!isSharp) {
-        const v = iv / segV;
-        const [x, y, z] = evalVertex(u, v);
-        positions.push(x, y, z);
-        uvs.push(u, 1 - v);
-        continue;
-      }
-
-      const theta = (u - 0.5) * Math.PI * 2;
-      const sx = Math.sin(theta);
-      const cz = Math.cos(theta);
-      const absSx = Math.abs(sx);
-      const sideT = cz >= 0 ? Math.pow(absSx, 1.48) : 1.0;
-      const backT = cz < 0 ? THREE.MathUtils.smoothstep(-cz, 0.05, 0.65) : 0;
-      const jv = sharpJawLineV(absSx, cz);
-
-      if (iv <= jawRow) {
-        const s = iv / jawRow;
-        const v = Math.min((0.86 * s + 0.14 * Math.sqrt(s)) * jv, jv);
-        const [x, y, z] = evalVertex(u, v);
-        positions.push(x, y, z);
-        uvs.push(u, 1 - v);
-      } else {
-        // Real human submental floor: subtle 1.4mm smooth tangent roll (NO dark hanging sausage!), taut nearly-flat floor into throat, rear nape tucked seamlessly into back of neck!
-        const t = (iv - jawRow) / (segV - jawRow); // 0 at mandibular rim -> 1 inside neck axis
-        const v = THREE.MathUtils.lerp(jv, 1.0, t);
-        const [rx, ry, rz] = evalVertex(u, jv);
-        const rollArc = Math.sin(Math.min(1, t / 0.24) * Math.PI * 0.5) * (1 - THREE.MathUtils.smoothstep(t, 0.14, 0.36));
-        const rollDip = -rollArc * THREE.MathUtils.lerp(0.0014, 0.0008, sideT) * (1 - backT * 0.85);
-        const frontSideThroatY = THREE.MathUtils.lerp(-0.0795, -0.056, sideT);
-        const throatY = THREE.MathUtils.lerp(frontSideThroatY, -0.070, backT);
-        const riseT = THREE.MathUtils.smoothstep(t, 0.12, 0.92);
-        const y = THREE.MathUtils.lerp(ry, throatY, riseT) + rollDip;
-        const tuckXZ = t < 0.22
-          ? Math.pow(t / 0.22, 1.80) * 0.12
-          : THREE.MathUtils.lerp(0.12, 1.0, Math.pow((t - 0.22) / 0.78, 0.86));
-        const x = THREE.MathUtils.lerp(rx, 0, tuckXZ);
-        const z = THREE.MathUtils.lerp(rz, -0.020, tuckXZ);
-        positions.push(x, y, z);
-        uvs.push(u, 1 - v);
-      }
+      const [x, y, z] = evalVertex(u, v);
+      positions.push(x, y, z);
+      uvs.push(u, 1 - v);
     }
   }
 
