@@ -680,31 +680,127 @@ html, body, #app {
 .tug-foe { background: linear-gradient(90deg, #d13b2d, #7c1810); transition: width 0.25s; }
 .posture-tag { font-size: 9px; color: var(--ink-muted); margin-top: 2px; letter-spacing: 0.06em; }
 
-/* Boss duel strip */
+/* Auto-declutter top HUD during officer duel on desktop & mobile so enemy head/crown stays 100% unobstructed! */
+body.has-boss-bar .hud-top { top: 8px; gap: 4px; }
+body.has-boss-bar .hud-battle-bar { padding: 3px 12px; gap: 10px; opacity: 0.78; transform: scale(0.88); transform-origin: top center; }
+body.has-boss-bar .hud-battle-bar .posture-tag { display: none; }
+body.has-boss-bar #hud-siege-strip,
+body.has-boss-bar #hud-obj-compass { display: none !important; }
+
+/* Minimalist frameless Wukong / Sekiro ink-and-gold Boss vitality bar (zero bulky opaque card blocking enemy!) */
 .boss-card {
-  width: 390px;
-  background: rgba(16, 10, 9, 0.84);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(212, 160, 74, 0.55);
-  border-radius: 3px;
-  padding: 6px 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+  width: min(440px, 68vw);
+  background: linear-gradient(90deg, rgba(10, 8, 7, 0) 0%, rgba(10, 8, 7, 0.42) 18%, rgba(10, 8, 7, 0.42) 82%, rgba(10, 8, 7, 0) 100%);
+  border: none;
+  border-radius: 0;
+  padding: 2px 18px 4px;
+  box-shadow: none;
 }
-.boss-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 13px; font-weight: 700; }
-.boss-name-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.boss-epithet { font-size: 10px; color: var(--bronze); font-weight: 400; }
-.boss-dist { font-size: 10px; color: var(--ink-muted); margin-left: 6px; padding-left: 4px; white-space: nowrap; flex-shrink: 0; }
-.armor-diamonds { display: flex; gap: 3px; flex-shrink: 0; }
+.boss-card .cinnabar-seal.xs { display: none; }
+.boss-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f7ebd0;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92), 0 0 14px rgba(0, 0, 0, 0.65);
+}
+.boss-name-wrap { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.boss-epithet { font-size: 10px; color: rgba(224, 189, 122, 0.76); font-weight: 400; letter-spacing: 0.08em; }
+.boss-dist {
+  font-size: 10px;
+  color: rgba(218, 202, 172, 0.72);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  margin-left: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* 4 tiny refined diamond armor pips instead of noisy lettered boxes */
+.armor-diamonds { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
 .az-pip {
-  font-size: 9px; width: 17px; height: 17px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--bronze); background: rgba(197, 155, 82, 0.22); color: #f6e6c4; border-radius: 1px;
+  font-size: 0;
+  width: 6px;
+  height: 6px;
+  display: inline-block;
+  transform: rotate(45deg);
+  border: 1px solid rgba(235, 198, 122, 0.92);
+  background: rgba(235, 198, 122, 0.72);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+  border-radius: 0;
+  transition: opacity 0.2s, background 0.2s, border-color 0.2s;
 }
-.az-pip.broken { border-color: rgba(180,50,40,0.5); background: rgba(40,12,10,0.6); color: #755; text-decoration: line-through; }
-.boss-hp-track { height: 7px; background: rgba(255,255,255,0.1); border-radius: 1px; overflow: hidden; }
-.boss-hp-fill { height: 100%; background: linear-gradient(90deg, #981e15, #e24a38); transition: width 0.14s; }
-.boss-fort-track { height: 3px; background: rgba(255,255,255,0.08); margin-top: 2px; border-radius: 1px; overflow: hidden; }
-.boss-fort-fill { height: 100%; background: linear-gradient(90deg, #c28e34, #ffe194); transition: width 0.14s; }
-.boss-intent { font-size: 10px; color: #f7d996; text-align: center; margin-top: 3px; letter-spacing: 0.08em; }
+.az-pip.broken {
+  border-color: rgba(185, 70, 56, 0.55);
+  background: transparent;
+  opacity: 0.35;
+}
+.boss-hp-track {
+  position: relative;
+  height: 5px;
+  background: rgba(14, 10, 9, 0.72);
+  border-top: 1px solid rgba(218, 182, 112, 0.42);
+  border-bottom: 1px solid rgba(218, 182, 112, 0.26);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.72);
+  border-radius: 0;
+  overflow: visible;
+}
+.boss-hp-track::before,
+.boss-hp-track::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  background: #e5c27b;
+  transform: translateY(-50%) rotate(45deg);
+  box-shadow: 0 0 5px rgba(0, 0, 0, 0.9);
+}
+.boss-hp-track::before { left: -3px; }
+.boss-hp-track::after { right: -3px; }
+.boss-hp-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #dc4338 0%, #a41412 58%, #6d0909 100%);
+  box-shadow: 0 0 8px rgba(212, 42, 32, 0.35);
+  transition: width 0.14s ease-out;
+}
+.boss-fort-track {
+  height: 2px;
+  width: 86%;
+  margin: 2px auto 0;
+  background: rgba(12, 10, 8, 0.58);
+  border-radius: 0;
+  overflow: hidden;
+}
+.boss-fort-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #b8842e, #f8d882, #b8842e);
+  transition: width 0.14s ease-out;
+}
+.boss-horse-track {
+  height: 2px;
+  width: 64%;
+  margin: 1.5px auto 0;
+  background: rgba(12, 10, 8, 0.55);
+  overflow: hidden;
+}
+.boss-intent {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #f7d996;
+  text-align: center;
+  margin-top: 2px;
+  min-height: 0;
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  display: none;
+}
+.boss-intent.active { display: block; }
 
 .hud-alert {
   background: rgba(18, 14, 10, 0.88);
@@ -988,7 +1084,7 @@ html, body, #app {
 ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); }
 ::-webkit-scrollbar-thumb { background: var(--bronze-dim); border-radius: 2px; }
 
-/* === v9.0 Named-Officer Target-Lock Reticle (Sekiro / Wo Long style — crisp brass corners, nameplate, distance, HP/posture bars & cycle chip!) === */
+/* === v9.2 Minimal Sekiro / Elden Ring Target-Lock Pip (ZERO floating box covering the enemy character model!) === */
 .lock-diamond {
   position: fixed;
   transform: translate(-50%, -50%);
@@ -997,64 +1093,59 @@ html, body, #app {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 .ld-reticle {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 18px;
+  height: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: ldPulse 1.8s ease-in-out infinite;
+  opacity: 0.78;
+  transition: opacity 0.14s, transform 0.14s;
 }
 .ld-core {
-  width: 7px;
-  height: 7px;
-  background: #ffe8a3;
-  border: 1px solid rgba(18, 12, 6, 0.8);
+  width: 5px;
+  height: 5px;
+  background: #fff1c7;
+  border: 1px solid rgba(16, 10, 5, 0.75);
   transform: rotate(45deg);
-  box-shadow: 0 0 12px rgba(255, 224, 130, 0.95);
+  box-shadow: 0 0 8px rgba(255, 226, 142, 0.9);
   transition: background 0.12s, box-shadow 0.12s, transform 0.12s;
 }
 .ld-c {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  border-color: rgba(246, 212, 126, 0.92);
+  width: 5px;
+  height: 5px;
+  border-color: rgba(246, 214, 134, 0.55);
   border-style: solid;
   border-width: 0;
-  filter: drop-shadow(0 0 5px rgba(246, 212, 126, 0.55));
   transition: border-color 0.12s, transform 0.14s;
 }
-.ld-c.tl { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
-.ld-c.tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
-.ld-c.bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
-.ld-c.br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
-.lock-diamond.attacking .ld-c { border-color: #ff9f43; transform: scale(1.12); }
+.ld-c.tl { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; }
+.ld-c.tr { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; }
+.ld-c.bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+.ld-c.br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+.lock-diamond.attacking .ld-reticle { opacity: 0.95; }
+.lock-diamond.attacking .ld-c { border-color: #ff8e3c; transform: scale(1.18); }
+.lock-diamond.riposte-ready .ld-reticle { opacity: 1; width: 26px; height: 26px; }
 .lock-diamond.riposte-ready .ld-core {
-  background: #ff3b2e;
-  box-shadow: 0 0 18px rgba(255, 59, 46, 1);
-  transform: rotate(45deg) scale(1.45);
+  width: 8px;
+  height: 8px;
+  background: #e8261d;
+  box-shadow: 0 0 16px rgba(255, 42, 32, 1), 0 0 6px #fff;
+  transform: rotate(45deg) scale(1.3);
 }
 .lock-diamond.riposte-ready .ld-c {
+  width: 7px;
+  height: 7px;
   border-color: #ff4536;
-  filter: drop-shadow(0 0 10px rgba(255, 59, 46, 0.95));
-  transform: scale(1.22);
+  filter: drop-shadow(0 0 8px rgba(255, 50, 38, 0.95));
+  transform: scale(1.18);
 }
-@keyframes ldPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.07); }
-}
-.ld-tag {
-  min-width: 112px;
-  padding: 3px 8px 4px;
-  background: linear-gradient(180deg, rgba(20, 14, 11, 0.86), rgba(10, 7, 6, 0.78));
-  border: 1px solid rgba(218, 178, 102, 0.52);
-  border-radius: 3px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.58);
-  text-align: center;
-}
+/* Duplicate floating nameplate & mini HP card hidden so enemy model & face are NEVER obstructed (vitals shown cleanly in top bar!) */
+.ld-tag { display: none !important; }
 .lock-diamond.riposte-ready .ld-tag {
   border-color: rgba(255, 76, 58, 0.88);
   box-shadow: 0 0 16px rgba(255, 58, 42, 0.52);
@@ -4090,13 +4181,11 @@ body.mobile-mode.has-boss-bar #hud-obj-compass {
   display: none !important;
 }
 body.mobile-mode .boss-card {
-  width: min(312px, 118vw);
-  padding: 3px 9px 4px;
-  background: rgba(14, 9, 8, 0.68);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border-color: rgba(218, 168, 82, 0.58);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  width: min(330px, 124vw);
+  padding: 1px 12px 3px;
+  background: linear-gradient(90deg, rgba(10, 8, 7, 0) 0%, rgba(10, 8, 7, 0.38) 18%, rgba(10, 8, 7, 0.38) 82%, rgba(10, 8, 7, 0) 100%);
+  border: none;
+  box-shadow: none;
 }
 body.mobile-mode .boss-head {
   gap: 5px;
@@ -4117,11 +4206,11 @@ body.mobile-mode .boss-mount-tag {
   padding: 0 4px;
   font-size: 9px;
 }
-body.mobile-mode .armor-diamonds { gap: 2px; }
+body.mobile-mode .armor-diamonds { gap: 4px; }
 body.mobile-mode .az-pip {
-  width: 13px;
-  height: 13px;
-  font-size: 8px;
+  width: 5px;
+  height: 5px;
+  font-size: 0;
 }
 body.mobile-mode .boss-dist {
   font-size: 9.5px;

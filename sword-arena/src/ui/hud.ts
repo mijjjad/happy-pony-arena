@@ -1503,18 +1503,18 @@ export class ThreeKingdomsHUD {
         const pTag = el('boss-phase-tag');
         pTag.textContent =
           data.activeBoss.bossPhase === 3
-            ? '三阶·鬼神'
+            ? '鬼神'
             : data.activeBoss.bossPhase === 2
-              ? '二阶·觉醒'
-              : '一阶';
-        pTag.className = `boss-phase-tag p${data.activeBoss.bossPhase}`;
+              ? '觉醒'
+              : '';
+        pTag.className = `boss-phase-tag p${data.activeBoss.bossPhase}${data.activeBoss.bossPhase <= 1 ? ' hidden' : ''}`;
         const mTag = document.getElementById('boss-mount-tag');
         const mTrack = document.getElementById('boss-horse-track');
         const mFill = document.getElementById('boss-horse-fill');
         const bossMounted = data.activeBoss.isMounted && data.activeBoss.daisHoldY === null;
         if (mTag) {
           mTag.classList.toggle('hidden', !bossMounted);
-          if (bossMounted) mTag.textContent = `骑乘·${data.activeBoss.mountRig?.nameZh ?? '战马'}`;
+          if (bossMounted) mTag.textContent = data.activeBoss.mountRig?.nameZh ?? '骑乘';
         }
         if (mTrack && mFill) {
           mTrack.classList.toggle('hidden', !bossMounted);
@@ -1525,8 +1525,11 @@ export class ThreeKingdomsHUD {
         el('boss-dist').textContent = `${Math.round(dist)}m`;
         el('boss-hp-fill').style.width = `${(data.activeBoss.hp / data.activeBoss.maxHp) * 100}%`;
         el('boss-fort-fill').style.width = `${(data.activeBoss.fortitude / data.activeBoss.maxFortitude) * 100}%`;
-        el('boss-intent').textContent = zh ? data.activeBoss.intentZh : data.activeBoss.intentEn;
-        el('boss-intent').style.color = data.activeBoss.unblockable ? '#ff694e' : data.activeBoss.state === 'broken' ? '#62f2ab' : '#f7d996';
+        const intentEl = el('boss-intent');
+        const urgentIntent = data.activeBoss.unblockable || data.activeBoss.state === 'broken' || data.activeBoss.state === 'staggered';
+        intentEl.textContent = urgentIntent ? (zh ? data.activeBoss.intentZh : data.activeBoss.intentEn) : '';
+        intentEl.classList.toggle('active', urgentIntent);
+        intentEl.style.color = data.activeBoss.unblockable ? '#ff694e' : '#6ef2b2';
         (['helm', 'cuirass', 'lPauldron', 'rPauldron'] as const).forEach((z) => {
           el(`az-${z}`).classList.toggle('broken', data.activeBoss!.armorBroken[z]);
         });

@@ -115,7 +115,11 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
   rx.fillStyle = '#a8a8a8';
   rx.fillRect(0, 0, W, H);
 
-  // Subtle organic skin mottling (breaks up plastic CG smoothness immediately!)
+  const archetype = getFaceArchetype(profile.id);
+  const isSharp = archetype === 'handsome_sharp';
+
+  // Subtle organic skin mottling (ultra-smooth youthful complexion for handsome_sharp like DW Origins Zhao Yun!)
+  const mottleMul = isSharp ? 0.28 : 1.0;
   for (let i = 0; i < 190; i++) {
     const x = rnd(i * 3.1 + 1) * W;
     const y = rnd(i * 4.7 + 2) * H;
@@ -125,8 +129,8 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
     g.addColorStop(
       0,
       warm
-        ? `rgba(${fr},${fg},${fb},0.13)`
-        : `rgba(${Math.max(20, br - 42)},${Math.max(16, bg - 36)},${Math.max(12, bb - 30)},0.12)`
+        ? `rgba(${fr},${fg},${fb},${(0.13 * mottleMul).toFixed(3)})`
+        : `rgba(${Math.max(20, br - 42)},${Math.max(16, bg - 36)},${Math.max(12, bb - 30)},${(0.12 * mottleMul).toFixed(3)})`
     );
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ax.fillStyle = g;
@@ -151,57 +155,59 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
     ax.restore();
   };
 
-  const archetype = getFaceArchetype(profile.id);
-  const hiR = Math.min(255, br + 28);
-  const hiG = Math.min(255, bg + 22);
+  const hiR = Math.min(255, br + 26);
+  const hiG = Math.min(255, bg + 21);
   const hiB = Math.min(255, bb + 16);
 
-  // Subtle cheekbone & nose crimson/bronze vitality (Guan Yu retains iconic dignified jujube-red warmth!)
-  paintBlush(0.415, 0.56, 0.068, 0.048, 0.34);
-  paintBlush(0.585, 0.56, 0.068, 0.048, 0.34);
-  paintBlush(0.50, 0.58, 0.045, 0.065, 0.24);
+  // Subtle cheekbone & nose crimson/bronze vitality (soft healthy youthful glow on Zhao Yun; iconic jujube-red on Guan Yu!)
+  paintBlush(0.415, 0.56, 0.068, 0.048, isSharp ? 0.16 : 0.34);
+  paintBlush(0.585, 0.56, 0.068, 0.048, isSharp ? 0.16 : 0.34);
+  paintBlush(0.50, 0.58, 0.045, 0.065, isSharp ? 0.10 : 0.24);
 
-  // ASARO HARD-PLANE HIGHLIGHT FACETS (instant chiseled Total War sculpture readability!)
-  // Bright center forehead plane + smooth tapered nasal bridge highlight + upper zygomatic ridge + chin boss
-  const isSharp = archetype === 'handsome_sharp';
-  paintBlush(0.50, 0.37, 0.095, 0.042, 0.32, [hiR, hiG, hiB]);
-  paintBlush(0.50, 0.535, 0.015, 0.072, isSharp ? 0.36 : 0.32, [hiR, hiG, hiB]); // crisp tapered dorsal nose bridge
-  paintBlush(0.50, 0.598, 0.022, 0.016, isSharp ? 0.42 : 0.36, [hiR, hiG, hiB]); // proud nose tip specular plane
-  paintBlush(0.415, 0.545, 0.044, 0.018, 0.28, [hiR, hiG, hiB]); // left cheekbone highlight
-  paintBlush(0.585, 0.545, 0.044, 0.018, 0.28, [hiR, hiG, hiB]); // right cheekbone highlight
-  // Forward-projecting chiseled chin & mandibular jawline rim highlights (aligned 1:1 with sculpted 3D mandible!)
-  paintBlush(0.50, isSharp ? 0.790 : 0.782, isSharp ? 0.044 : 0.046, 0.022, isSharp ? 0.34 : 0.30, [hiR, hiG, hiB]);
+  // ASARO HARD-PLANE HIGHLIGHT FACETS (soft seamless youthful modeling on handsome_sharp!)
+  paintBlush(0.50, 0.37, 0.095, 0.042, isSharp ? 0.24 : 0.32, [hiR, hiG, hiB]);
+  paintBlush(0.50, 0.535, 0.014, 0.068, isSharp ? 0.28 : 0.32, [hiR, hiG, hiB]); // sleek dorsal nose bridge
+  paintBlush(0.50, 0.594, 0.020, 0.015, isSharp ? 0.30 : 0.36, [hiR, hiG, hiB]); // refined nose tip
+  paintBlush(0.415, 0.555, 0.052, 0.028, isSharp ? 0.20 : 0.28, [hiR, hiG, hiB]); // smooth youthful cheeks
+  paintBlush(0.585, 0.555, 0.052, 0.028, isSharp ? 0.20 : 0.28, [hiR, hiG, hiB]);
+  paintBlush(0.50, isSharp ? 0.778 : 0.782, isSharp ? 0.052 : 0.046, 0.026, isSharp ? 0.22 : 0.30, [hiR, hiG, hiB]);
   if (isSharp) {
-    // Crisp continuous highlight tracing mandibular body from chin toward gonion angle
-    paintBlush(0.432, 0.768, 0.042, 0.014, 0.22, [hiR, hiG, hiB]);
-    paintBlush(0.568, 0.768, 0.042, 0.014, 0.22, [hiR, hiG, hiB]);
-    paintBlush(0.362, 0.735, 0.036, 0.013, 0.16, [hiR, hiG, hiB]);
-    paintBlush(0.638, 0.735, 0.036, 0.013, 0.16, [hiR, hiG, hiB]);
+    // Soft luminous lower-cheek fill so jaw looks full, healthy, and youthful (NOT gaunt/sunken!)
+    paintBlush(0.425, 0.735, 0.056, 0.036, 0.16, [hiR, hiG, hiB]);
+    paintBlush(0.575, 0.735, 0.056, 0.036, 0.16, [hiR, hiG, hiB]);
   }
 
   // Soft sculpted orbital eye-socket & under-brow AO (paired with real 3D brow shelf & curved eyelids!)
   paintBlush(0.436, 0.488, 0.050, 0.026, isSharp ? 0.25 : 0.30, [48, 28, 22]);
   paintBlush(0.564, 0.488, 0.050, 0.026, isSharp ? 0.25 : 0.30, [48, 28, 22]);
   // Soft tapered shadow sidewalls flanking nose bridge (eliminates harsh vertical charcoal bars!)
-  paintBlush(0.474, 0.545, 0.014, 0.058, isSharp ? 0.17 : 0.22, [58, 36, 26]);
-  paintBlush(0.526, 0.545, 0.014, 0.058, isSharp ? 0.17 : 0.22, [58, 36, 26]);
-  // Clean under-nose septum shadow & subtle dark oval nostrils (v=0.618..0.625, under 3D tip y=-0.029!)
-  paintBlush(0.50, 0.624, 0.030, 0.010, isSharp ? 0.34 : 0.42, [42, 24, 18]);
-  ax.fillStyle = isSharp ? 'rgba(32,18,14,0.58)' : 'rgba(28,15,12,0.70)';
+  paintBlush(isSharp ? 0.481 : 0.474, 0.545, isSharp ? 0.010 : 0.014, 0.056, isSharp ? 0.12 : 0.22, [68, 44, 34]);
+  paintBlush(isSharp ? 0.519 : 0.526, 0.545, isSharp ? 0.010 : 0.014, 0.056, isSharp ? 0.12 : 0.22, [68, 44, 34]);
+  // Clean delicate under-nose septum shadow & refined small oval nostrils on Zhao Yun
+  paintBlush(0.50, isSharp ? 0.618 : 0.624, isSharp ? 0.020 : 0.030, isSharp ? 0.0075 : 0.010, isSharp ? 0.22 : 0.42, [58, 34, 26]);
+  ax.fillStyle = isSharp ? 'rgba(46,26,20,0.48)' : 'rgba(28,15,12,0.70)';
   for (const side of [-1, 1]) {
     ax.beginPath();
-    ax.ellipse((0.5 + side * 0.014) * W, 0.619 * H, 0.0068 * W, 0.0034 * H, side * -0.22, 0, Math.PI * 2);
+    ax.ellipse(
+      (0.5 + side * (isSharp ? 0.0105 : 0.014)) * W,
+      (isSharp ? 0.614 : 0.619) * H,
+      (isSharp ? 0.0046 : 0.0068) * W,
+      (isSharp ? 0.0024 : 0.0034) * H,
+      side * -0.22,
+      0,
+      Math.PI * 2
+    );
     ax.fill();
   }
 
-  // Sculpted side-plane cheek/temple & crisp under-jaw shadow (youthful & lean on Zhao Yun, NOT gaunt!)
-  const cheekShadowA = archetype === 'fierce_hawk' ? 0.32 : isSharp ? 0.14 : 0.24;
+  // Soft warm youthful cheek contour (ZERO dark gaunt cheek hollow shadows on Zhao Yun!)
+  const cheekShadowA = archetype === 'fierce_hawk' ? 0.32 : isSharp ? 0.05 : 0.24;
   paintBlush(0.346, 0.635, 0.064, 0.095, cheekShadowA, [48, 30, 22]);
   paintBlush(0.654, 0.635, 0.064, 0.095, cheekShadowA, [48, 30, 22]);
-  paintBlush(0.34, 0.40, 0.052, 0.052, isSharp ? 0.18 : 0.24, [48, 30, 22]); // left temple
-  paintBlush(0.66, 0.40, 0.052, 0.052, isSharp ? 0.18 : 0.24, [48, 30, 22]); // right temple
-  paintBlush(0.50, isSharp ? 0.872 : 0.895, 0.25, 0.068, isSharp ? 0.48 : 0.38, [32, 18, 13]); // crisp cast under-jaw shadow below sculpted mandible
-  paintBlush(0.50, 0.732, 0.030, 0.0085, isSharp ? 0.14 : 0.24, [48, 28, 22]); // subtle labiomental dip aligned at v=0.732
+  paintBlush(0.34, 0.40, 0.052, 0.052, isSharp ? 0.10 : 0.24, [48, 30, 22]); // left temple
+  paintBlush(0.66, 0.40, 0.052, 0.052, isSharp ? 0.10 : 0.24, [48, 30, 22]); // right temple
+  paintBlush(0.50, isSharp ? 0.878 : 0.895, 0.25, 0.068, isSharp ? 0.28 : 0.38, [38, 22, 16]); // gentle under-jaw shadow
+  paintBlush(0.50, 0.728, 0.030, 0.0085, isSharp ? 0.08 : 0.24, [48, 28, 22]); // whisper-soft labiomental shadow
 
   // Smooth tapered nose bridge height relief in normal map (no hard rectangular step edges!)
   const nGrad = hx.createLinearGradient(0.478 * W, 0, 0.522 * W, 0);
@@ -233,23 +239,29 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
     ax.fillRect(Math.min(sx, sx + side * W * 0.06), H * 0.24, W * 0.06, H * 0.44);
   }
 
-  // Fierce arched eyebrows (卧蚕眉 / 剑眉 — angled downward toward nose bridge, sweeping crisply up!)
-  const browTilt = archetype === 'fierce_hawk' ? 0.021 : archetype === 'handsome_sharp' ? 0.017 : 0.013;
-  for (const side of [-1, 1]) {
-    ax.save();
-    ax.strokeStyle = 'rgba(16,12,11,0.95)';
-    ax.lineCap = 'round';
-    for (let s = 0; s < 16; s++) {
-      const t = s / 15;
-      const x0 = (0.5 + side * (0.022 + t * 0.075)) * W;
-      const y0 = (0.442 - Math.sin(t * Math.PI * 0.78) * 0.011 - t * browTilt) * H;
-      ax.lineWidth = (1 - t * 0.58) * (archetype === 'broad_titan' ? 5.6 : 4.2);
-      ax.beginPath();
-      ax.moveTo(x0, y0);
-      ax.lineTo(x0 + side * 7, y0 - 4.5);
-      ax.stroke();
+  // Fierce arched eyebrows (skip heavy duplicate painted strokes on handsome_sharp — real 3D sword-brows sit cleanly there without double-eyebrows!)
+  const browTilt = archetype === 'fierce_hawk' ? 0.021 : archetype === 'handsome_sharp' ? 0.011 : 0.013;
+  if (isSharp) {
+    // Subtle natural orbital brow-bone shadow tint behind the sculpted 3D eyebrows
+    paintBlush(0.436, 0.456, 0.044, 0.011, 0.14, [42, 28, 22]);
+    paintBlush(0.564, 0.456, 0.044, 0.011, 0.14, [42, 28, 22]);
+  } else {
+    for (const side of [-1, 1]) {
+      ax.save();
+      ax.strokeStyle = 'rgba(16,12,11,0.95)';
+      ax.lineCap = 'round';
+      for (let s = 0; s < 16; s++) {
+        const t = s / 15;
+        const x0 = (0.5 + side * (0.022 + t * 0.075)) * W;
+        const y0 = (0.442 - Math.sin(t * Math.PI * 0.78) * 0.011 - t * browTilt) * H;
+        ax.lineWidth = (1 - t * 0.58) * (archetype === 'broad_titan' ? 5.6 : 4.2);
+        ax.beginPath();
+        ax.moveTo(x0, y0);
+        ax.lineTo(x0 + side * 7, y0 - 4.5);
+        ax.stroke();
+      }
+      ax.restore();
     }
-    ax.restore();
   }
 
   // Stern glabella furrow creases between brows (subtle & youthful on Zhao Yun / Ma Chao!)
@@ -293,32 +305,48 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
     }
   }
 
-  // Firm resolute martial male lips — aligned EXACTLY at v = 0.680 (3D mouth crease y = -0.056)!
+  // Firm resolute martial male lips — natural warm dusty-rose sculpted youthful lips on handsome_sharp (DW Origins ref!)
   const lipV = 0.680;
-  const cornerDrop = isSharp ? -0.0012 : 0.0025; // crisp straight/slightly proud corners on Zhao Yun (NO grandpa frown!)
+  const cornerDrop = isSharp ? -0.0005 : 0.0025;
   ax.fillStyle = isSharp
-    ? `rgba(${Math.max(48, fr - 26)},${Math.max(30, fg - 24)},${Math.max(26, fb - 22)},0.52)`
+    ? 'rgba(154,84,74,0.78)'
     : `rgba(${Math.max(36, fr - 42)},${Math.max(20, fg - 32)},${Math.max(16, fb - 26)},0.56)`;
   ax.beginPath();
-  ax.moveTo(0.456 * W, (lipV + cornerDrop) * H);
-  ax.quadraticCurveTo(0.483 * W, (lipV - 0.013) * H, 0.50 * W, (lipV - 0.0085) * H);
-  ax.quadraticCurveTo(0.517 * W, (lipV - 0.013) * H, 0.544 * W, (lipV + cornerDrop) * H);
+  ax.moveTo((isSharp ? 0.452 : 0.456) * W, (lipV + cornerDrop) * H);
+  ax.quadraticCurveTo(0.482 * W, (lipV - (isSharp ? 0.0145 : 0.013)) * H, 0.50 * W, (lipV - (isSharp ? 0.009 : 0.0085)) * H);
+  ax.quadraticCurveTo(0.518 * W, (lipV - (isSharp ? 0.0145 : 0.013)) * H, (isSharp ? 0.548 : 0.544) * W, (lipV + cornerDrop) * H);
   ax.closePath();
   ax.fill();
-  paintBlush(0.50, lipV + 0.013, 0.035, 0.011, isSharp ? 0.42 : 0.36, [
-    Math.min(255, Math.max(55, fr + (isSharp ? 6 : -6))),
-    Math.max(36, fg - (isSharp ? 6 : 10)),
-    Math.max(32, fb - (isSharp ? 8 : 10)),
-  ]);
+  paintBlush(
+    0.50,
+    lipV + (isSharp ? 0.0135 : 0.013),
+    isSharp ? 0.039 : 0.035,
+    isSharp ? 0.0135 : 0.011,
+    isSharp ? 0.72 : 0.36,
+    isSharp
+      ? [186, 114, 102]
+      : [Math.min(255, Math.max(55, fr - 6)), Math.max(40, fg - 10), Math.max(36, fb - 10)]
+  );
   if (isSharp) {
-    paintBlush(0.50, lipV + 0.012, 0.020, 0.0055, 0.24, [hiR, hiG, hiB]);
+    // Soft natural center sheen on lower lip + tiny gentle dip shadow right below it (classic handsome mouth modeling!)
+    paintBlush(0.50, lipV + 0.012, 0.020, 0.005, 0.36, [238, 194, 178]);
+    paintBlush(0.50, lipV + 0.028, 0.022, 0.0055, 0.22, [82, 46, 38]);
+    // Delicate natural double-eyelid crease lines above each eye socket (DW Origins almond gaze!)
+    ax.strokeStyle = 'rgba(72,42,32,0.34)';
+    ax.lineWidth = 1.6;
+    for (const side of [-1, 1]) {
+      ax.beginPath();
+      ax.moveTo((0.5 + side * 0.028) * W, 0.483 * H);
+      ax.quadraticCurveTo((0.5 + side * 0.058) * W, 0.471 * H, (0.5 + side * 0.088) * W, 0.478 * H);
+      ax.stroke();
+    }
   }
-  ax.strokeStyle = isSharp ? 'rgba(42,20,17,0.78)' : 'rgba(28,12,10,0.84)';
-  ax.lineWidth = isSharp ? 2.1 : 2.5;
+  ax.strokeStyle = isSharp ? 'rgba(78,34,30,0.82)' : 'rgba(28,12,10,0.84)';
+  ax.lineWidth = isSharp ? 2.0 : 2.5;
   ax.beginPath();
-  ax.moveTo(0.454 * W, (lipV + cornerDrop) * H);
-  ax.quadraticCurveTo(0.480 * W, (lipV - 0.002) * H, 0.50 * W, (lipV + 0.0005) * H);
-  ax.quadraticCurveTo(0.520 * W, (lipV - 0.002) * H, 0.546 * W, (lipV + cornerDrop) * H);
+  ax.moveTo((isSharp ? 0.451 : 0.454) * W, (lipV + cornerDrop) * H);
+  ax.quadraticCurveTo(0.480 * W, (lipV - 0.0022) * H, 0.50 * W, (lipV + 0.0012) * H);
+  ax.quadraticCurveTo(0.520 * W, (lipV - 0.0022) * H, (isSharp ? 0.549 : 0.546) * W, (lipV + cornerDrop) * H);
   ax.stroke();
   // Crisp subtle mouth-corner occlusion dimples
   for (const side of [-1, 1]) {
@@ -355,14 +383,18 @@ function createHeroFaceTextures(profile: HeroVisualProfile): {
     hx.stroke();
   }
 
-  // Micro skin pores & oily nose/forehead roughness variation
-  for (let i = 0; i < 6000; i++) {
+  // Micro skin pores (silky smooth youthful complexion on handsome_sharp — NO orange-peel pitting!)
+  const poreCount = isSharp ? 1600 : 6000;
+  const poreDarkA = isSharp ? 0.08 : 0.35;
+  const poreLightA = isSharp ? 0.06 : 0.28;
+  const poreAlbA = isSharp ? 0.015 : 0.06;
+  for (let i = 0; i < poreCount; i++) {
     const px = rnd(i * 1.7 + 9) * W;
     const py = (0.30 + rnd(i * 2.9 + 3) * 0.65) * H;
-    hx.fillStyle = rnd(i * 5.3) > 0.5 ? 'rgba(96,96,96,0.35)' : 'rgba(155,155,155,0.28)';
-    hx.fillRect(px, py, 1.5, 1.5);
-    ax.fillStyle = 'rgba(30,18,12,0.06)';
-    ax.fillRect(px, py, 1.4, 1.4);
+    hx.fillStyle = rnd(i * 5.3) > 0.5 ? `rgba(96,96,96,${poreDarkA})` : `rgba(155,155,155,${poreLightA})`;
+    hx.fillRect(px, py, 1.4, 1.4);
+    ax.fillStyle = `rgba(30,18,12,${poreAlbA})`;
+    ax.fillRect(px, py, 1.3, 1.3);
   }
   // Slightly lower roughness on nose bridge, cheekbones, brow for subtle realistic skin sheen
   const sheen = (u: number, v: number, r: number) => {
@@ -460,19 +492,19 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const skullH = isSharp ? 0.114 : isHawk ? 0.118 : isTitan ? 0.110 : 0.114;
-  const widthMul = isSharp ? 0.925 : isHawk ? 0.97 : isTitan ? 1.10 : 1.01;
-  // Lean, slim mandibular taper (NO wide/bulky masseter!) + orthognathic forward-projected jawline for handsome_sharp!
-  const jawTaper = isSharp ? 0.255 : isHawk ? 0.20 : isTitan ? 0.08 : 0.15;
-  const jawFlare = isSharp ? 0.0018 : isHawk ? 0.0068 : isTitan ? 0.0110 : 0.0072;
-  const cheekOut = isSharp ? 0.0085 : isHawk ? 0.0115 : isTitan ? 0.0130 : 0.0110;
-  const cheekHollow = isSharp ? 0.0018 : isHawk ? 0.0036 : isTitan ? 0.0010 : 0.0020;
-  const browHeavy = isSharp ? 0.0098 : isHawk ? 0.0145 : isTitan ? 0.0155 : 0.0125;
-  const noseLen = isSharp ? 0.0205 : isHawk ? 0.0270 : isTitan ? 0.0210 : 0.0245;
-  const noseBaseW = isSharp ? 0.0068 : isHawk ? 0.0080 : isTitan ? 0.0122 : 0.0092;
-  // Classical orthognathic chin flush with lower lip (~2.5mm behind upper lip — zero receding scoop, zero underbite hook!)
-  const chinJut = isSharp ? 0.0052 : isHawk ? 0.0146 : isTitan ? 0.0148 : 0.0138;
-  const jawLift = isSharp ? 0.0110 : isHawk ? 0.0134 : isTitan ? 0.0128 : 0.0124;
+  const skullH = isSharp ? 0.106 : isHawk ? 0.118 : isTitan ? 0.110 : 0.114;
+  const widthMul = isSharp ? 0.945 : isHawk ? 0.97 : isTitan ? 1.10 : 1.01;
+  // Graceful rounded V-oval silhouette for handsome_sharp (DW Origins Zhao Yun: smooth curve to soft rounded chin — NO flat Minecraft box, NO needle spike, NO puffy jaw!)
+  const jawTaper = isSharp ? 0.210 : isHawk ? 0.20 : isTitan ? 0.08 : 0.15;
+  const jawFlare = isSharp ? 0.0014 : isHawk ? 0.0068 : isTitan ? 0.0110 : 0.0072;
+  const cheekOut = isSharp ? 0.0056 : isHawk ? 0.0115 : isTitan ? 0.0130 : 0.0110;
+  const cheekHollow = isSharp ? 0.0 : isHawk ? 0.0036 : isTitan ? 0.0010 : 0.0020;
+  const browHeavy = isSharp ? 0.0068 : isHawk ? 0.0145 : isTitan ? 0.0155 : 0.0125;
+  const noseLen = isSharp ? 0.0142 : isHawk ? 0.0270 : isTitan ? 0.0210 : 0.0245;
+  const noseBaseW = isSharp ? 0.0044 : isHawk ? 0.0080 : isTitan ? 0.0122 : 0.0092;
+  // Soft rounded youthful chin (~4.5mm gently behind lower lip on classical E-line — NO Habsburg shovel, NO receding scoop!)
+  const chinJut = isSharp ? 0.0048 : isHawk ? 0.0146 : isTitan ? 0.0148 : 0.0138;
+  const jawLift = isSharp ? 0.0052 : isHawk ? 0.0134 : isTitan ? 0.0128 : 0.0124;
 
   for (let iv = 0; iv <= segV; iv++) {
     const v = iv / segV; // 0 = crown top, 1 = chin bottom
@@ -480,14 +512,14 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
     const sinP = Math.sin(phi);
     const cosP = Math.cos(phi);
 
-    // Sculpted East-Asian warrior skull proportions: high cheekbones smoothly tapering to a chiseled jawline
+    // Sculpted East-Asian warrior skull proportions: harmonious balanced thirds & smooth youthful oval-V taper
     const baseY = cosP * skullH + 0.006;
-    const jawFactor = THREE.MathUtils.smoothstep(v, isSharp ? 0.54 : 0.56, isSharp ? 0.85 : 0.88);
-    const chinV = THREE.MathUtils.smoothstep(v, isSharp ? 0.72 : 0.72, isSharp ? 0.96 : 0.96);
-    const baseW = 0.081 * widthMul * sinP * (1.0 - jawFactor * jawTaper - chinV * (isSharp ? 0.145 : isHawk ? 0.20 : isTitan ? 0.12 : 0.17));
-    const baseD = 0.095 * sinP * (1.0 - jawFactor * (isSharp ? 0.0 : 0.03));
-    // Smooth anterior plane supporting maxilla, lips & forward lower jaw
-    const faceForward = THREE.MathUtils.smoothstep(v, 0.48, isSharp ? 0.65 : 0.67) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.81 : 0.78, isSharp ? 0.94 : 0.94));
+    const jawFactor = THREE.MathUtils.smoothstep(v, 0.56, isSharp ? 0.90 : 0.88);
+    const chinV = THREE.MathUtils.smoothstep(v, 0.72, 0.96);
+    const baseW = 0.081 * widthMul * sinP * (1.0 - jawFactor * jawTaper - chinV * (isSharp ? 0.195 : isHawk ? 0.20 : isTitan ? 0.12 : 0.17));
+    const baseD = 0.095 * sinP * (1.0 - jawFactor * (isSharp ? 0.02 : 0.03));
+    // Smooth natural anterior face plane lifting mid-face & mouth cleanly above soft rounded chin
+    const faceForward = THREE.MathUtils.smoothstep(v, isSharp ? 0.36 : 0.48, isSharp ? 0.55 : 0.67) * (1 - THREE.MathUtils.smoothstep(v, isSharp ? 0.77 : 0.78, isSharp ? 0.93 : 0.94));
 
     for (let iu = 0; iu <= segU; iu++) {
       const u = iu / segU; // 0.5 = dead center front (+Z)
@@ -506,58 +538,49 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
       let y = baseY;
       let z = planarCz * baseD;
 
-      // Slim side-temple & lean flat masseter plane (NEVER wide/puffy chewing muscles on Zhao Yun!)
-      if (isSharp && absSx > 0.66 && cz > -0.22 && v > 0.28 && v < 0.82) {
-        const sideFlat = THREE.MathUtils.smoothstep(absSx, 0.66, 0.96);
-        const lowerSlim = 1.0 + THREE.MathUtils.smoothstep(v, 0.56, 0.74) * 0.65;
-        x -= Math.sign(x) * sideFlat * 0.0032 * lowerSlim;
+      // Gently sleek side-temple on handsome_sharp (NEVER pinching cheeks or jaw inward!)
+      if (isSharp && absSx > 0.75 && cz > -0.20 && v > 0.28 && v < 0.80) {
+        x -= Math.sign(x) * THREE.MathUtils.smoothstep(absSx, 0.75, 0.98) * 0.0020;
       } else if (!isSharp && absSx > 0.76 && cz > -0.25 && v > 0.28 && v < 0.78) {
         const sideFlat = THREE.MathUtils.smoothstep(absSx, 0.76, 0.96);
         x -= Math.sign(x) * sideFlat * (isTitan ? 0.0020 : 0.0036);
       }
 
-      // Forward-projected orthognathic sleek mandibular jawline (+Z aligned with lower lip, balanced noble facial thirds!)
-      if (isSharp && v > 0.56 && v < 0.97 && cz > -0.28) {
-        const jawLineV = THREE.MathUtils.lerp(0.812, 0.718, Math.pow(absSx, 1.15));
-        // Subtle crisp rear gonion under the ear (tiny flare so front cheeks stay slender!)
-        const jCorner = planeRidge(absSx, 0.80, 0.18, 1.45) * planeRidge(v, 0.718, 0.064, 1.45);
-        x += Math.sign(x) * jCorner * jawFlare;
-        z += jCorner * 0.0042;
+      // DW Origins Zhao Yun smooth youthful diagonal jawline (NO flat horizontal box shelf, NO jutting shovel chin!)
+      if (isSharp && v > 0.52 && v < 0.96 && cz > -0.25) {
+        // Natural ~32° graceful diagonal slope from below ear (v=0.708) smoothly down to rounded chin (v=0.842)
+        const jawLineV = THREE.MathUtils.lerp(0.842, 0.708, Math.pow(absSx, 1.08));
+        // Gentle youthful mid-face & oral support so nose base + lips lead subtly ahead of chin
+        const midSupport =
+          THREE.MathUtils.smoothstep(v, 0.50, 0.65) *
+          (1.0 - THREE.MathUtils.smoothstep(v, 0.75, 0.87)) *
+          Math.pow(Math.max(0, cz), 0.70);
+        // Balanced soft chin/jaw counter-sphere fill (~4.5mm gently behind lower lip — classical youthful East-Asian E-line!)
+        const jawSoftFill =
+          THREE.MathUtils.smoothstep(v, 0.66, 0.79) *
+          (1.0 - THREE.MathUtils.smoothstep(v, 0.835, 0.935)) *
+          Math.pow(Math.max(0, cz), 0.88);
+        // Smooth convex youthful cheek fullness flanking mouth (healthy young hero, zero hollow craters!)
+        const cheekBlend =
+          THREE.MathUtils.smoothstep(v, 0.52, 0.68) *
+          (1.0 - THREE.MathUtils.smoothstep(v, 0.77, 0.89)) *
+          THREE.MathUtils.smoothstep(absSx, 0.14, 0.44) *
+          (1.0 - THREE.MathUtils.smoothstep(absSx, 0.66, 0.92)) *
+          THREE.MathUtils.smoothstep(cz, 0.08, 0.75);
+        // Subtle crisp continuous diagonal mandibular edge (refined, NOT boxy!)
+        const sideMandible =
+          planeRidge(v, jawLineV, 0.072, 1.55) *
+          THREE.MathUtils.smoothstep(cz, -0.05, 0.56) *
+          THREE.MathUtils.smoothstep(absSx, 0.16, 0.52) *
+          (1.0 - THREE.MathUtils.smoothstep(absSx, 0.78, 0.96));
+        z += midSupport * 0.0042 + jawSoftFill * 0.0162 + cheekBlend * 0.0040 + sideMandible * 0.0052;
 
-        // Subtle noble masculine rounded-chisel width ONLY at the very front chin pad (avoids needle-point witch triangle!)
-        const chinPadWidth =
-          THREE.MathUtils.smoothstep(v, 0.74, 0.812) *
-          (1.0 - THREE.MathUtils.smoothstep(v, 0.838, 0.92)) *
-          THREE.MathUtils.smoothstep(absSx, 0.06, 0.28) *
-          (1.0 - THREE.MathUtils.smoothstep(absSx, 0.36, 0.62)) *
-          THREE.MathUtils.smoothstep(cz, 0.45, 0.88);
-        x += Math.sign(x) * chinPadWidth * 0.0048;
-
-        // Carry lower maxilla + lips + anterior jawline FORWARD (+Z) together along classical E-line (NO underbite hook!)
-        const frontArc = Math.pow(Math.max(0, cz), 0.72);
-        const maxillaLowerSupport =
-          THREE.MathUtils.smoothstep(v, 0.61, 0.70) *
-          (1.0 - THREE.MathUtils.smoothstep(v, 0.78, 0.89));
-        const chinSupport =
-          THREE.MathUtils.smoothstep(v, 0.69, 0.79) *
-          (1.0 - THREE.MathUtils.smoothstep(v, 0.828, 0.915));
-        const sideMandibleFwd =
-          planeRidge(v, jawLineV, 0.065, 1.35) *
-          THREE.MathUtils.smoothstep(cz, -0.02, 0.58) *
-          THREE.MathUtils.smoothstep(absSx, 0.10, 0.44) *
-          (1.0 - THREE.MathUtils.smoothstep(absSx, 0.78, 0.95));
-        z += maxillaLowerSupport * frontArc * 0.0055 + chinSupport * frontArc * 0.0178 + sideMandibleFwd * 0.0110;
-
-        // Taut horizontal submental underside lifted cleanly to v=0.812 (smooth feathered cz falloff -> zero rear notch!)
-        if (v > jawLineV + 0.002 && cz > -0.28) {
-          const underT = THREE.MathUtils.smoothstep(v, jawLineV + 0.002, 0.94);
-          const underMask = THREE.MathUtils.smoothstep(cz, -0.28, 0.36);
+        // Very gentle organic underside curvature (0.34 strength -> smooth rounded egg-oval chin, ZERO flat slab!)
+        if (v > jawLineV + 0.014 && cz > -0.22) {
+          const underT = THREE.MathUtils.smoothstep(v, jawLineV + 0.014, 0.97);
+          const underMask = THREE.MathUtils.smoothstep(cz, -0.22, 0.42);
           const jawY = Math.cos(jawLineV * Math.PI) * skullH + 0.006;
-          y = THREE.MathUtils.lerp(y, jawY - 0.0032, underT * underMask * 0.82);
-          const tuck =
-            THREE.MathUtils.smoothstep(v, jawLineV + 0.022, 0.90) *
-            (1.0 - THREE.MathUtils.smoothstep(v, 0.92, 0.99));
-          z -= tuck * frontArc * 0.011;
+          y = THREE.MathUtils.lerp(y, jawY - 0.009, underT * underMask * 0.34);
         }
       } else if (!isSharp && v > 0.60 && v < 0.90 && cz > -0.24) {
         const jCorner = planeRidge(absSx, 0.76, 0.24, 1.30) * planeRidge(v, 0.705, 0.088, 1.35);
@@ -573,79 +596,78 @@ function getWarriorSkullGeo(archetype: FaceArchetype = 'noble_square'): THREE.Bu
         // 0. Smooth heroic forward facial plane supporting maxilla, lips & chin
         z += jawLift * faceForward * jawMask;
 
-        // 1. Crisp angular forehead glabella & overhanging brow shelf (剑眉骨 / 卧蚕眉骨!)
-        const browSlant = isHawk ? -0.0055 : isSharp ? -0.0032 : -0.0018;
-        const browY = 0.025 + ax * (browSlant / 0.045) * -1.0; // low fierce inner brow, lifted outer tail
-        const browShelf = planeRidge(y, browY, 0.0115, 1.35) * planeRidge(ax, 0.021, 0.042, 1.15);
+        // 1. Crisp angular forehead glabella & smooth brow shelf
+        const browSlant = isHawk ? -0.0055 : isSharp ? -0.0026 : -0.0018;
+        const browY = 0.025 + ax * (browSlant / 0.045) * -1.0;
+        const browShelf = planeRidge(y, browY, isSharp ? 0.0125 : 0.0115, 1.35) * planeRidge(ax, 0.021, isSharp ? 0.044 : 0.042, 1.15);
         let d = browHeavy * browShelf;
-        // Center glabella knot (subtle on youthful Zhao Yun, fiercer on Lu Bu / Zhang Fei)
-        d += (isSharp ? 0.0022 : 0.0042) * planeRidge(y, 0.021, 0.009, 1.3) * planeRidge(ax, 0.007, 0.009, 1.2);
-        d -= (isSharp ? 0.0014 : 0.0028) * planeRidge(y, 0.020, 0.010, 1.2) * planeRidge(ax, 0, 0.0038, 1.1);
+        if (isSharp) {
+          // Smooth balanced youthful upper forehead plane
+          d += 0.0028 * planeRidge(y, 0.036, 0.016, 1.3) * planeRidge(ax, 0, 0.046, 1.2);
+        }
+        // Center glabella knot (smooth & gentle on youthful Zhao Yun, fiercer on Lu Bu / Zhang Fei)
+        d += (isSharp ? 0.0012 : 0.0042) * planeRidge(y, 0.021, 0.009, 1.3) * planeRidge(ax, 0.007, 0.009, 1.2);
+        d -= (isSharp ? 0.0008 : 0.0028) * planeRidge(y, 0.020, 0.010, 1.2) * planeRidge(ax, 0, 0.0038, 1.1);
 
-        // 2. Recessed architectural eye sockets (casts genuine overhead shadow onto eyes!)
+        // 2. Architectural eye sockets (softer youthful orbital depth on handsome_sharp!)
         const sockX = isSharp ? 0.0285 : isTitan ? 0.032 : 0.030;
         const sock =
           (planeRidge(x, sockX, 0.022, 1.5) + planeRidge(x, -sockX, 0.022, 1.5)) *
           planeRidge(y, 0.0055, 0.0155, 1.35);
-        d -= (isHawk ? 0.0155 : isSharp ? 0.0118 : 0.0135) * sock;
+        d -= (isHawk ? 0.0155 : isSharp ? 0.0094 : 0.0135) * sock;
 
-        // 3. Sharp nasal root dip (nasion)
-        d -= 0.0056 * planeRidge(y, 0.0145, 0.0085, 1.3) * planeRidge(ax, 0, 0.012, 1.2);
+        // 3. Nasal root dip (gentle & smooth on handsome_sharp!)
+        d -= (isSharp ? 0.0034 : 0.0056) * planeRidge(y, isSharp ? 0.0135 : 0.0145, 0.0085, 1.3) * planeRidge(ax, 0, 0.012, 1.2);
 
-        // 4. Chiseled straight nose bridge rising all the way to a PROUD crisp tip at y = -0.029!
-        const noseT = THREE.MathUtils.clamp((0.014 - y) / 0.044, 0, 1);
-        const inNoseY = y < 0.016 && y > -0.036;
+        // 4. Refined straight Han nose bridge (slender, graceful & straight on Zhao Yun — NOT wide/bulbous!)
+        const noseBot = isSharp ? -0.031 : -0.036;
+        const noseT = THREE.MathUtils.clamp(((isSharp ? 0.013 : 0.014) - y) / (isSharp ? 0.038 : 0.044), 0, 1);
+        const inNoseY = y < (isSharp ? 0.014 : 0.016) && y > noseBot;
         if (inNoseY) {
-          const nw = noseBaseW + noseT * (isTitan ? 0.0095 : 0.0064);
-          // Flat-topped trapezoidal cross-section -> razor-crisp dorsal ridge!
-          const ridgeX = THREE.MathUtils.clamp(1 - Math.max(0, ax - nw * 0.34) / (nw * 1.12), 0, 1);
+          const nw = noseBaseW + noseT * (isTitan ? 0.0095 : isSharp ? 0.0040 : 0.0064);
+          const ridgeX = THREE.MathUtils.clamp(1 - Math.max(0, ax - nw * 0.32) / (nw * 1.08), 0, 1);
           const ridgeProfile =
-            THREE.MathUtils.smoothstep(y, -0.036, -0.0285) *
-            (1 - THREE.MathUtils.smoothstep(y, -0.001, 0.016));
-          // Slight aquiline bump on Lu Bu / Gan Ning; dead-straight high Han bridge on Zhao Yun!
+            THREE.MathUtils.smoothstep(y, noseBot, isSharp ? -0.024 : -0.0285) *
+            (1 - THREE.MathUtils.smoothstep(y, -0.001, isSharp ? 0.014 : 0.016));
           const hump = isHawk ? Math.sin(noseT * Math.PI) * 0.0030 : 0;
-          const proj = (0.24 + 0.76 * Math.pow(noseT, 0.78)) * noseLen + hump;
-          d += Math.pow(ridgeX, 1.18) * ridgeProfile * proj;
+          const proj = (0.24 + 0.76 * Math.pow(noseT, isSharp ? 0.82 : 0.78)) * noseLen + hump;
+          d += Math.pow(ridgeX, isSharp ? 1.28 : 1.18) * ridgeProfile * proj;
         }
-        // Crisp underside nose-septum step (creates bold shadow right under tip!)
-        d -= 0.0040 * planeRidge(y, -0.0375, 0.0048, 1.3) * planeRidge(ax, 0, 0.015, 1.1);
-        // Sculpted flared nostril wings (鼻翼)
-        const wingX = isTitan ? 0.0175 : isSharp ? 0.0132 : 0.0148;
-        d += (isTitan ? 0.0095 : 0.0076) *
-          (planeRidge(x, wingX, 0.0085, 1.35) + planeRidge(x, -wingX, 0.0085, 1.35)) *
-          planeRidge(y, -0.029, 0.0068, 1.3);
+        // Subtle underside nose-septum step (shallow on Zhao Yun so subnasale never caves inward!)
+        d -= (isSharp ? 0.0014 : 0.0040) * planeRidge(y, isSharp ? -0.033 : -0.0375, isSharp ? 0.0038 : 0.0048, 1.3) * planeRidge(ax, 0, isSharp ? 0.012 : 0.015, 1.1);
+        // Sculpted delicate nostril wings (slender on Zhao Yun)
+        const wingX = isTitan ? 0.0175 : isSharp ? 0.0106 : 0.0148;
+        d += (isTitan ? 0.0095 : isSharp ? 0.0040 : 0.0076) *
+          (planeRidge(x, wingX, isSharp ? 0.0066 : 0.0082, 1.35) + planeRidge(x, -wingX, isSharp ? 0.0066 : 0.0082, 1.35)) *
+          planeRidge(y, isSharp ? -0.0252 : -0.029, isSharp ? 0.0056 : 0.0065, 1.3);
 
-        // 5. High angular East-Asian zygomatic cheekbones (颧骨 — bold diagonal plane break!)
-        const ckX = isTitan ? 0.048 : isSharp ? 0.042 : 0.045;
+        // 5. High East-Asian cheekbones (broad smooth youthful apple-of-cheek on Zhao Yun!)
+        const ckX = isTitan ? 0.048 : isSharp ? 0.038 : 0.045;
         const ck =
-          (planeRidge(x, ckX, 0.021, 1.25) + planeRidge(x, -ckX, 0.021, 1.25)) *
-          planeRidge(y, -0.011 + (ax - 0.035) * 0.22, 0.0155, 1.35);
+          (planeRidge(x, ckX, isSharp ? 0.026 : 0.021, isSharp ? 1.35 : 1.25) + planeRidge(x, -ckX, isSharp ? 0.026 : 0.021, isSharp ? 1.35 : 1.25)) *
+          planeRidge(y, (isSharp ? -0.013 : -0.011) + (ax - 0.035) * (isSharp ? 0.14 : 0.22), isSharp ? 0.024 : 0.0155, 1.35);
         d += cheekOut * ck;
 
-        // 5b. Full convex oral barrel / maxilla support (balanced with chin on straight orthognathic E-line!)
-        d += (isSharp ? 0.0030 : 0.0040) * planeRidge(y, isSharp ? -0.054 : -0.056, isSharp ? 0.018 : 0.022, 1.4) * planeRidge(ax, 0, isSharp ? 0.030 : 0.038, 1.4);
+        // 5b. Full youthful convex oral barrel / maxilla support (mouth projects softly ahead of rounded chin!)
+        d += (isSharp ? 0.0052 : 0.0040) * planeRidge(y, isSharp ? -0.049 : -0.056, isSharp ? 0.021 : 0.022, 1.35) * planeRidge(ax, 0, isSharp ? 0.034 : 0.038, 1.35);
 
-        // 6. Subtle lean sub-malar cheek plane (athletic & lean on Zhao Yun, grittier on Lu Bu!)
+        // 6. Sub-malar cheek plane (completely smooth & youthful on Zhao Yun, grittier on Lu Bu!)
         const hollow =
           (planeRidge(x, ckX + 0.002, 0.017, 1.2) + planeRidge(x, -(ckX + 0.002), 0.017, 1.2)) *
-          planeRidge(y, isSharp ? -0.044 : -0.041, 0.018, 1.25);
+          planeRidge(y, isSharp ? -0.042 : -0.041, 0.018, 1.25);
         d -= cheekHollow * hollow;
 
-        // 7. Philtrum & firm proud martial lips (aligned 1:1 with painted mouth at v=0.680, y=-0.056!)
-        d -= (isSharp ? 0.0014 : 0.0016) * planeRidge(ax, 0, 0.0045, 1.2) * planeRidge(y, -0.0445, 0.0055, 1.2);
-        // Balanced upper lip on straight E-line
-        d += (isSharp ? 0.0048 : 0.0045) * planeRidge(y, isSharp ? -0.0505 : -0.0512, isSharp ? 0.0048 : 0.0050, 1.3) * planeRidge(ax, 0, isSharp ? 0.020 : 0.022, 1.45);
-        // Crisp horizontal mouth parting crease
-        d -= (isSharp ? 0.0018 : 0.0036) * planeRidge(y, isSharp ? -0.0558 : -0.0562, isSharp ? 0.0024 : 0.0026, 1.2) * planeRidge(ax, 0, isSharp ? 0.019 : 0.021, 1.4);
-        // Firm balanced lower lip pillow
-        d += (isSharp ? 0.0034 : 0.0042) * planeRidge(y, isSharp ? -0.0612 : -0.0616, isSharp ? 0.0048 : 0.0054, 1.3) * planeRidge(ax, 0, isSharp ? 0.018 : 0.019, 1.4);
-        // Gentle natural labiomental fold above forward-aligned chin pad
-        d -= (isSharp ? 0.0016 : 0.0032) * planeRidge(y, isSharp ? -0.0705 : -0.0715, isSharp ? 0.0045 : 0.0048, 1.35) * planeRidge(ax, 0, isSharp ? 0.015 : 0.017, 1.4);
+        // 7. Philtrum & firm natural youthful lips (aligned 1:1 with painted mouth at v=0.680!)
+        d -= (isSharp ? 0.0012 : 0.0016) * planeRidge(ax, 0, 0.0042, 1.2) * planeRidge(y, isSharp ? -0.040 : -0.0445, 0.0050, 1.2);
+        d += (isSharp ? 0.0044 : 0.0045) * planeRidge(y, isSharp ? -0.0462 : -0.0512, isSharp ? 0.0048 : 0.0050, 1.3) * planeRidge(ax, 0, isSharp ? 0.020 : 0.022, 1.45);
+        d -= (isSharp ? 0.0018 : 0.0036) * planeRidge(y, isSharp ? -0.0508 : -0.0562, isSharp ? 0.0022 : 0.0026, 1.2) * planeRidge(ax, 0, isSharp ? 0.018 : 0.021, 1.4);
+        d += (isSharp ? 0.0038 : 0.0042) * planeRidge(y, isSharp ? -0.0558 : -0.0616, isSharp ? 0.0050 : 0.0054, 1.3) * planeRidge(ax, 0, isSharp ? 0.018 : 0.019, 1.4);
+        d -= (isSharp ? 0.0012 : 0.0032) * planeRidge(y, isSharp ? -0.0648 : -0.0715, 0.0048, 1.35) * planeRidge(ax, 0, isSharp ? 0.015 : 0.017, 1.4);
 
-        // 8. Sculpted rounded-chisel FORWARD-projected warrior chin pad (flush with lower lip, never underbite hook!)
-        const chinW = isSharp ? 0.0168 : isHawk ? 0.019 : isTitan ? 0.026 : 0.021;
-        const chinY = isSharp ? -0.0825 : -0.080;
-        d += chinJut * planeRidge(ax, 0, chinW * 1.34, 1.35) * planeRidge(y, chinY, isSharp ? 0.0145 : 0.0150, 1.25);
+        // 8. Soft, gently rounded youthful chin cushion (~4.5mm behind lower lip — NEVER a box shelf or pointy spike!)
+        const chinW = isSharp ? 0.0185 : isHawk ? 0.019 : isTitan ? 0.026 : 0.021;
+        const chinY = isSharp ? -0.0755 : -0.080;
+        d += chinJut * planeRidge(ax, 0, chinW * 1.30, 1.45) * planeRidge(y, chinY, isSharp ? 0.0145 : 0.0150, 1.40);
 
         // 9. Recessed temporal hollows (accentuates sharp brow-tail corners!)
         d -= 0.0055 * planeRidge(ax, 0.066, 0.014, 1.25) * planeRidge(y, 0.037, 0.020, 1.2);
@@ -1092,15 +1114,16 @@ export function buildHeroGeneral(
   tornStrapMat.metalness = 0.04;
 
   const faceTex = createHeroFaceTextures(profile);
+  const faceNormScale = getFaceArchetype(profile.id) === 'handsome_sharp' ? 0.28 : 0.85;
   const skinMat = new THREE.MeshPhysicalMaterial({
     map: faceTex.map,
     normalMap: faceTex.normalMap,
-    normalScale: new THREE.Vector2(0.85, 0.85),
+    normalScale: new THREE.Vector2(faceNormScale, faceNormScale),
     roughnessMap: faceTex.roughnessMap,
-    roughness: 0.62,
+    roughness: getFaceArchetype(profile.id) === 'handsome_sharp' ? 0.56 : 0.62,
     metalness: 0.0,
-    sheen: 0.25,
-    sheenRoughness: 0.72,
+    sheen: 0.28,
+    sheenRoughness: 0.68,
     sheenColor: new THREE.Color(
       profile.skinFlush[0] / 255,
       profile.skinFlush[1] / 255,
@@ -1526,7 +1549,7 @@ export function buildHeroGeneral(
   earInnerMat.color.multiplyScalar(0.32);
   earInnerMat.roughness = 0.94;
   ownedMaterials.push(earMat, earInnerMat);
-  const earX = faceArchetype === 'broad_titan' ? 0.090 : faceArchetype === 'handsome_sharp' ? 0.071 : 0.082;
+  const earX = faceArchetype === 'broad_titan' ? 0.090 : faceArchetype === 'handsome_sharp' ? 0.073 : 0.082;
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 12, 10), earMat);
     ear.scale.set(0.28, 1.12, 0.62);
@@ -1555,14 +1578,22 @@ export function buildHeroGeneral(
   const eyeGlowMats: THREE.MeshStandardMaterial[] = [irisMat];
 
   const eyePosX = faceArchetype === 'broad_titan' ? 0.0315 : faceArchetype === 'handsome_sharp' ? 0.0282 : 0.0298;
-  // Seat eyeballs RIGHT inside sculpted orbital socket rim (never sunken behind skull front surface!)
-  const eyePosZ = faceArchetype === 'fierce_hawk' ? 0.0792 : faceArchetype === 'broad_titan' ? 0.0802 : 0.0798;
+  // Seat eyeballs RIGHT inside sculpted orbital socket rim (adjusted for fuller youthful handsome_sharp mid-face!)
+  const eyePosZ =
+    faceArchetype === 'handsome_sharp' ? 0.0846
+    : faceArchetype === 'fierce_hawk' ? 0.0792
+    : faceArchetype === 'broad_titan' ? 0.0802
+    : 0.0798;
   const eyeTilt =
     profile.id === 'guanyu' ? 0.22
     : faceArchetype === 'fierce_hawk' ? 0.24
-    : faceArchetype === 'handsome_sharp' ? 0.17
+    : faceArchetype === 'handsome_sharp' ? 0.08
     : 0.12;
-  const lidOpen = faceArchetype === 'broad_titan' ? 0.0046 : 0.0038;
+  // Calm resolute almond phoenix eyes on handsome_sharp (DW Origins Zhao Yun — NOT startled wide bug-eyes!)
+  const lidOpen =
+    faceArchetype === 'broad_titan' ? 0.0046
+    : faceArchetype === 'handsome_sharp' ? 0.0027
+    : 0.0038;
 
   for (const s of [-1, 1]) {
     if (profile.eyepatch && s === 1) {
@@ -1604,19 +1635,20 @@ export function buildHeroGeneral(
     eye.rotation.y = s * 0.14; // follows curved orbital plane!
 
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0096, 12, 9), scleraMat);
-    ball.scale.set(1.18, 0.52, 0.72);
+    ball.scale.set(faceArchetype === 'handsome_sharp' ? 1.24 : 1.18, faceArchetype === 'handsome_sharp' ? 0.48 : 0.52, 0.72);
     eye.add(ball);
 
-    // Rich dark-umber iris + deep obsidian pupil + crisp corneal catchlight
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0068, 10, 8), irisMat);
-    iris.scale.set(0.88, 0.62, 0.42);
+    // Rich dark-umber iris + deep obsidian pupil + crisp corneal catchlight (larger soulful almond iris on handsome_sharp!)
+    const isSharpEye = faceArchetype === 'handsome_sharp';
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(isSharpEye ? 0.0076 : 0.0068, 10, 8), irisMat);
+    iris.scale.set(isSharpEye ? 0.94 : 0.88, isSharpEye ? 0.70 : 0.62, 0.42);
     iris.position.set(0, -0.0002, 0.0056);
     eye.add(iris);
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.0026, 8), pupilMat);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(isSharpEye ? 0.0032 : 0.0026, 8), pupilMat);
     pupil.position.set(0, -0.0002, 0.0085);
     eye.add(pupil);
-    const dot = new THREE.Mesh(new THREE.CircleGeometry(0.00125, 6), catchMat);
-    dot.position.set(-0.0016, 0.0012, 0.0088);
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(isSharpEye ? 0.0014 : 0.00125, 6), catchMat);
+    dot.position.set(-0.0017, 0.0011, 0.0088);
     eye.add(dot);
 
     // Curved tapered 3D upper eyelid fold (epicanthic Han martial fold shadowing upper iris!)
@@ -1645,14 +1677,21 @@ export function buildHeroGeneral(
     ];
     eye.add(new THREE.Mesh(buildBeardLock(loLidPts, 0.0022, 0.0016, 0.62), plainSkinMat));
 
-    // Chiseled tapered 3D sword / silkworm eyebrows (剑眉 / 卧蚕眉 — thick fierce inner head, razor tail!)
-    const browThickness = faceArchetype === 'broad_titan' ? 0.0044 : faceArchetype === 'fierce_hawk' ? 0.0038 : 0.0033;
-    const browPts = [
-      new THREE.Vector3(-s * 0.0155, 0.0098, 0.0112),
-      new THREE.Vector3(-s * 0.003, 0.0132, 0.0128),
-      new THREE.Vector3(s * 0.009, 0.0168 + eyeTilt * 0.010, 0.0095),
-      new THREE.Vector3(s * 0.0195, 0.0198 + eyeTilt * 0.015, 0.0032),
-    ];
+    // Chiseled tapered 3D sword / silkworm eyebrows (sleek straight-poised young sword-brows on handsome_sharp, zero steep cartoon V!)
+    const browThickness = faceArchetype === 'broad_titan' ? 0.0044 : faceArchetype === 'fierce_hawk' ? 0.0038 : faceArchetype === 'handsome_sharp' ? 0.0028 : 0.0033;
+    const browPts = faceArchetype === 'handsome_sharp'
+      ? [
+          new THREE.Vector3(-s * 0.0150, 0.0086, 0.0108),
+          new THREE.Vector3(-s * 0.0025, 0.0108, 0.0124),
+          new THREE.Vector3(s * 0.0095, 0.0132, 0.0094),
+          new THREE.Vector3(s * 0.0200, 0.0144, 0.0032),
+        ]
+      : [
+          new THREE.Vector3(-s * 0.0155, 0.0098, 0.0112),
+          new THREE.Vector3(-s * 0.003, 0.0132, 0.0128),
+          new THREE.Vector3(s * 0.009, 0.0168 + eyeTilt * 0.010, 0.0095),
+          new THREE.Vector3(s * 0.0195, 0.0198 + eyeTilt * 0.015, 0.0032),
+        ];
     eye.add(new THREE.Mesh(buildBeardLock(browPts, browThickness, 0.0011, 0.46), lashMat));
 
     headPivot.add(eye);

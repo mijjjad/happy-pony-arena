@@ -4910,6 +4910,14 @@ class ThreeKingdomsGame {
     document.getElementById('hud-lock-diamond')?.classList.add('hidden');
   }
 
+  /** Un-heaved baseline head/eye world Y for target-lock camera framing (immune to stale daisHoldY in Duel Arena & ±0.04m gallop heave). */
+  private getHeroHeadLockY(target: HeroController): number {
+    const sc = target.profile.heightScale || 1.0;
+    const actuallyMounted = target.isMounted && (target.rig.root.position.y - target.pos.y) > 0.45;
+    // pelvis(0.96) + torsoPivot(0.08) + headPivot(0.654) = 1.694 * heightScale; active saddle seat adds +0.94
+    return target.pos.y + (actuallyMounted ? 0.94 : 0) + 1.69 * sc;
+  }
+
   private updateDuelTelegraphAndLock(rawDt: number, activeBoss: HeroController | null): void {
     const cue = document.getElementById('hud-parry-cue');
     const cueText = document.getElementById('hud-parry-cue-text');
@@ -4932,8 +4940,10 @@ class ThreeKingdomsGame {
     }
     if (lockEl) {
       if (lockTarget && lockTarget.alive) {
-        const yOff = lockTarget.isMounted ? 2.15 : 1.48;
-        this.tmpLockProj.set(lockTarget.pos.x, lockTarget.pos.y + yOff, lockTarget.pos.z).project(this.camera);
+        // Anchor subtle tiny lock-on pip just below throat/collarbone so it NEVER blocks the enemy officer's face or eyes!
+        const sc = lockTarget.profile.heightScale || 1.0;
+        const pipY = this.getHeroHeadLockY(lockTarget) - 0.30 * sc;
+        this.tmpLockProj.set(lockTarget.pos.x, pipY, lockTarget.pos.z).project(this.camera);
         if (this.tmpLockProj.z <= 1) {
           const sx = THREE.MathUtils.clamp((this.tmpLockProj.x * 0.5 + 0.5) * window.innerWidth, 48, window.innerWidth - 48);
           const sy = THREE.MathUtils.clamp((-this.tmpLockProj.y * 0.5 + 0.5) * window.innerHeight, 68, window.innerHeight - 68);
@@ -5074,7 +5084,11 @@ class ThreeKingdomsGame {
     }
 
     // 2. Hitstop + Clash Slow-Mo + Context-Aware CHRONOS (SUPERHOT slow-mo within close hero duel zone!)
-    const activeBoss = this.duelTarget?.alive ? this.duelTarget : this.getNearestEnemyHero();
+    const activeBoss = this.duelTarget?.alive
+      ? this.duelTarget
+      : (this.duelLockEnabled && this.lockedHero?.alive && !this.lockedHero.corpseCleared
+          ? this.lockedHero
+          : this.getNearestEnemyHero());
     const inHeroDuelRange = Boolean(
       activeBoss && activeBoss.alive && (this.isDueling || activeBoss.pos.distanceTo(this.playerPos) < 6.8)
     );
@@ -5449,12 +5463,14 @@ class ThreeKingdomsGame {
           this.playerYaw += THREE.MathUtils.clamp(stepYaw, -maxStep, maxStep);
         }
         // Baseline eyeY intentionally excludes `horseHeaveOffset` & camera shake to kill vertical feedback jitter!
+        // Aim at enemy officer's HEAD/EYE level (scaled by `heightScale` + mounted saddle offset) so close-range duels NEVER chop off their head!
         const baseEyeY = this.playerPos.y + this.playerEyeHeight + (this.isMounted ? 0.88 : 0);
-        const targetChestY = lockTarget.pos.y + (lockTarget.isMounted ? 2.05 : 1.38);
-        const wantPitch = THREE.MathUtils.clamp(Math.atan2(targetChestY - baseEyeY, safeDist), -0.42, 0.38);
+        const targetHeadY = this.getHeroHeadLockY(lockTarget);
+        const closeHeadBias = safeDist < 4.5 ? THREE.MathUtils.clamp((4.5 - safeDist) / 4.5, 0, 1) * 0.06 : 0;
+        const wantPitch = THREE.MathUtils.clamp(Math.atan2(targetHeadY + closeHeadBias - baseEyeY, safeDist), -0.46, 0.62);
         const pitchDiff = wantPitch - this.playerPitch;
         if (Math.abs(pitchDiff) > 0.001) {
-          this.playerPitch += pitchDiff * (1 - Math.exp(-(this.isMounted ? 5.8 : 7.8) * rawDt));
+          this.playerPitch += pitchDiff * (1 - Math.exp(-(this.isMounted ? 6.2 : 8.6) * rawDt));
         }
       }
     }
@@ -5597,7 +5613,7 @@ class ThreeKingdomsGame {
         : THREE.MathUtils.clamp(
             this.playerPitch + b.pos.y * pitchFollowGain - (1.66 - this.playerEyeHeight) * 0.06 + sy,
             -0.54,
-            0.48
+            0.66
           );
       const rollScale = comfort ? 0.22 : 1.0;
       this.camera.rotation.set(pitchAuto, this.playerYaw + sx, (this.cameraRoll + this.swingCamRoll) * rollScale, 'YXZ');
