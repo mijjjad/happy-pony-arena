@@ -4,6 +4,8 @@ import type { SwordsmithSpec, BuiltSwordsmithWeapon } from '@swordsmith/index.js
 import { WEAPON_SPECS } from './specs.ts';
 import type { WeaponId, WeaponSpec } from './specs.ts';
 import type { TKMaterialBank } from '../scene/tkMaterials.ts';
+import { WeaponBloodController } from '../fx/weaponBloodSystem.ts';
+import type { WeaponBloodDropEvent, WeaponBloodStats } from '../fx/weaponBloodSystem.ts';
 
 /**
  * Bridges `sword-arena`'s 240Hz physics blade system directly to the 53-weapon
@@ -28,8 +30,21 @@ export interface TKWeaponRig {
   spec: WeaponSpec;
   swordsmithRef: BuiltSwordsmithWeapon | null;
   shieldGroup: THREE.Group | null;
+  bloodCtrl: WeaponBloodController;
   setBloodLevel(level: number): void;
-  update(t: number, dt: number, swingSpeed: number): void;
+  registerBloodHit(
+    intensity: number,
+    opts?: { hitFrac?: number; edgeSide?: number; isThrust?: boolean; isKill?: boolean }
+  ): void;
+  flingBlood(strength?: number): number;
+  resetBlood(): void;
+  getBloodStats(): WeaponBloodStats;
+  update(
+    t: number,
+    dt: number,
+    swingSpeed: number,
+    onEmitBloodDrop?: (ev: WeaponBloodDropEvent) => void
+  ): void;
   dispose(): void;
 }
 
@@ -409,7 +424,13 @@ export function getArmorySwordsmithCatalog(): SwordsmithSpec[] {
 export function createTKWeaponRig(
   weaponId: WeaponId,
   mats: TKMaterialBank,
-  opts?: { swordsmithOverrideId?: string; shieldColor?: string; forHero?: boolean }
+  opts?: {
+    swordsmithOverrideId?: string;
+    shieldColor?: string;
+    forHero?: boolean;
+    lightweightBlood?: boolean;
+    seedSalt?: string;
+  }
 ): TKWeaponRig {
   const baseSpec = WEAPON_SPECS[weaponId];
   const root = new THREE.Group();
@@ -564,22 +585,12 @@ export function createTKWeaponRig(
 
   root.add(modelGroup);
 
-  // Subtle crimson blood-coat tint strip along the cutting edge
-  const bloodMat = new THREE.MeshStandardMaterial({
-    color: 0x5c060a,
-    roughness: 0.16,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
+  // V9.0 Physically-attached surface blood controller (replaces legacy floating red BoxGeometry strip; -1 DC!)
+  const bloodCtrl = new WeaponBloodController(root, modelGroup, spec, actualBladeLen, {
+    swordsmithId: ssId ?? null,
+    lightweight: Boolean(opts?.lightweightBlood),
+    seedSalt: opts?.seedSalt,
   });
-  const bloodStrip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.008, actualBladeLen * 0.42, 0.042),
-    bloodMat
-  );
-  bloodStrip.position.set(0, actualBladeLen * 0.72, 0.012);
-  bloodStrip.visible = !spec.isRanged;
-  root.add(bloodStrip);
 
   const bladeBaseMarker = new THREE.Object3D();
   bladeBaseMarker.position.set(0, spec.category === 'polearm' ? actualBladeLen * 0.48 : 0.12, 0);
@@ -603,13 +614,27 @@ export function createTKWeaponRig(
     spec,
     swordsmithRef,
     shieldGroup,
+    bloodCtrl,
     setBloodLevel(level: number) {
-      bloodMat.opacity = THREE.MathUtils.clamp(level * 0.62, 0, 0.62);
+      bloodCtrl.setBloodLevel(level);
     },
-    update(t: number, dt: number, swingSpeed: number) {
+    registerBloodHit(intensity, hitOpts) {
+      bloodCtrl.registerHit(intensity, hitOpts);
+    },
+    flingBlood(strength = 0.72) {
+      return bloodCtrl.flingOff(strength);
+    },
+    resetBlood() {
+      bloodCtrl.reset();
+    },
+    getBloodStats() {
+      return bloodCtrl.getStats();
+    },
+    update(t: number, dt: number, swingSpeed: number, onEmitBloodDrop?: (ev: WeaponBloodDropEvent) => void) {
       if (swordsmithRef) {
         swordsmithRef.update(t, dt, THREE.MathUtils.clamp(swingSpeed / 12, 0, 1));
       }
+      bloodCtrl.update(dt, swingSpeed, onEmitBloodDrop);
     },
     dispose() {
       const disposed = new Set<THREE.BufferGeometry>();
@@ -625,6 +650,7 @@ export function createTKWeaponRig(
           }
         });
       };
+      bloodCtrl.dispose();
       if (swordsmithRef) {
         swordsmithRef.dispose();
       } else {
@@ -632,8 +658,6 @@ export function createTKWeaponRig(
         sweepGeos(root);
       }
       sweepGeos(shieldGroup);
-      if (!disposed.has(bloodStrip.geometry)) bloodStrip.geometry.dispose();
-      bloodMat.dispose();
     },
   };
 }

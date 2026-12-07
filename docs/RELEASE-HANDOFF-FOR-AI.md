@@ -1,8 +1,8 @@
-# 《三国 · 铁血誓》终版打包、实机验收与 B 站上传 AI 交接总册（v9.9）
+# 《三国 · 铁血誓》终版打包、实机验收与 B 站上传 AI 交接总册（v9.9.2 / V9.0 浴血战损版）
 
 > **给下一位 AI Agent 的首读入口**：如果你被要求把本项目打包、真机/真网页测试、优化收尾或正式上传到 **哔哩哔哩 Toy（B站网页互动平台）** / **itch.io**，请**先完整读完本文件**，再按需查阅同目录辅助文档。  
 > **文档位置**：`docs/RELEASE-HANDOFF-FOR-AI.md`  
-> **更新日期**：2026-12-05 ｜ **当前版本**：`v9.9「苍穹 · 铸魂」`（`sword-arena/`，在 v9.8 基础上新增：手机端专属瘦身 Boss 血条与宽敞结算页/防遮挡层级、手机端**未锁将划「斩」同步转视角 / 锁将后纯挥剑**、动态三层流动云海/丁达尔光束/远空战火/云内闪电/偶发流星、高空盘旋战鸦群 +1 DC、6 套共享程序化 PBR 纹理（水面波纹/冻冰/战鼓皮/竹帆/陶釉/战马丝绸毛皮）、+55ms 手机弹反宽容、连斩「浴血回气」与暴击十字准星；已移除贴脸水平雾片 `tk_ground_mist` 并修复 `GTAOPass.overrideVisibility()` 透明网格灰影；**桌面端视觉与 UI 零改动**）  
+> **更新日期**：2026-12-07 ｜ **当前版本**：`V9.0「浴血 · 铁衣」`（基于 `v9.9.1` `5b7f0e9` 新增：P0 骑战贴身对许褚视角抖动根治、P0 武器表面物理附着动态血迹系统 `WeaponBloodController`（`56×112` 30Hz 流场 + 甩血掉滴 + 振血保留干涸包浆 + 4 类武器分布，移除悬浮 `bloodStrip` −1 DC）、P0 名将渐进式事件驱动战损与克制面部血痕 `HeroDamageController`（懒加载 `512×512` 面部画布 + 眼眉鼻口/眼罩禁区 + 络腮胡上半脸优先 + 金属/布料/皮革分材质 `uHdSpots[8]` + 破甲三层非金属内衬/保底发冠）、千军 InstancedMesh 零额外 DC 渐进染色、P1 赵云 3D 下颌/下巴骨相重构；3 轮无头 Chromium 实拍截图与 0 WebGL/Console 报错验收通过）  
 > **Git 仓库**：`mijjjad/happy-pony-arena` ｜ **工作分支**：`arena/958147c5-happy-pony-arena`（基于 `c58f489f`，PR #8 OPEN，请勿擅自合并 `main`）
 
 ---
@@ -26,13 +26,13 @@
 
 ---
 
-## 1. 当前成品快照（v9.9 实测通过）
+## 1. 当前成品快照（V9.0 实测通过）
 
 | 指标 | 实测结果 | 平台限制 |
 | :--- | :--- | :--- |
-| 解包目录 `sword-arena/dist/` | **`15.87 MB`**（**`600`** 文件） | Bilibili Toy `≤ 140 MB`；itch.io `≤ 500 MB` / `≤ 1,000` 文件 |
-| 扁平根目录上传包 `sword-arena/release/three-kingdoms-iron-vow-toy.zip` | **`13.66 MB`**（`607` 条目，`index.html` 直接位于根目录，SHA-256 `9c82c118eb5947a9ce3cd6d805d17ec2b9db5add6b1fbd0f432e8a6eed517f43`） | Bilibili Toy / itch.io 均支持 |
-| 最新 JS / CSS 主包 | `dist/assets/index-DBMlIdKH.js`（`1,030.91 kB`，gzip `329.70 kB`）、`index-2Qp8QEoM.css`（`341.59 kB`，gzip `153.53 kB`） | `base: './'` 纯相对路径 |
+| 解包目录 `sword-arena/dist/` | **`16.00 MB`**（**`602`** 文件） | Bilibili Toy `≤ 140 MB`；itch.io `≤ 500 MB` / `≤ 1,000` 文件 |
+| 扁平根目录上传包 `sword-arena/release/three-kingdoms-iron-vow-toy.zip` | **`13.76 MB`**（`609` 条目，`index.html` 直接位于根目录，SHA-256 `207645b4332923dbe280dd49242eacb147cc786f04fefaaacad04e664e69a803`） | Bilibili Toy / itch.io 均支持 |
+| 最新 JS / CSS 主包 | `dist/assets/index-BQhd0qOW.js`（`1,088.73 kB`，gzip `350.33 kB`）、`index-TnqT_4hT.css`（`343.56 kB`，gzip `154.39 kB`） | `base: './'` 纯相对路径 |
 | 瘦身中文字体（`woff2`） | `4.98 MB`（`154` 切片，`2,026` 唯一码位，**`0` 个旧 `.woff`**） | 零外部 CDN |
 | 空间武将语音（`mp3`） | `7.17 MB`（`425` 条：长坂坡 141 / 关羽 68 / 吕布 79 / 张飞 58 / 张辽 79） | 全部相对路径 `./voice/...` |
 | 入口 HTML `dist/index.html` | `47.84 kB`（gzip `12.57 kB`） | 远低于 256 KB 预检阈值 |

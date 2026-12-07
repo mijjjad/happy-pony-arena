@@ -107,6 +107,7 @@ export interface PlayerBladeObservation {
   speed: number;
   isThrusting: boolean;
   isSwingingHorizontal: boolean;
+  isMounted?: boolean;
 }
 
 export interface HeroStrikeEvent {
@@ -1113,6 +1114,11 @@ export class HeroController {
     return false;
   }
 
+  /** Clear brief hit-invulnerability window (used by multi-hit QA verification). */
+  clearHitCooldown(): void {
+    this.hitCooldown = 0;
+  }
+
   /** Called when player whiffs a full-commit swing right in front of this general */
   notifyPlayerWhiff(): void {
     if (this.state === 'guard_probe' && this.stateTimer > 0.16) {
@@ -1251,6 +1257,23 @@ export class HeroController {
       this.state === 'broken' ? 2.55 : this.state === 'staggered' ? 1.48 : 1.0;
     const dmg = Math.max(3, clampedRaw * mitigation * fortGuardMult * executeBonus);
     this.hp = Math.max(0, this.hp - dmg);
+
+    // V9.0 Event-driven progressive battle stains mapped to exact hero-local impact position
+    const fwdDot = toHitX * Math.sin(this.facing) + toHitZ * Math.cos(this.facing);
+    const bodyLocalY = THREE.MathUtils.clamp((relY - 1.04) * 0.92, 0.04, 0.50);
+    const bodyLocalX = THREE.MathUtils.clamp(rightDot / Math.max(0.75, this.profile.broadness), -0.25, 0.25);
+    const bodyLocalZ = fwdDot >= -0.05 ? 0.135 : -0.115;
+    const hitSeverity = THREE.MathUtils.clamp(dmg / Math.max(24, this.maxHp * 0.14) + (brokeZone ? 0.35 : 0), 0.16, 1.0);
+    this.rig.applyDamageStain({
+      zone,
+      hpRatioAfter: this.hp / Math.max(1, this.maxHp),
+      severity: hitSeverity,
+      localX: bodyLocalX,
+      localY: bodyLocalY,
+      localZ: bodyLocalZ,
+      isArrow,
+      brokeZone: brokeZone !== null,
+    });
 
     let brokeFortitude = false;
     if (this.state !== 'broken') {
@@ -1589,9 +1612,13 @@ export class HeroController {
             this.pos.y + 1.0,
             this.pos.z + Math.cos(this.facing) * 1.9
           );
-          this.onCleaveSoldiers?.(this.side, swingCenter, 2.75, 62);
+          const cleaved = this.onCleaveSoldiers?.(this.side, swingCenter, 2.75, 62) ?? 0;
+          if (cleaved > 0) {
+            this.rig.weapon.registerBloodHit(Math.min(0.85, 0.22 + cleaved * 0.16), { isKill: cleaved >= 2 });
+          }
           if (otherHeroTarget && otherHeroTarget.alive && Math.hypot(otherHeroTarget.pos.x - this.pos.x, otherHeroTarget.pos.z - this.pos.z) < 3.4) {
             otherHeroTarget.receiveHit(22, otherHeroTarget.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 0.5, null, false);
+            this.rig.weapon.registerBloodHit(0.32, { hitFrac: 0.65 });
           }
         }
       }
@@ -1619,6 +1646,24 @@ export class HeroController {
     } else {
       this.curSpeed *= Math.exp(-dt * 8);
     }
+
+    // V9.0 Soft capsule separation against player so rushing bosses (e.g. Xu Chu Iron Mountain Ram)
+    // never step INSIDE a mounted player's capsule and cause 60Hz camera collision ping-pong!
+    if (this.side === 'foe' && this.daisHoldY === null && playerObs) {
+      const sdx = this.pos.x - playerObs.pos.x;
+      const sdz = this.pos.z - playerObs.pos.z;
+      const sd = Math.hypot(sdx, sdz);
+      const minSep = playerObs.isMounted
+        ? (this.isMounted ? 2.40 : 2.02)
+        : (this.isMounted ? 1.72 : 1.32);
+      if (sd < minSep && sd > 1e-4) {
+        const push = (minSep - sd) * 0.62;
+        this.pos.x += (sdx / sd) * push;
+        this.pos.z += (sdz / sd) * push;
+        if (this.clampPos) this.clampPos(this.pos, 0.75);
+      }
+    }
+
     this.pos.y = this.heightAt(this.pos.x, this.pos.z);
     this.rig.root.position.set(this.pos.x, this.pos.y + this.jumpY, this.pos.z);
     this.rig.root.rotation.y = this.facing + this.spinYaw;
@@ -2318,8 +2363,9 @@ export class HeroController {
         });
       }
     } else if (sk === 'xuchu_shoulder_ram') {
-      // Xu Chu armored Iron Mountain body-check (铁山靠)!
-      const spd = u < 0.65 ? 16.5 : 2.0;
+      // Xu Chu armored Iron Mountain body-check (铁山靠) — stops cleanly at clash distance instead of telescoping inside rider!
+      const distToT = Math.hypot(liveTarget.x - this.pos.x, liveTarget.z - this.pos.z);
+      const spd = u < 0.65 ? (distToT > 2.25 ? 16.5 : distToT > 1.75 ? 4.5 : 0.0) : 1.8;
       this.pos.x += fx * spd * dt;
       this.pos.z += fz * spd * dt;
       this.curSpeed = spd;

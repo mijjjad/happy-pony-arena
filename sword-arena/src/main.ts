@@ -305,6 +305,11 @@ class ThreeKingdomsGame {
   private horseYaw = 0;
   private horseTrampleCd = 0;
   private horseHeaveOffset = 0;
+  private horseGaitPhase = 0;
+  private horseHeaveAmp = 0;
+  private horseFovSmoothed = 0;
+  private thirdPersonCamPos = new THREE.Vector3();
+  private hasThirdPersonCam = false;
   private execPendingDamage = 0;
 
   private clashStruggleTimer = 0;
@@ -327,6 +332,7 @@ class ThreeKingdomsGame {
   private haftThudCd = 0;
   private slowMoTimer = 0;
   private shakeAmp = 0;
+  private shakePhase = 0;
   private cameraRoll = 0;
   private swingCamRoll = 0;
   private fovPunch = 0;
@@ -1414,6 +1420,7 @@ class ThreeKingdomsGame {
       this.isMounted = false;
       this.horseSpeed = 0;
       this.horseHeaveOffset = 0;
+      this.horseHeaveAmp = 0;
       if (this.horseRig) this.horseRig.root.visible = false;
       this.audio.playHoofBeat(0.5);
       this.hud.pushCallout('【翻身下马】步战迎敌！', '#d8e8ff', 0.95);
@@ -1910,6 +1917,14 @@ class ThreeKingdomsGame {
     this.blood.clearFloor();
     this.bladeTrail.clear();
     this.fx.clearSeveredShards();
+    this.fpWeapon?.resetBlood();
+    this.playerAvatarRig?.weapon.resetBlood();
+    if (this.blade) this.blade.bloodCoat = 0;
+    this.horseHeaveOffset = 0;
+    this.horseHeaveAmp = 0;
+    this.horseGaitPhase = 0;
+    this.horseFovSmoothed = 0;
+    this.hasThirdPersonCam = false;
 
     const def = BATTLE_DEFS[id];
     this.mats.setMood(this.renderer, def.mood);
@@ -3662,9 +3677,11 @@ class ThreeKingdomsGame {
       this.battlefield?.addBloodSplat(at.x, at.z, 0.45 + i * 0.2);
     }
     this.audio.playCloseDodgeWhoosh();
-    const cleaned = Math.min(this.blade.bloodCoat, 0.72);
-    this.blade.bloodCoat = Math.max(0, this.blade.bloodCoat - 0.72);
-    this.fpWeapon?.setBloodLevel(this.blade.bloodCoat);
+    const prevCoat = this.blade.bloodCoat;
+    this.fpWeapon?.flingBlood(0.78);
+    this.playerAvatarRig?.weapon.flingBlood(0.78);
+    this.blade.bloodCoat = this.fpWeapon ? this.fpWeapon.bloodCtrl.getCoatingLevel() : Math.max(0, prevCoat - 0.72);
+    const cleaned = Math.max(0.08, prevCoat - this.blade.bloodCoat);
     // v9.0 Ki-Pulse / Ghost of Tsushima reward: wiping real blood off the blade restores Stamina & Bravery!
     const stamGain = Math.round(8 + cleaned * 14);
     const braveGain = Math.round(4 + cleaned * 8);
@@ -5062,27 +5079,9 @@ class ThreeKingdomsGame {
       this.tryFireCrossbow();
     }
 
-    // 3. Adaptive Fast Target-Lock camera tracking ([F]/MMB lock · Wheel/[N] cycle — tracks galloping bosses effortlessly!)
+    // (Target-lock camera tracking runs RIGHT AFTER movement, hero collision separation & terrain height smoothing
+    //  so it tracks the final resolved frame position with zero heave↔pitch feedback oscillation!)
     const lockTarget = this.getActiveLockTarget();
-    if (lockTarget && lockTarget.alive) {
-      const dxL = lockTarget.pos.x - this.playerPos.x;
-      const dzL = lockTarget.pos.z - this.playerPos.z;
-      const horizDist = Math.max(0.6, Math.hypot(dxL, dzL));
-      const wantYaw = Math.atan2(-dxL, -dzL);
-      let yawDiff = wantYaw - this.playerYaw;
-      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      // Adaptive stiffness: faster snap when target dashes across wide angle or is very close / mounted!
-      const closeBoost = horizDist < 7 ? 7.5 : horizDist < 14 ? 4.0 : 0;
-      const angleBoost = Math.min(8.5, Math.abs(yawDiff) * 7.5);
-      const yawRate = 14.5 + closeBoost + angleBoost;
-      this.playerYaw += yawDiff * Math.min(1, rawDt * yawRate);
-      // Gentle vertical pitch centering onto officer's upper chest (crucial for slopes & mounted cavalry bosses!)
-      const eyeY = this.camera.position.y;
-      const targetChestY = lockTarget.pos.y + (lockTarget.isMounted ? 2.05 : 1.38);
-      const wantPitch = THREE.MathUtils.clamp(Math.atan2(targetChestY - eyeY, horizDist), -0.45, 0.42);
-      this.playerPitch += (wantPitch - this.playerPitch) * Math.min(1, rawDt * 8.5);
-    }
 
     // 4. Crisp Footwork OR 1st-Person Mounted Warhorse Cavalry Momentum ([H])!
     if (this.horseCooldown > 0) this.horseCooldown = Math.max(0, this.horseCooldown - rawDt);
@@ -5121,6 +5120,10 @@ class ThreeKingdomsGame {
     let isMovingFootwork = false;
     if (this.dodgeTimer > 0) this.dodgeTimer -= rawDt;
 
+    let mountSteer = 0;
+    let mountCharging = false;
+    let mountSpeedRatio = 0;
+
     if (this.isMounted) {
       // ═══ 100% DECOUPLED HORSE MOVEMENT (`horseYaw` independent of `playerYaw` & `[F]` target-lock!) ═══
       // Target-lock / mouse only turns your head & blade; WASD independently steers & rides Red Hare!
@@ -5132,6 +5135,7 @@ class ThreeKingdomsGame {
         this.keys.has('ShiftLeft') ||
         this.keys.has('ShiftRight') ||
         (mobOn && this.mobileControls.sprinting && mobY > 0.55);
+      mountCharging = charging;
       // KeyA / left-stick LEFT (-mobX > 0) turns horseYaw counter-clockwise (LEFT);
       // KeyD / left-stick RIGHT (-mobX < 0) turns horseYaw clockwise (RIGHT) — non-inverted!
       const steer = THREE.MathUtils.clamp(
@@ -5139,12 +5143,26 @@ class ThreeKingdomsGame {
         -1,
         1
       );
+      mountSteer = steer;
       if (Math.abs(steer) > 0.04) {
         this.horseYaw += steer * hSpec.turnRate * (charging ? 0.78 : 1.05) * dt;
         while (this.horseYaw > Math.PI) this.horseYaw -= Math.PI * 2;
         while (this.horseYaw < -Math.PI) this.horseYaw += Math.PI * 2;
       }
       const horseFwd = new THREE.Vector3(-Math.sin(this.horseYaw), 0, -Math.cos(this.horseYaw));
+      // Avoid auto-trotting straight into an enemy general we are already pressing against
+      let blockedAheadByHero = false;
+      for (const fh of this.foeHeroes) {
+        if (!fh.alive) continue;
+        const bx = fh.pos.x - this.playerPos.x;
+        const bz = fh.pos.z - this.playerPos.z;
+        const bd = Math.hypot(bx, bz);
+        const touchD = fh.isMounted ? 2.75 : 2.38;
+        if (bd < touchD && bd > 1e-4 && (bx * horseFwd.x + bz * horseFwd.z) / bd > 0.45) {
+          blockedAheadByHero = true;
+          break;
+        }
+      }
       const keyThrottle = this.keys.has('KeyW') ? 1 : this.keys.has('KeyS') ? -1 : 0;
       const throttle = Math.abs(keyThrottle) > 0 ? keyThrottle : mobY;
       const wantSpd =
@@ -5153,8 +5171,8 @@ class ThreeKingdomsGame {
             (this.army.speedBuffTimer > 0 ? 1.18 : 1.0)
           : throttle < -0.15
             ? -3.8 * Math.min(1, Math.abs(throttle))
-            : Math.abs(steer) > 0.12 && Math.abs(this.horseSpeed) < 3.6
-              ? 3.6 // smooth gentle turning trot when steering from standstill
+            : Math.abs(steer) > 0.12 && Math.abs(this.horseSpeed) < 3.6 && !blockedAheadByHero
+              ? 3.2 // smooth gentle turning trot when steering from standstill (never rams straight into boss!)
               : 0;
       const accel = wantSpd > this.horseSpeed ? hSpec.accel : hSpec.accel * 1.45;
       this.horseSpeed += THREE.MathUtils.clamp(wantSpd - this.horseSpeed, -accel * dt, accel * dt);
@@ -5171,6 +5189,9 @@ class ThreeKingdomsGame {
           this.couchedHitCd = 0.16;
           this.kills += swept;
           this.bravery = Math.min(100, this.bravery + swept * 3.0);
+          this.fpWeapon?.registerBloodHit(Math.min(0.88, 0.28 + swept * 0.18), { hitFrac: 0.86, isThrust: true, isKill: true });
+          this.playerAvatarRig?.weapon.registerBloodHit(Math.min(0.88, 0.28 + swept * 0.18), { hitFrac: 0.86, isThrust: true, isKill: true });
+          if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
           this.shakeAmp = Math.max(this.shakeAmp, 0.22);
           this.audio.playBodyImpact(true, true);
           this.fx.spawnSteelSparks(lancePt.clone().add(new THREE.Vector3(0, 1.2, 0)), horseFwd, 12, 1.0);
@@ -5187,6 +5208,9 @@ class ThreeKingdomsGame {
             const joustDmg = Math.round((56 + this.horseSpeed * 3.4) * (ROLE_DEFS[this.roleId].damageMult));
             const res = fh.receiveHit(joustDmg, fh.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), 0.85, null, false);
             if (res.appliedDamage > 0) {
+              this.fpWeapon?.registerBloodHit(0.76, { hitFrac: 0.88, isThrust: true, isKill: res.killed });
+              this.playerAvatarRig?.weapon.registerBloodHit(0.76, { hitFrac: 0.88, isThrust: true, isKill: res.killed });
+              if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
               const vCtx = this.buildVoiceContext();
               this.voice.onBossHeavyHit(fh.profile.id, res.appliedDamage, fh.maxHp, vCtx);
               this.voice.onPlayerAttackEffort(vCtx, 'charge');
@@ -5235,26 +5259,18 @@ class ThreeKingdomsGame {
           this.audio.playWarDrum(1, 0.28);
         }
       }
-      // Subtle gentle gallop heave + sculpted 3D horse cockpit rotated to independent `horseYaw`!
-      const speedRatio = Math.min(1, Math.abs(this.horseSpeed) / hSpec.chargeSpeed);
-      this.horseHeaveOffset = Math.sin(this.simTime * (6.2 + speedRatio * 7.8)) * (0.015 + speedRatio * 0.068);
-      if (this.horseRig) {
-        this.horseRig.root.visible = true;
-        // Eye-relative 1P cockpit rig perched cleanly below center crosshair, rotated to independent `horseYaw`!
-        this.horseRig.root.position.set(
-          this.playerPos.x,
-          this.playerPos.y + this.playerEyeHeight + 0.72 + this.horseHeaveOffset * 0.45,
-          this.playerPos.z
-        );
-        this.horseRig.root.rotation.set(0, this.horseYaw, 0);
-        const hRes = this.horseRig.update(this.simTime, dt, Math.abs(this.horseSpeed), steer, charging);
-        if (hRes.hoofBeat && Math.abs(this.horseSpeed) > 1.8) {
-          this.audio.playHoofBeat(speedRatio);
-        }
-      }
+      // V9.0 Phase-integrated gallop heave (NEVER `sin(simTime * variableFreq)` — that caused violent vertical
+      // shudder on any speed change late in battle!). Smooth amplitude damper keeps trotting/galloping natural.
+      mountSpeedRatio = Math.min(1, Math.abs(this.horseSpeed) / hSpec.chargeSpeed);
+      const gaitFreq = Math.abs(this.horseSpeed) > 0.5 ? 4.8 + mountSpeedRatio * 7.0 : 1.7;
+      this.horseGaitPhase = (this.horseGaitPhase + dt * gaitFreq) % (Math.PI * 200);
+      const targetHeaveAmp = (this.comfortMode ? 0.35 : 1.0) * (Math.abs(this.horseSpeed) > 0.5 ? 0.012 + mountSpeedRatio * 0.048 : 0.0045);
+      this.horseHeaveAmp = THREE.MathUtils.lerp(this.horseHeaveAmp, targetHeaveAmp, 1 - Math.exp(-8.5 * rawDt));
+      this.horseHeaveOffset = Math.sin(this.horseGaitPhase) * this.horseHeaveAmp;
     } else {
       this.horseSpeed = 0;
       this.horseHeaveOffset = 0;
+      this.horseHeaveAmp = 0;
       if (this.horseRig) this.horseRig.root.visible = false;
       if (this.keys.has('KeyW')) move.add(fwd);
       if (this.keys.has('KeyS')) move.sub(fwd);
@@ -5290,27 +5306,108 @@ class ThreeKingdomsGame {
     this.playerPos.addScaledVector(this.playerVel, dt);
     this.playerVel.multiplyScalar(Math.exp(-8.8 * dt));
 
-    // Keep clean fencing personal space with living heroes so models don't clip through your face
+    // Keep clean fencing / cavalry personal space with living heroes — deflect inward velocity tangentially
+    // so riding hard alongside or against Xu Chu glides smoothly instead of 60Hz collision ping-pong!
     for (const h of this.foeHeroes) {
-      if (!h.alive) continue;
+      if (!h.alive || h.daisHoldY !== null) continue;
       const dx = this.playerPos.x - h.pos.x;
       const dz = this.playerPos.z - h.pos.z;
       const d = Math.hypot(dx, dz);
-      const minD = h.isMounted ? 1.78 : 1.36;
+      const minD = this.isMounted
+        ? (h.isMounted ? 2.48 : 2.12)
+        : (h.isMounted ? 1.78 : 1.36);
       if (d < minD && d > 1e-4) {
-        const push = (minD - d) * 0.88;
-        this.playerPos.x += (dx / d) * push;
-        this.playerPos.z += (dz / d) * push;
+        const nx = dx / d;
+        const nz = dz / d;
+        const overlap = minD - d;
+        this.playerPos.x += nx * overlap;
+        this.playerPos.z += nz * overlap;
+        // Remove inward knockback velocity component along contact normal
+        const vIn = this.playerVel.x * nx + this.playerVel.z * nz;
+        if (vIn < 0) {
+          this.playerVel.x -= nx * vIn;
+          this.playerVel.z -= nz * vIn;
+        }
+        // When mounted and driving inward against a general, dampen/slide inward horseSpeed smoothly
+        if (this.isMounted && Math.abs(this.horseSpeed) > 0.05) {
+          const hfx = -Math.sin(this.horseYaw);
+          const hfz = -Math.cos(this.horseYaw);
+          const moveDirDotOut = (hfx * nx + hfz * nz) * Math.sign(this.horseSpeed);
+          if (moveDirDotOut < -0.05) {
+            const headOn = Math.min(1, -moveDirDotOut);
+            // Glancing contact glides around the boss gently; direct head-on dampens inward speed cleanly
+            const tangX = -nz;
+            const tangZ = nx;
+            const tangSign = hfx * tangX + hfz * tangZ >= 0 ? 1 : -1;
+            const slideScale = (1 - headOn * 0.85) * 0.45;
+            this.playerPos.x += tangX * tangSign * Math.abs(this.horseSpeed) * slideScale * dt;
+            this.playerPos.z += tangZ * tangSign * Math.abs(this.horseSpeed) * slideScale * dt;
+            this.horseSpeed *= Math.max(0, 1 - headOn * Math.min(0.88, dt * 18));
+            if (headOn > 0.65 && Math.abs(this.horseSpeed) < 0.85) this.horseSpeed = 0;
+          }
+        }
       }
     }
 
     // Clamp player smoothly against fortress walls, closed gate doors, solid dais & 3 stone steps!
-    this.battlefield.clampEntityPos(this.playerPos, 0.72);
+    this.battlefield.clampEntityPos(this.playerPos, this.isMounted ? 0.92 : 0.72);
     const groundTargetY = this.battlefield.heightAt(this.playerPos.x, this.playerPos.z);
-    if (Math.abs(groundTargetY - this.playerPos.y) > 2.2) {
+    if (Math.abs(groundTargetY - this.playerPos.y) > 2.4) {
       this.playerPos.y = groundTargetY;
     } else {
-      this.playerPos.y = THREE.MathUtils.lerp(this.playerPos.y, groundTargetY, Math.min(1, rawDt * 20));
+      const yAlpha = 1 - Math.exp(-(this.isMounted ? 9.5 : 18.0) * rawDt);
+      const rawStep = (groundTargetY - this.playerPos.y) * yAlpha;
+      const maxYStep = (this.isMounted ? 2.2 : 4.8) * rawDt;
+      this.playerPos.y += THREE.MathUtils.clamp(rawStep, -maxYStep, maxYStep);
+    }
+
+    // Sync 1st-person warhorse cockpit AFTER collision separation & terrain height smoothing (0-frame lag vs camera!)
+    if (this.isMounted && this.horseRig) {
+      this.horseRig.root.visible = !this.thirdPerson;
+      this.horseRig.root.position.set(
+        this.playerPos.x,
+        this.playerPos.y + this.playerEyeHeight + 0.72 + this.horseHeaveOffset * 0.45,
+        this.playerPos.z
+      );
+      this.horseRig.root.rotation.set(0, this.horseYaw, 0);
+      const hRes = this.horseRig.update(this.simTime, dt, Math.abs(this.horseSpeed), mountSteer, mountCharging);
+      if (hRes.hoofBeat && Math.abs(this.horseSpeed) > 1.8) {
+        this.audio.playHoofBeat(mountSpeedRatio);
+      }
+    }
+
+    // 3 (resolved). Adaptive Smooth Target-Lock camera tracking ([F]/MMB lock · Wheel/[N] cycle)
+    // Runs AFTER movement/collision & reads UN-HEAVED baseline eyeY so horse gallop heave NEVER induces pitch wobble!
+    if (lockTarget && lockTarget.alive) {
+      const dxL = lockTarget.pos.x - this.playerPos.x;
+      const dzL = lockTarget.pos.z - this.playerPos.z;
+      const rawHorizDist = Math.hypot(dxL, dzL);
+      const safeDist = Math.max(this.isMounted ? 2.15 : 1.35, rawHorizDist);
+      if (rawHorizDist > 0.35) {
+        const wantYaw = Math.atan2(-dxL, -dzL);
+        let yawDiff = wantYaw - this.playerYaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        if (Math.abs(yawDiff) > 0.0012) {
+          // Soft exponential damping: tracks fast passes without close-range angular whip or frame-rate overshoot!
+          const closeBoost = this.isMounted
+            ? (safeDist < 6 ? 2.4 : safeDist < 14 ? 1.8 : 0)
+            : (safeDist < 6 ? 4.5 : safeDist < 14 ? 2.6 : 0);
+          const angleBoost = Math.min(6.0, Math.abs(yawDiff) * 5.2);
+          const yawRate = (this.isMounted ? 9.8 : 12.5) + closeBoost + angleBoost;
+          const maxStep = this.isMounted ? rawDt * 6.8 : rawDt * 9.2;
+          const stepYaw = yawDiff * (1 - Math.exp(-yawRate * rawDt));
+          this.playerYaw += THREE.MathUtils.clamp(stepYaw, -maxStep, maxStep);
+        }
+        // Baseline eyeY intentionally excludes `horseHeaveOffset` & camera shake to kill vertical feedback jitter!
+        const baseEyeY = this.playerPos.y + this.playerEyeHeight + (this.isMounted ? 0.88 : 0);
+        const targetChestY = lockTarget.pos.y + (lockTarget.isMounted ? 2.05 : 1.38);
+        const wantPitch = THREE.MathUtils.clamp(Math.atan2(targetChestY - baseEyeY, safeDist), -0.42, 0.38);
+        const pitchDiff = wantPitch - this.playerPitch;
+        if (Math.abs(pitchDiff) > 0.001) {
+          this.playerPitch += pitchDiff * (1 - Math.exp(-(this.isMounted ? 5.8 : 7.8) * rawDt));
+        }
+      }
     }
 
     if (this.wallScrapeCd > 0) this.wallScrapeCd = Math.max(0, this.wallScrapeCd - rawDt);
@@ -5402,14 +5499,19 @@ class ThreeKingdomsGame {
 
       const comfort = this.comfortMode;
       const baseFov = this.camera.aspect < 0.85 ? 72 : 64;
-      const horseFovAdd = this.isMounted
-        ? Math.min(12.5, Math.max(0, this.horseSpeed) * 0.72) * (comfort ? 0.45 : 1.0)
+      const wantHorseFov = this.isMounted
+        ? Math.min(11.5, Math.max(0, this.horseSpeed) * 0.68) * (comfort ? 0.45 : 1.0)
         : 0;
-      const targetFov = baseFov + this.fovPunch * (comfort ? 0.25 : 1.0) + horseFovAdd;
+      this.horseFovSmoothed = THREE.MathUtils.lerp(
+        this.horseFovSmoothed,
+        wantHorseFov,
+        1 - Math.exp(-5.2 * rawDt)
+      );
+      const targetFov = baseFov + this.fovPunch * (comfort ? 0.25 : 1.0) + this.horseFovSmoothed;
     if (Math.abs(this.camera.fov - targetFov) > 0.02) {
-      // Snap fast INTO negative hit FOV zoom-in punch, release smoothly out!
-      const fovAlpha = this.fovPunch < -0.5 ? 0.52 : 0.24;
-      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, fovAlpha);
+      // Frame-rate independent FOV response: crisp zoom-in on real hits, smooth glide back out!
+      const fovRate = this.fovPunch < -0.5 ? 26.0 : 9.5;
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-fovRate * rawDt));
       this.camera.updateProjectionMatrix();
     }
 
@@ -5418,9 +5520,16 @@ class ThreeKingdomsGame {
       : isMovingFootwork
         ? Math.sin(this.simTime * 9.5) * (isHeavySteadied ? 0.015 : 0.024)
         : Math.sin(this.simTime * 1.8) * (isHeavySteadied ? 0.0025 : 0.005);
-    const shakeGain = comfort ? 0.012 : 0.048;
-    const sx = (Math.random() - 0.5) * this.shakeAmp * shakeGain;
-    const sy = (Math.random() - 0.5) * this.shakeAmp * shakeGain;
+    const shakeGain = comfort ? 0.011 : 0.038;
+    // Organic damped multi-frequency trauma shake (retains punchy short impacts without harsh white-noise jitter!)
+    let sx = 0;
+    let sy = 0;
+    if (this.shakeAmp > 0.004) {
+      this.shakePhase = (this.shakePhase + rawDt * 44.0) % (Math.PI * 200);
+      const trauma = Math.pow(this.shakeAmp, 1.28) * shakeGain;
+      sx = (Math.sin(this.shakePhase * 1.0) * 0.64 + Math.sin(this.shakePhase * 1.73 + 1.1) * 0.36) * trauma;
+      sy = (Math.cos(this.shakePhase * 1.29 + 0.4) * 0.62 + Math.sin(this.shakePhase * 2.11 + 2.3) * 0.38) * trauma;
+    }
     const horseEyeBonus = this.isMounted ? 0.88 + this.horseHeaveOffset : 0;
     if (!this.qaCamOverride) {
       this.camera.position.set(
@@ -5519,7 +5628,6 @@ class ThreeKingdomsGame {
             : spec.category === 'sword'
               ? 'straight_sword'
               : 'curved_blade');
-    this.fpWeapon.update(this.simTime, dt, b.tipSpeed);
     this.audio.updateSwingWhoosh(b.tipSpeed, spec.massKg, this.currentTimeScale, wAudioClass, b.swingSurge);
     if (this.swingSurgeSfxCd > 0) this.swingSurgeSfxCd -= rawDt;
     if (
@@ -5538,6 +5646,17 @@ class ThreeKingdomsGame {
 
     // 8. World-space blade segment & luminous ribbon trail (fast-responding bold heavy cleave arc!)
     this.camera.updateMatrixWorld(true);
+    // V9.0 Step physically-attached weapon blood AFTER camera/fpPivot world matrices are current!
+    this.fpWeapon.update(this.simTime, dt, b.tipSpeed, (dropEv) => {
+      const spd = Math.max(0.45, dropEv.velocity.length());
+      const dir = dropEv.velocity.clone().divideScalar(spd);
+      this.blood.spawnSpray(dropEv.position, dir, dropEv.isFling ? 2 : 1, spd);
+      if (dropEv.splatGround) {
+        const sx = dropEv.position.x + dir.x * (dropEv.isFling ? 0.55 : 0.08);
+        const sz = dropEv.position.z + dir.z * (dropEv.isFling ? 0.55 : 0.08);
+        this.battlefield?.addBloodSplat(sx, sz, dropEv.isFling ? 0.11 : 0.06);
+      }
+    });
     this.fpWeapon.root.getWorldPosition(this.tmpBase);
     this.fpWeapon.bladeTipMarker.getWorldPosition(this.tmpTip);
     const activeBase = this.tmpBase.clone().lerp(this.tmpTip, spec.category === 'polearm' ? 0.14 : 0.04);
@@ -5565,14 +5684,16 @@ class ThreeKingdomsGame {
             : spec.trailColor;
     this.bladeTrail.pushSample(this.tmpBase, this.tmpTip, trailInt, trailHex);
 
-    // Automatic high-speed Chiburi blood-fling!
+    // Automatic high-speed Chiburi blood-fling (sheds mobile wet film while preserving aged dried battle patina!)
     if (b.bloodCoat > 0.28 && tipSpeed > 9.4 && this.clashCooldown <= 0 && this.chiburiCd <= 0) {
-      this.chiburiCd = 0.32;
-      this.fx.spawnBloodSpray(this.tmpTip, swingDirW, 14);
-      this.battlefield.addBloodSplat(this.tmpTip.x + swingDirW.x * 0.65, this.tmpTip.z + swingDirW.z * 0.65, 0.6);
+      this.chiburiCd = 0.34;
+      this.blood.spawnSpray(this.tmpTip, swingDirW, 18, 5.2);
+      this.fx.spawnBloodSpray(this.tmpTip, swingDirW, 12);
+      this.battlefield.addBloodSplat(this.tmpTip.x + swingDirW.x * 0.65, this.tmpTip.z + swingDirW.z * 0.65, 0.55);
       const heavy = b.bloodCoat > 0.65;
-      b.bloodCoat = Math.max(0, b.bloodCoat - 0.52);
-      this.fpWeapon.setBloodLevel(b.bloodCoat);
+      this.fpWeapon.flingBlood(0.62);
+      this.playerAvatarRig?.weapon.flingBlood(0.62);
+      b.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
       if (heavy) this.hud.pushCallout('【振血拭刃】 · 寒锋重现', '#ff9e9e', 0.8);
     }
 
@@ -5612,6 +5733,7 @@ class ThreeKingdomsGame {
       stanceY: b.pos.y,
       speed: tipSpeed,
       isThrusting: b.thrustPos > 0.32,
+      isMounted: this.isMounted,
       isSwingingHorizontal: Math.abs(b.vel.x) > Math.abs(b.vel.y) * 1.4,
     };
 
@@ -5798,6 +5920,8 @@ class ThreeKingdomsGame {
     if (prevImpale > 0 && b.impaleTimer <= 0 && this.pendingSpearYankPos) {
       const pullDir = this.playerPos.clone().sub(this.pendingSpearYankPos).normalize();
       this.blood.spawnSpray(this.pendingSpearYankPos, pullDir, 16, 4.6);
+      this.fpWeapon?.registerBloodHit(0.44, { hitFrac: 0.68, isThrust: true });
+      this.playerAvatarRig?.weapon.registerBloodHit(0.44, { hitFrac: 0.68, isThrust: true });
       this.audio.playSpearYank();
       this.pendingSpearYankPos = null;
     }
@@ -5857,8 +5981,27 @@ class ThreeKingdomsGame {
         const cutRollSign = b.vel.x !== 0 ? Math.sign(b.vel.x) : 1;
 
         if (!isFlatSlap && !shielded) {
-          b.bloodCoat = Math.min(1, b.bloodCoat + soldierHits.length * (killedAny ? 0.24 : 0.14));
-          this.fpWeapon.setBloodLevel(b.bloodCoat);
+          const segVec = this.tmpTip.clone().sub(this.tmpBase);
+          const segLenSq = Math.max(1e-4, segVec.lengthSq());
+          const hitFrac = THREE.MathUtils.clamp(
+            firstPt.clone().sub(this.tmpBase).dot(segVec) / segLenSq,
+            0.18,
+            0.96
+          );
+          const hitInt = THREE.MathUtils.clamp(
+            0.26 + soldierHits.length * (killedAny ? 0.22 : 0.14) + Math.min(0.24, tipSpeed * 0.025),
+            0.22,
+            0.95
+          );
+          const hitOpts = {
+            hitFrac,
+            edgeSide: cutRollSign,
+            isThrust: b.thrustPos > 0.30,
+            isKill: killedAny,
+          };
+          this.fpWeapon.registerBloodHit(hitInt, hitOpts);
+          this.playerAvatarRig?.weapon.registerBloodHit(hitInt, hitOpts);
+          b.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
           if (killedAny || tipSpeed >= 6.8 || this.isLmbDown) {
             this.voice.onPlayerAttackEffort(this.buildVoiceContext(), 'hit');
           }
@@ -6155,8 +6298,23 @@ class ThreeKingdomsGame {
               this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * 0.88);
               this.hud.pushCallout(`【刀背拍击】-${Math.round(res.appliedDamage)}（顺势正刃伤害更高）`, '#e2d4b8', 0.75);
             } else {
-              b.bloodCoat = Math.min(1, b.bloodCoat + (isViperPierce ? 0.42 : 0.24));
-              this.fpWeapon.setBloodLevel(b.bloodCoat);
+              const segVecH = this.tmpTip.clone().sub(this.tmpBase);
+              const segLenSqH = Math.max(1e-4, segVecH.lengthSq());
+              const hitFracH = THREE.MathUtils.clamp(
+                near.clone().sub(this.tmpBase).dot(segVecH) / segLenSqH,
+                0.20,
+                0.96
+              );
+              const hitIntH = isViperPierce ? 0.88 : wasRiposte ? 0.82 : heavyCut ? 0.64 : 0.42;
+              const hitOptsH = {
+                hitFrac: hitFracH,
+                edgeSide: b.vel.x !== 0 ? Math.sign(b.vel.x) : 1,
+                isThrust: isThrustStrike || isViperPierce,
+                isKill: res.killed,
+              };
+              this.fpWeapon.registerBloodHit(hitIntH, hitOptsH);
+              this.playerAvatarRig?.weapon.registerBloodHit(hitIntH, hitOptsH);
+              b.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
               this.blood.spawnSpray(near, swingDirW, isViperPierce || wasRiposte ? 30 : 18, 5.6);
               this.fx.spawnBloodSpray(near, swingDirW, isViperPierce || wasRiposte ? 20 : 12);
               this.battlefield.addBloodSplat(h.pos.x, h.pos.z, wasRiposte ? 1.05 : 0.72);
@@ -6622,19 +6780,31 @@ class ThreeKingdomsGame {
         rig.animateSecondary(this.simTime, moveSpd, tipSpeed);
         rig.weapon.update(this.simTime, dt, tipSpeed);
 
-        // Place camera cinematically behind right shoulder (keeping all sword hitboxes computed from real playerPos!)
-        const backDist = 3.85;
+        // Place camera cinematically behind right shoulder with exponential damping (eliminates 3P mounted snap!)
+        const backDist = this.isMounted ? 4.45 : 3.85;
+        const mountYBonus = this.isMounted ? 0.72 + this.horseHeaveOffset * 0.45 : 0;
         const camX = this.playerPos.x + Math.sin(this.playerYaw) * backDist + Math.cos(this.playerYaw) * 0.48;
         const camZ = this.playerPos.z + Math.cos(this.playerYaw) * backDist - Math.sin(this.playerYaw) * 0.48;
         const camPos = { x: camX, z: camZ };
         this.battlefield.clampEntityPos(camPos, 0.35);
-        const camY = Math.max(this.playerPos.y + 2.38, this.battlefield.heightAt(camPos.x, camPos.z) + 1.55);
-        this.camera.position.set(camPos.x, camY, camPos.z);
+        const camY = Math.max(this.playerPos.y + 2.38 + mountYBonus, this.battlefield.heightAt(camPos.x, camPos.z) + 1.55);
+        if (!this.hasThirdPersonCam) {
+          this.thirdPersonCamPos.set(camPos.x, camY, camPos.z);
+          this.hasThirdPersonCam = true;
+        } else {
+          const cAlpha = 1 - Math.exp(-14.0 * rawDt);
+          this.thirdPersonCamPos.x = THREE.MathUtils.lerp(this.thirdPersonCamPos.x, camPos.x, cAlpha);
+          this.thirdPersonCamPos.y = THREE.MathUtils.lerp(this.thirdPersonCamPos.y, camY, cAlpha);
+          this.thirdPersonCamPos.z = THREE.MathUtils.lerp(this.thirdPersonCamPos.z, camPos.z, cAlpha);
+        }
+        this.camera.position.copy(this.thirdPersonCamPos);
         this.camera.lookAt(
           this.playerPos.x - Math.sin(this.playerYaw) * 6.5,
-          this.playerPos.y + 1.48,
+          this.playerPos.y + 1.48 + (this.isMounted ? 0.55 : 0),
           this.playerPos.z - Math.cos(this.playerYaw) * 6.5
         );
+      } else {
+        this.hasThirdPersonCam = false;
       }
     }
 
@@ -7550,6 +7720,7 @@ class ThreeKingdomsGame {
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.48, false);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, true, true);
     } else if (this.mode === 'playing') {
+      if (this.qaFreezeRaf) return;
       this.stepGameplay(rawDt);
       this.syncMobileHud();
       this.audio.stepAmbientBed(rawDt, curMood, true, this.isDueling ? 0.55 : 0.40, this.clashActive);
@@ -7749,10 +7920,11 @@ class ThreeKingdomsGame {
       }),
       testWallHit: (x: number, y: number, z: number) => this.battlefield?.testBladeWallHit({ x, y, z }) ?? false,
       openGate: () => this.battlefield?.openGateNow(),
-      equipWeapon: (wid: WeaponId) => {
+      equipWeapon: (wid: WeaponId, customSwordsmithId?: string) => {
         if (wid in WEAPON_SPECS) {
           this.weaponId = wid;
-          this.equipPlayerWeapon(wid, undefined);
+          this.customSwordsmithId = customSwordsmithId;
+          this.equipPlayerWeapon(wid, customSwordsmithId);
         }
       },
       spawnTestDismember: (mode: 'decap' | 'limb' | 'cleave' = 'decap') => {
@@ -7986,6 +8158,145 @@ class ThreeKingdomsGame {
         return { ok, state: this.voice.getDebugState() };
       },
       testShuffleBag: (heroId: string, count = 12) => this.voice.testShuffleBagSample(heroId as never, count),
+      /** V9.0 Persistent Battle Stains, Weapon Blood, Armor Lining, Zhao Yun Jaw & Mounted Jitter QA hooks */
+      getV90State: () => ({
+        mode: this.mode,
+        playerHp: Math.round(this.hp),
+        isMounted: this.isMounted,
+        horseSpeed: this.horseSpeed,
+        horseYaw: this.horseYaw,
+        playerYaw: this.playerYaw,
+        playerPitch: this.playerPitch,
+        simTime: this.simTime,
+        shakeAmp: this.shakeAmp,
+        fov: this.camera.fov,
+        camPos: { x: this.camera.position.x, y: this.camera.position.y, z: this.camera.position.z },
+        camRot: { x: this.camera.rotation.x, y: this.camera.rotation.y, z: this.camera.rotation.z },
+        horsePos: this.horseRig ? { x: this.horseRig.root.position.x, y: this.horseRig.root.position.y, z: this.horseRig.root.position.z } : null,
+        weaponId: this.weaponId,
+        weaponBlood: this.fpWeapon?.getBloodStats() ?? null,
+        hasLegacyBloodStrip: Boolean(this.fpWeapon?.root.children.some((c) => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).geometry as THREE.BoxGeometry)?.type === 'BoxGeometry')),
+        soldierStains: this.army?.getStainStats() ?? null,
+        heroes: [...this.allyHeroes, ...this.foeHeroes].map((h) => ({
+          id: h.profile.id,
+          side: h.side,
+          hp: Math.round(h.hp),
+          maxHp: Math.round(h.maxHp),
+          pos: { x: h.pos.x, y: h.pos.y, z: h.pos.z },
+          facing: h.facing,
+          isMounted: h.isMounted,
+          armorBroken: { ...h.armorBroken },
+          damage: h.rig.getDamageStats(),
+          weaponBlood: h.rig.weapon.getBloodStats(),
+        })),
+      }),
+      setSimTime: (t: number) => {
+        this.simTime = t;
+      },
+      setPlayerPose: (x: number, z: number, yaw: number, horseYaw?: number, horseSpeed?: number) => {
+        this.playerPos.set(x, this.battlefield?.heightAt(x, z) ?? 0, z);
+        this.playerYaw = yaw;
+        if (horseYaw !== undefined) this.horseYaw = horseYaw;
+        if (horseSpeed !== undefined) this.horseSpeed = horseSpeed;
+        this.playerVel.set(0, 0, 0);
+      },
+      setKey: (code: string, down: boolean) => {
+        if (down) this.keys.add(code);
+        else this.keys.delete(code);
+      },
+      renderFrameOnly: () => {
+        if (this.qaCamOverride) {
+          this.camera.position.copy(this.qaCamOverride.pos);
+          this.camera.lookAt(this.qaCamOverride.look);
+        }
+        this.camera.updateMatrixWorld(true);
+        this.postfx.render(0.016);
+      },
+      addWeaponBloodHit: (
+        intensity = 0.68,
+        opts?: { hitFrac?: number; edgeSide?: number; isThrust?: boolean; isKill?: boolean }
+      ) => {
+        this.fpWeapon?.registerBloodHit(intensity, opts);
+        this.playerAvatarRig?.weapon.registerBloodHit(intensity, opts);
+        if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
+        return this.fpWeapon?.getBloodStats() ?? null;
+      },
+      flingWeaponBlood: (strength = 0.72) => {
+        this.fpWeapon?.flingBlood(strength);
+        if (this.blade && this.fpWeapon) this.blade.bloodCoat = this.fpWeapon.bloodCtrl.getCoatingLevel();
+        return this.fpWeapon?.getBloodStats() ?? null;
+      },
+      stepFrames: (count: number, dt = 1 / 60, doRender = true) => {
+        for (let i = 0; i < count; i++) {
+          this.simTime += dt;
+          if (this.mode === 'playing') this.stepGameplay(dt);
+        }
+        if (doRender) this.postfx.render(dt);
+      },
+      strikeHero: (heroId: string, damage = 45, zone: 'helm' | 'cuirass' | 'rPauldron' | 'lPauldron' = 'cuirass') => {
+        const h = [...this.foeHeroes, ...this.allyHeroes].find((x) => x.profile.id === heroId && x.alive);
+        if (!h) return null;
+        h.clearHitCooldown();
+        const sc = h.profile.heightScale;
+        const yOff = zone === 'helm' ? 1.62 * sc : zone === 'cuirass' ? 1.18 * sc : 1.34 * sc;
+        const rOff = zone === 'rPauldron' ? -0.22 : zone === 'lPauldron' ? 0.22 : (Math.random() - 0.5) * 0.12;
+        const hitPt = new THREE.Vector3(
+          h.pos.x + Math.cos(h.facing) * rOff + Math.sin(h.facing) * 0.14,
+          h.pos.y + yOff,
+          h.pos.z - Math.sin(h.facing) * rOff + Math.cos(h.facing) * 0.14
+        );
+        const res = h.receiveHit(damage, hitPt, 0.85, null, false);
+        return { res, hp: h.hp, maxHp: h.maxHp, armorBroken: { ...h.armorBroken }, damage: h.rig.getDamageStats() };
+      },
+      breakHeroArmor: (heroId: string, zone: 'helm' | 'cuirass' | 'rPauldron' | 'lPauldron') => {
+        const h = [...this.foeHeroes, ...this.allyHeroes].find((x) => x.profile.id === heroId);
+        if (!h) return false;
+        h.armorBroken[zone] = true;
+        h.armorHp[zone] = 0;
+        h.rig.breakArmorZone(zone);
+        return true;
+      },
+      poseHeroIdle: (heroId: string, x: number, z: number, facing = 0) => {
+        const h = [...this.foeHeroes, ...this.allyHeroes].find((x) => x.profile.id === heroId);
+        if (!h) return null;
+        if (h.isMounted) h.forceDismount(false);
+        h.pos.set(x, this.battlefield?.heightAt(x, z) ?? 0, z);
+        h.facing = facing;
+        h.rig.root.position.copy(h.pos);
+        h.rig.root.rotation.set(0, facing, 0);
+        h.rig.headPivot.rotation.set(0, 0, 0);
+        h.rig.torsoPivot.rotation.set(0, 0, 0);
+        h.rig.rShoulder.rotation.set(-0.18, -0.06, -0.34);
+        h.rig.rElbow.rotation.set(-0.28, 0, 0);
+        h.rig.lShoulder.rotation.set(-0.18, 0.06, 0.34);
+        h.rig.lElbow.rotation.set(-0.28, 0, 0);
+        h.rig.root.updateMatrixWorld(true);
+        const headW = new THREE.Vector3();
+        h.rig.headPivot.getWorldPosition(headW);
+        return { pos: { x: h.pos.x, y: h.pos.y, z: h.pos.z }, headW: { x: headW.x, y: headW.y, z: headW.z } };
+      },
+      setPlayerHp: (hp: number) => {
+        this.hp = Math.max(1, Math.min(this.maxHp, hp));
+      },
+      setFpWeaponInspect: (on: boolean, rx = 0.08, ry = 1.48, rz = -0.78, dist = 0.62, yOff = 0.0, xOff = 0.0, headFocusY?: number) => {
+        if (!this.fpWeapon) return;
+        this.fpRoot.visible = on;
+        if (this.fpArmRig) this.fpArmRig.visible = !on;
+        if (on) {
+          this.fpPivot.rotation.set(rx, ry, rz);
+          // Auto-center the weapon's exact measured blade/spearhead/axe-head right at (xOff, yOff, -dist) in camera space!
+          const [yMin, yMax] = this.fpWeapon.bloodCtrl.getHeadBoundsY();
+          const focusY = headFocusY ?? (yMin + yMax) * 0.5;
+          const localPt = new THREE.Vector3(0, focusY, 0.01);
+          localPt.applyEuler(this.fpPivot.rotation);
+          this.fpPivot.position.set(xOff - localPt.x, yOff - localPt.y, -dist - localPt.z);
+          // Account for fpWeapon.root local offset if any
+          this.fpWeapon.root.position.set(0, 0, 0);
+          this.fpWeapon.root.rotation.set(0, 0, 0);
+          this.camera.updateMatrixWorld(true);
+          this.fpPivot.updateMatrixWorld(true);
+        }
+      },
       getLockState: () => {
         const lock = this.getActiveLockTarget();
         const lockable = this.getLockableEnemyHeroes(64).map((h) => ({

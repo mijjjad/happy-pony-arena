@@ -98,6 +98,9 @@ interface Soldier {
   targetSoldier: number;
   burning: number;
   tint: THREE.Color;
+  armorTint: THREE.Color;
+  stain: number; // 0 (spotless) .. 1 (heavily bloodied/weathered from real hits!)
+  stainSeed: number; // deterministic asymmetry so soldiers never darken identically
   hitCooldown: number;
 }
 
@@ -534,6 +537,12 @@ export class ArmySystem {
           const wp = localToWorldXZ(tpl.x, tpl.z, facing, offsets[k]);
           const vary = 0.85 + ((soldierId * 37) % 100) / 330;
           const tint = baseCol.clone().multiplyScalar(vary);
+          const armorTint =
+            tpl.type === 'vanguard'
+              ? new THREE.Color(side === 'ally' ? '#6c7c72' : '#7b6658')
+              : tpl.type === 'archer'
+                ? new THREE.Color('#6b5e4c')
+                : new THREE.Color(side === 'ally' ? '#7b8482' : '#6c686a');
           const s: Soldier = {
             id: soldierId,
             squadId,
@@ -562,18 +571,15 @@ export class ArmySystem {
             targetSoldier: -1,
             burning: 0,
             tint,
+            armorTint,
+            stain: 0,
+            stainSeed: ((soldierId * 2654435761) >>> 0) % 1000 / 1000,
             hitCooldown: 0,
           };
           this.soldiers.push(s);
           sq.soldierIndices.push(soldierId);
           spawnedHere++;
-          // Set per-instance colors once
-          const armorTint =
-            tpl.type === 'vanguard'
-              ? new THREE.Color(side === 'ally' ? '#6c7c72' : '#7b6658')
-              : tpl.type === 'archer'
-                ? new THREE.Color('#6b5e4c')
-                : new THREE.Color(side === 'ally' ? '#7b8482' : '#6c686a');
+          // Set per-instance colors once (100% spotless at battle start!)
           this.imTorso.setColorAt(soldierId, armorTint);
           this.imSkirt.setColorAt(soldierId, tint);
           this.imShield.setColorAt(soldierId, tint.clone().multiplyScalar(1.12));
@@ -619,6 +625,52 @@ export class ArmySystem {
 
     this.rebuildSpatialGrid();
     this.syncInstanceMatrices(0, 58, true);
+  }
+
+  private readonly stainScratch = new THREE.Color();
+  private readonly oxbloodArmor = new THREE.Color('#3f1314');
+  private readonly oxbloodCloth = new THREE.Color('#361011');
+  private stainColorsDirty = false;
+
+  /**
+   * V9.0 Event-driven progressive per-soldier stain via existing InstancedMesh colors (0 extra draw calls!).
+   * Uninjured soldiers stay 100% spotless; each hit shifts torso/pauldrons/skirt/shield asymmetrically
+   * toward realistic dark oxidized blood/grime, strictly capped so faction colors remain crisp.
+   */
+  private applySoldierStain(s: Soldier, dmg: number, shielded = false): void {
+    if (dmg <= 0) return;
+    const step = THREE.MathUtils.clamp((dmg / Math.max(20, s.maxHp)) * (shielded ? 0.35 : 0.78), 0.06, 0.55);
+    const next = Math.min(1.0, s.stain + step);
+    if (next - s.stain < 0.02) return;
+    s.stain = next;
+    const id = s.id;
+    const seed = s.stainSeed;
+    // Asymmetric distribution across left/right pauldron, torso & war skirt (never uniform bright red!)
+    const torsoMix = Math.min(0.46, next * (0.30 + seed * 0.18));
+    const lPaulMix = Math.min(0.50, next * (seed > 0.5 ? 0.44 : 0.14));
+    const rPaulMix = Math.min(0.50, next * (seed <= 0.5 ? 0.44 : 0.14));
+    const skirtMix = Math.min(0.48, next * (0.28 + ((seed * 7.3) % 1) * 0.22));
+    const shieldMix = Math.min(0.45, next * (shielded ? 0.42 : 0.22));
+
+    this.stainScratch.copy(s.armorTint).lerp(this.oxbloodArmor, torsoMix);
+    this.imTorso.setColorAt(id, this.stainScratch);
+    this.stainScratch.copy(s.armorTint).lerp(this.oxbloodArmor, lPaulMix);
+    this.imLPaul.setColorAt(id, this.stainScratch);
+    this.stainScratch.copy(s.armorTint).lerp(this.oxbloodArmor, rPaulMix);
+    this.imRPaul.setColorAt(id, this.stainScratch);
+    this.stainScratch.copy(s.tint).lerp(this.oxbloodCloth, skirtMix);
+    this.imSkirt.setColorAt(id, this.stainScratch);
+    this.stainScratch.copy(s.tint).multiplyScalar(1.12).lerp(this.oxbloodCloth, shieldMix);
+    this.imShield.setColorAt(id, this.stainScratch);
+    this.stainColorsDirty = true;
+  }
+
+  private flushStainColors(): void {
+    if (!this.stainColorsDirty) return;
+    this.stainColorsDirty = false;
+    for (const im of [this.imTorso, this.imLPaul, this.imRPaul, this.imSkirt, this.imShield]) {
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    }
   }
 
   getAllySquads(): Squad[] {
@@ -834,6 +886,7 @@ export class ArmySystem {
       const d = Math.hypot(s.x - center.x, s.z - center.z);
       if (d <= radius) {
         s.hp -= damage;
+        this.applySoldierStain(s, damage);
         s.stagger = 0.45;
         const push = 3.2;
         const inv = 1 / Math.max(0.2, d);
@@ -898,6 +951,7 @@ export class ArmySystem {
       if (sq.markedTimer > 0) dmg *= 1.30;
 
       s.hp -= dmg;
+      this.applySoldierStain(s, dmg, blocked);
       s.stagger = blocked ? 0.42 : Math.min(1.15, 0.72 + (kbPower - 5.0) * 0.06);
       const pushDir = new THREE.Vector3(s.x - playerPos.x, 0, s.z - playerPos.z).normalize();
       const sLen = Math.hypot(swingDirWorld.x, swingDirWorld.z);
@@ -1004,6 +1058,7 @@ export class ArmySystem {
       s.stagger = Math.max(s.stagger, 0.95);
       s.atkCd = Math.max(s.atkCd, 1.15);
       s.hp -= damage * falloff;
+      this.applySoldierStain(s, damage * falloff);
       hitCount++;
       if (s.hp <= 0) {
         this.killSoldier(s, byPlayer, new THREE.Vector3(nx, 0.65, nz));
@@ -1657,6 +1712,7 @@ export class ArmySystem {
               (1 - TROOP_DEFS[target.type].armor * 0.55);
 
             target.hp -= dmg;
+            this.applySoldierStain(target, dmg);
             if (flank.isFlank) tSq.morale = Math.max(0, tSq.morale - flank.moralePenalty * 0.18);
             if (target.hp <= 0) {
               this.killSoldier(
@@ -1886,6 +1942,7 @@ export class ArmySystem {
                 const wallDef = sq.side === 'ally' && this.ironWallBuffTimer > 0 ? 0.55 : 1.0;
                 const dmg = (a.damage * cMult * wallDef) / form.arrowDefMult;
                 s.hp -= dmg;
+                this.applySoldierStain(s, dmg, def.hasShield && sq.formation === 'shieldwall');
                 if (a.isFire) {
                   s.burning = 3.5;
                   sq.morale = Math.max(0, sq.morale - 1.35);
@@ -2191,6 +2248,7 @@ export class ArmySystem {
     ].forEach((im) => {
       im.instanceMatrix.needsUpdate = true;
     });
+    this.flushStainColors();
   }
 
   /**
@@ -2353,6 +2411,7 @@ export class ArmySystem {
       const dz = s.z - z;
       if (dx * dx + dz * dz <= rSq) {
         s.hp -= dmg;
+        this.applySoldierStain(s, dmg);
         if (s.hp <= 0) {
           this.killSoldier(s, true, new THREE.Vector3(dx, 0.35, dz).normalize());
           killed++;
@@ -2424,6 +2483,27 @@ export class ArmySystem {
     }
     this.reinforceTimer = 99999;
     return spawned;
+  }
+
+  /** Telemetry summary of real combat-event-driven instanced soldier stains. */
+  getStainStats(): { total: number; stained: number; maxStain: number; avgStained: number } {
+    let stained = 0;
+    let maxStain = 0;
+    let sum = 0;
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const st = this.soldiers[i].stain;
+      if (st > 0.005) {
+        stained++;
+        sum += st;
+        if (st > maxStain) maxStain = st;
+      }
+    }
+    return {
+      total: this.soldiers.length,
+      stained,
+      maxStain: Math.round(maxStain * 1000) / 1000,
+      avgStained: stained > 0 ? Math.round((sum / stained) * 1000) / 1000 : 0,
+    };
   }
 
   dispose(): void {

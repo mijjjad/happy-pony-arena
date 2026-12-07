@@ -144,7 +144,8 @@ export function makeHeightFn(battleId: BattleDef['id']): (x: number, z: number) 
       const rim = THREE.MathUtils.smoothstep(absX, 72, 152) * 22;
       const farNorth = THREE.MathUtils.smoothstep(northDist, 146, 205) * 28;
       const swell = Math.sin(x * 0.022) * Math.cos(z * 0.020) * 0.14;
-      const raw = causeway + rim + farNorth + (absX > 32 ? -0.35 : swell);
+      const floodDip = THREE.MathUtils.smoothstep(absX, 28, 36);
+      const raw = causeway + rim + farNorth + THREE.MathUtils.lerp(swell, -0.35, floodDip);
       return THREE.MathUtils.lerp(raw, 0.72, castleFlat);
     }
     // Guandu: sweeping night Wuchao granary plain
@@ -929,7 +930,10 @@ export function buildTKBattlefield(
     let y = rawHeightAt(x, z);
     for (let i = 0; i < solidDecks.length; i++) {
       const d = solidDecks[i];
-      if (x >= d.minX && x <= d.maxX && z >= d.minZ && z <= d.maxZ) {
+      const padX = 0.45;
+      const padZN = d.rampNorth ? 0 : 0.45;
+      const padZS = d.rampSouth ? 0 : 0.45;
+      if (x >= d.minX - padX && x <= d.maxX + padX && z >= d.minZ - padZN && z <= d.maxZ + padZS) {
         let dy = d.topY;
         if (d.rampSouth && z > d.maxZ - d.rampSouth) {
           const t = THREE.MathUtils.clamp((d.maxZ - z) / d.rampSouth, 0, 1);
@@ -937,6 +941,19 @@ export function buildTKBattlefield(
         } else if (d.rampNorth && z < d.minZ + d.rampNorth) {
           const t = THREE.MathUtils.clamp((z - d.minZ) / d.rampNorth, 0, 1);
           dy = THREE.MathUtils.lerp(y, d.topY, t);
+        }
+        if (padZN > 0 && z < d.minZ) {
+          dy = THREE.MathUtils.lerp(y, dy, THREE.MathUtils.smoothstep(z, d.minZ - padZN, d.minZ));
+        } else if (padZS > 0 && z > d.maxZ) {
+          dy = THREE.MathUtils.lerp(y, dy, THREE.MathUtils.smoothstep(z, d.maxZ + padZS, d.maxZ));
+        }
+        // Smooth lateral transition off bridge/platform edges to prevent vertical camera snap when riding alongside
+        if (x < d.minX) {
+          const tx = THREE.MathUtils.smoothstep(x, d.minX - padX, d.minX);
+          dy = THREE.MathUtils.lerp(y, dy, tx);
+        } else if (x > d.maxX) {
+          const tx = THREE.MathUtils.smoothstep(x, d.maxX + padX, d.maxX);
+          dy = THREE.MathUtils.lerp(y, dy, tx);
         }
         if (dy > y) y = dy;
       }

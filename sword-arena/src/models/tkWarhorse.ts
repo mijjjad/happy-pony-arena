@@ -320,6 +320,7 @@ export function buildFirstPersonWarhorse(id: HorseId, mats: TKMaterialBank): Fir
   bodyPivot.position.set(0, -0.26, -0.04);
 
   let stridePhase = 0;
+  let manePhase = 0;
   let lastBeatBucket = 0;
 
   return {
@@ -328,7 +329,7 @@ export function buildFirstPersonWarhorse(id: HorseId, mats: TKMaterialBank): Fir
     update(t: number, dt: number, speed: number, turnInput: number, charging: boolean) {
       const spdNorm = Math.min(1.25, speed / Math.max(1, spec.maxSpeed));
       const freq = speed > 0.6 ? 5.2 + spdNorm * 7.8 : 1.6;
-      stridePhase += dt * freq;
+      stridePhase = (stridePhase + dt * freq) % (Math.PI * 200);
 
       let hoofBeat = false;
       if (speed > 1.4) {
@@ -340,23 +341,24 @@ export function buildFirstPersonWarhorse(id: HorseId, mats: TKMaterialBank): Fir
       }
 
       // Authentic 4-beat gallop heave, pitch & turn bank!
-      const bobAmp = speed > 0.6 ? 0.025 + spdNorm * (charging ? 0.052 : 0.038) : 0.008;
+      const bobAmp = speed > 0.6 ? 0.020 + spdNorm * (charging ? 0.044 : 0.032) : 0.006;
       bodyPivot.position.y = -0.26 + Math.sin(stridePhase) * bobAmp;
-      bodyPivot.position.x = Math.cos(stridePhase * 0.5) * bobAmp * 0.35;
-      bodyPivot.rotation.z = THREE.MathUtils.lerp(bodyPivot.rotation.z, -turnInput * 0.095 * Math.min(1, spdNorm + 0.25), Math.min(1, dt * 8));
+      bodyPivot.position.x = Math.cos(stridePhase * 0.5) * bobAmp * 0.30;
+      bodyPivot.rotation.z = THREE.MathUtils.lerp(bodyPivot.rotation.z, -turnInput * 0.095 * Math.min(1, spdNorm + 0.25), 1 - Math.exp(-8 * dt));
 
       // Proud neck & head gallop nod + look into turns!
-      neckPivot.rotation.x = Math.sin(stridePhase - 0.55) * (0.02 + spdNorm * 0.085) - (charging ? 0.08 : 0);
-      neckPivot.rotation.y = THREE.MathUtils.lerp(neckPivot.rotation.y, turnInput * 0.24, Math.min(1, dt * 7));
-      headPivot.rotation.x = Math.sin(stridePhase - 1.2) * (0.025 + spdNorm * 0.11) + (charging ? 0.09 : 0);
-      headPivot.rotation.y = THREE.MathUtils.lerp(headPivot.rotation.y, turnInput * 0.18, Math.min(1, dt * 9));
+      neckPivot.rotation.x = Math.sin(stridePhase - 0.55) * (0.018 + spdNorm * 0.075) - (charging ? 0.08 : 0);
+      neckPivot.rotation.y = THREE.MathUtils.lerp(neckPivot.rotation.y, turnInput * 0.24, 1 - Math.exp(-7 * dt));
+      headPivot.rotation.x = Math.sin(stridePhase - 1.2) * (0.022 + spdNorm * 0.095) + (charging ? 0.09 : 0);
+      headPivot.rotation.y = THREE.MathUtils.lerp(headPivot.rotation.y, turnInput * 0.18, 1 - Math.exp(-9 * dt));
 
-      // Whipping mane locks & crimson forehead plume!
+      // Whipping mane locks & crimson forehead plume (phase-integrated so speed changes NEVER cause jump jitter!)
       const wind = 0.2 + spdNorm * (charging ? 1.55 : 0.95);
+      manePhase = (manePhase + dt * (7 + wind * 5)) % (Math.PI * 200);
       for (let i = 0; i < maneLocks.length; i++) {
-        maneLocks[i].rotation.z = (i % 2 === 0 ? -0.32 : 0.32) + Math.sin(t * (7 + wind * 5) - i * 0.65) * 0.22 * wind;
+        maneLocks[i].rotation.z = (i % 2 === 0 ? -0.32 : 0.32) + Math.sin(manePhase - i * 0.65) * 0.22 * wind;
       }
-      plumePivot.rotation.x = 0.25 + spdNorm * 0.68 + Math.sin(t * 14) * 0.12 * wind;
+      plumePivot.rotation.x = 0.25 + spdNorm * 0.68 + Math.sin(manePhase * 1.45) * 0.12 * wind;
 
       // Subtle alert ear pinning during full cavalry charge!
       for (let i = 0; i < ears.length; i++) {
