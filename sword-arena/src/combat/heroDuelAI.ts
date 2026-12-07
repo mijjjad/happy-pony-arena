@@ -1117,6 +1117,8 @@ export class HeroController {
     }
     this.bashPoiseCd = this.isBoss ? 3.8 : 2.8;
     this.hasStruckThisSwing = true;
+    this.hitRecoilX = THREE.MathUtils.clamp(this.hitRecoilX - 0.28, -0.45, 0.40);
+    this.hitRecoilZ = THREE.MathUtils.clamp(this.hitRecoilZ - 0.16, -0.38, 0.38);
     this.pos.x += pushDir.x * 0.36;
     this.pos.z += pushDir.z * 0.36;
     if (this.clampPos) this.clampPos(this.pos, 0.75);
@@ -1167,6 +1169,9 @@ export class HeroController {
     this.mountRearAmt = 0;
     this.unblockable = false;
     this.hasStruckThisSwing = true;
+    const parryJolt = isPerfectActiveParry ? 0.30 : 0.15;
+    this.hitRecoilX = THREE.MathUtils.clamp(this.hitRecoilX - parryJolt, -0.45, 0.40);
+    this.hitRecoilZ = THREE.MathUtils.clamp(this.hitRecoilZ + parryJolt * 0.58, -0.38, 0.38);
     this.bladeIntegrity = Math.max(20, this.bladeIntegrity - breakStress * 0.45);
     // Perfect parry extinguishes Lu Bu's Demon Flame Halberd buff & deals bonus poise shock (Wo Long style!)
     if (isPerfectActiveParry && hadFlame) {

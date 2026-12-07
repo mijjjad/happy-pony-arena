@@ -401,6 +401,11 @@ class ThreeKingdomsGame {
   private tmpFlatDir = new THREE.Vector3();
   private tmpSwordBasis = new THREE.Matrix4();
   private tmpLockProj = new THREE.Vector3();
+  private tmpLockWorld = new THREE.Vector3();
+  private tmpThirdPersonLook = new THREE.Vector3();
+  private hasThirdPersonLook = false;
+  private lockTrackHero: HeroController | null = null;
+  private lockTrackLockedIn = false;
 
   constructor() {
     this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -4910,12 +4915,63 @@ class ThreeKingdomsGame {
     document.getElementById('hud-lock-diamond')?.classList.add('hidden');
   }
 
-  /** Un-heaved baseline head/eye world Y for target-lock camera framing (immune to stale daisHoldY in Duel Arena & ±0.04m gallop heave). */
-  private getHeroHeadLockY(target: HeroController): number {
-    const sc = target.profile.heightScale || 1.0;
-    const actuallyMounted = target.isMounted && (target.rig.root.position.y - target.pos.y) > 0.45;
-    // pelvis(0.96) + torsoPivot(0.08) + headPivot(0.654) = 1.694 * heightScale; active saddle seat adds +0.94
-    return target.pos.y + (actuallyMounted ? 0.94 : 0) + 1.69 * sc;
+  /** Live world-space lock-on anchor read directly from the enemy officer's animated `headPivot` bone,
+   *  shifted 0.40 m downward (upper chest/sternum) so the camera frames head + torso + weapon cleanly
+   *  instead of staring high into the sky, while following every crouch (`kneeBend`), broken kneel,
+   *  forward lean, hit recoil/shudder, leap (`jumpY`), horse rear & gallop heave in real time. */
+  private getHeroLockWorldPos(target: HeroController, out: THREE.Vector3): THREE.Vector3 {
+    target.rig.root.updateMatrixWorld(true);
+    target.rig.headPivot.getWorldPosition(out);
+    out.y -= 0.40;
+    return out;
+  }
+
+  /** Steer `playerYaw` & `playerPitch` onto the live `lockWorld` bone point: smooth rapid acquisition
+   *  when first locking or cycling targets, then direct 1:1 frame-exact tracking (damped only in `comfortMode`)
+   *  so every crouch, kneel, hit recoil/shake, leap & horse heave is followed with zero lag. */
+  private applyLiveTargetLock(
+    target: HeroController,
+    lockWorld: THREE.Vector3,
+    eyeY: number,
+    dollyOffset: number,
+    rawDt: number
+  ): void {
+    if (target !== this.lockTrackHero) {
+      this.lockTrackHero = target;
+      this.lockTrackLockedIn = false;
+    }
+    const dxL = lockWorld.x - this.playerPos.x;
+    const dzL = lockWorld.z - this.playerPos.z;
+    const rawHorizDist = Math.hypot(dxL, dzL);
+    const safeDist = Math.max(0.75, rawHorizDist - dollyOffset);
+    const canSteerYaw = rawHorizDist > 0.25;
+    const wantYaw = canSteerYaw ? Math.atan2(-dxL, -dzL) : this.playerYaw;
+    const wantPitch = THREE.MathUtils.clamp(Math.atan2(lockWorld.y - eyeY, safeDist), -1.02, 1.02);
+
+    let yawDiff = wantYaw - this.playerYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    const pitchDiff = wantPitch - this.playerPitch;
+
+    if (!this.lockTrackLockedIn) {
+      const acquireRate = this.comfortMode ? 14.0 : 24.0;
+      const a = 1 - Math.exp(-acquireRate * rawDt);
+      if (canSteerYaw) this.playerYaw += yawDiff * a;
+      this.playerPitch += pitchDiff * a;
+      if ((!canSteerYaw || Math.abs(yawDiff) * (1 - a) < 0.03) && Math.abs(pitchDiff) * (1 - a) < 0.03) {
+        this.lockTrackLockedIn = true;
+      }
+      return;
+    }
+
+    if (this.comfortMode) {
+      const a = 1 - Math.exp(-18.0 * rawDt);
+      if (canSteerYaw) this.playerYaw += yawDiff * a;
+      this.playerPitch += pitchDiff * a;
+    } else {
+      if (canSteerYaw) this.playerYaw = wantYaw;
+      this.playerPitch = wantPitch;
+    }
   }
 
   private updateDuelTelegraphAndLock(rawDt: number, activeBoss: HeroController | null): void {
@@ -4940,10 +4996,9 @@ class ThreeKingdomsGame {
     }
     if (lockEl) {
       if (lockTarget && lockTarget.alive) {
-        // Anchor subtle tiny lock-on pip just below throat/collarbone so it NEVER blocks the enemy officer's face or eyes!
-        const sc = lockTarget.profile.heightScale || 1.0;
-        const pipY = this.getHeroHeadLockY(lockTarget) - 0.30 * sc;
-        this.tmpLockProj.set(lockTarget.pos.x, pipY, lockTarget.pos.z).project(this.camera);
+        // Anchor subtle tiny lock-on pip directly on the live bone lock point (`head - 0.40 m`, upper chest)
+        // so it rides every crouch/shake in exact lockstep & NEVER covers the enemy officer's face or eyes!
+        this.getHeroLockWorldPos(lockTarget, this.tmpLockProj).project(this.camera);
         if (this.tmpLockProj.z <= 1) {
           const sx = THREE.MathUtils.clamp((this.tmpLockProj.x * 0.5 + 0.5) * window.innerWidth, 48, window.innerWidth - 48);
           const sy = THREE.MathUtils.clamp((-this.tmpLockProj.y * 0.5 + 0.5) * window.innerHeight, 68, window.innerHeight - 68);
@@ -5439,42 +5494,8 @@ class ThreeKingdomsGame {
       }
     }
 
-    // 3 (resolved). Adaptive Smooth Target-Lock camera tracking ([F]/MMB lock · Wheel/[N] cycle)
-    // Runs AFTER movement/collision & reads UN-HEAVED baseline eyeY so horse gallop heave NEVER induces pitch wobble!
-    if (lockTarget && lockTarget.alive) {
-      const dxL = lockTarget.pos.x - this.playerPos.x;
-      const dzL = lockTarget.pos.z - this.playerPos.z;
-      const rawHorizDist = Math.hypot(dxL, dzL);
-      const safeDist = Math.max(this.isMounted ? 2.15 : 1.35, rawHorizDist);
-      if (rawHorizDist > 0.35) {
-        const wantYaw = Math.atan2(-dxL, -dzL);
-        let yawDiff = wantYaw - this.playerYaw;
-        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-        if (Math.abs(yawDiff) > 0.0012) {
-          // Soft exponential damping: tracks fast passes without close-range angular whip or frame-rate overshoot!
-          const closeBoost = this.isMounted
-            ? (safeDist < 6 ? 2.4 : safeDist < 14 ? 1.8 : 0)
-            : (safeDist < 6 ? 4.5 : safeDist < 14 ? 2.6 : 0);
-          const angleBoost = Math.min(6.0, Math.abs(yawDiff) * 5.2);
-          const yawRate = (this.isMounted ? 9.8 : 12.5) + closeBoost + angleBoost;
-          const maxStep = this.isMounted ? rawDt * 6.8 : rawDt * 9.2;
-          const stepYaw = yawDiff * (1 - Math.exp(-yawRate * rawDt));
-          this.playerYaw += THREE.MathUtils.clamp(stepYaw, -maxStep, maxStep);
-        }
-        // Baseline eyeY intentionally excludes `horseHeaveOffset` & camera shake to kill vertical feedback jitter!
-        // Aim at enemy officer's HEAD/EYE level (scaled by `heightScale` + mounted saddle offset) so close-range duels NEVER chop off their head!
-        const baseEyeY = this.playerPos.y + this.playerEyeHeight + (this.isMounted ? 0.88 : 0);
-        const targetHeadY = this.getHeroHeadLockY(lockTarget);
-        const closeHeadBias = safeDist < 4.5 ? THREE.MathUtils.clamp((4.5 - safeDist) / 4.5, 0, 1) * 0.06 : 0;
-        const wantPitch = THREE.MathUtils.clamp(Math.atan2(targetHeadY + closeHeadBias - baseEyeY, safeDist), -0.46, 0.62);
-        const pitchDiff = wantPitch - this.playerPitch;
-        if (Math.abs(pitchDiff) > 0.001) {
-          this.playerPitch += pitchDiff * (1 - Math.exp(-(this.isMounted ? 6.2 : 8.6) * rawDt));
-        }
-      }
-    }
-
+    // Target-lock camera angles are resolved right after hero animation `h.update()` below
+    // so the view tracks the enemy's live `headPivot - 0.40 m` bone pose with zero 1-frame lag!
     if (this.wallScrapeCd > 0) this.wallScrapeCd = Math.max(0, this.wallScrapeCd - rawDt);
     if (this.cavalryBoomCd > 0) this.cavalryBoomCd = Math.max(0, this.cavalryBoomCd - rawDt);
 
@@ -5596,27 +5617,33 @@ class ThreeKingdomsGame {
       sy = (Math.cos(this.shakePhase * 1.29 + 0.4) * 0.62 + Math.sin(this.shakePhase * 2.11 + 2.3) * 0.38) * trauma;
     }
     const horseEyeBonus = this.isMounted ? 0.88 + this.horseHeaveOffset : 0;
+    const rollScale = comfort ? 0.22 : 1.0;
+    const fpRoll = (this.cameraRoll + this.swingCamRoll) * rollScale;
+    const fpCamY =
+      this.playerPos.y + this.playerEyeHeight + horseEyeBonus + (this.isMounted ? 0 : bob) + this.cineDolly * 0.05;
     if (!this.qaCamOverride) {
       this.camera.position.set(
         this.playerPos.x - Math.sin(this.playerYaw) * this.cineDolly,
-        this.playerPos.y + this.playerEyeHeight + horseEyeBonus + (this.isMounted ? 0 : bob) + this.cineDolly * 0.05,
+        fpCamY,
         this.playerPos.z - Math.cos(this.playerYaw) * this.cineDolly
       );
       const pitchFollowGain = isHeavySteadied ? 0.042 : 0.064;
-      // v9.5 Include `this.playerPitch` in melee mode so BOTH locked-on vertical boss tracking AND
-      // mobile touch vertical look actually pitch the camera! Gently recenter on desktop when unlocked.
-      if (this.controlMode === 'desktop' && !this.isHoldingCrossbow() && !this.getActiveLockTarget()) {
+      const isLockedNow = Boolean(lockTarget && lockTarget.alive);
+      // Include `this.playerPitch` in melee mode so BOTH locked-on vertical boss tracking AND
+      // mobile touch vertical look pitch the camera; gently recenter on desktop only when unlocked.
+      if (this.controlMode === 'desktop' && !this.isHoldingCrossbow() && !isLockedNow) {
         this.playerPitch += (-0.02 - this.playerPitch) * Math.min(1, rawDt * 2.4);
       }
       const pitchAuto = this.isHoldingCrossbow()
         ? this.playerPitch
-        : THREE.MathUtils.clamp(
-            this.playerPitch + b.pos.y * pitchFollowGain - (1.66 - this.playerEyeHeight) * 0.06 + sy,
-            -0.54,
-            0.66
-          );
-      const rollScale = comfort ? 0.22 : 1.0;
-      this.camera.rotation.set(pitchAuto, this.playerYaw + sx, (this.cameraRoll + this.swingCamRoll) * rollScale, 'YXZ');
+        : isLockedNow
+          ? THREE.MathUtils.clamp(this.playerPitch + sy, -1.06, 1.06)
+          : THREE.MathUtils.clamp(
+              this.playerPitch + b.pos.y * pitchFollowGain - (1.66 - this.playerEyeHeight) * 0.06 + sy,
+              -0.54,
+              0.66
+            );
+      this.camera.rotation.set(pitchAuto, this.playerYaw + sx, fpRoll, 'YXZ');
     }
 
     // 7. v8.6 TRUE RAZOR-EDGE-FIRST GROUNDED ORTHONORMAL BLADE TRANSFORM (`local +Z = cutting edge`!)
@@ -6820,6 +6847,34 @@ class ThreeKingdomsGame {
       this.triggerAct4BossEntrance();
     }
 
+    // 0-frame-lag live bone target-lock resolution (runs AFTER all heroes finish `h.update()` so
+    // `kneeBend` crouch, broken kneel, forward lean, `hitRecoil` shudder, `jumpY` leaps, horse rear & gallop bob
+    // are tracked in exact lockstep on THIS rendered frame, 40 cm below `headPivot`).
+    const liveLock = this.getActiveLockTarget();
+    const hasLiveLock = Boolean(liveLock && liveLock.alive);
+    if (hasLiveLock) {
+      this.getHeroLockWorldPos(liveLock!, this.tmpLockWorld);
+      const lockEyeY = this.thirdPerson
+        ? this.playerPos.y + 1.98 + (this.isMounted ? 0.72 + this.horseHeaveOffset * 0.45 : 0)
+        : fpCamY;
+      this.applyLiveTargetLock(liveLock!, this.tmpLockWorld, lockEyeY, this.thirdPerson ? 0 : this.cineDolly, rawDt);
+      if (!this.thirdPerson && !this.qaCamOverride) {
+        if (this.cineDolly > 0.0005) {
+          this.camera.position.set(
+            this.playerPos.x - Math.sin(this.playerYaw) * this.cineDolly,
+            fpCamY,
+            this.playerPos.z - Math.cos(this.playerYaw) * this.cineDolly
+          );
+        }
+        const pitchLocked = THREE.MathUtils.clamp(this.playerPitch + sy, -1.06, 1.06);
+        this.camera.rotation.set(pitchLocked, this.playerYaw + sx, fpRoll, 'YXZ');
+        this.camera.updateMatrixWorld(true);
+      }
+    } else {
+      this.lockTrackHero = null;
+      this.lockTrackLockedIn = false;
+    }
+
     // Over-the-Shoulder 3rd-Person Player Avatar Sync (drives full 3D Hero Rig holding ANY of the 62 weapons!)
     if (this.playerAvatarRig) {
       const show3p = this.thirdPerson && !this.qaCamOverride;
@@ -6848,31 +6903,58 @@ class ThreeKingdomsGame {
         rig.animateSecondary(this.simTime, moveSpd, tipSpeed);
         rig.weapon.update(this.simTime, dt, tipSpeed);
 
-        // Place camera cinematically behind right shoulder with exponential damping (eliminates 3P mounted snap!)
+        // Place camera cinematically behind right shoulder (40 cm lower, wider right offset to clear avatar cape & tracking live enemy crouch/heave when locked!)
         const backDist = this.isMounted ? 4.45 : 3.85;
+        const sideOffset = hasLiveLock ? (this.isMounted ? 1.18 : 1.05) : 0.56;
         const mountYBonus = this.isMounted ? 0.72 + this.horseHeaveOffset * 0.45 : 0;
-        const camX = this.playerPos.x + Math.sin(this.playerYaw) * backDist + Math.cos(this.playerYaw) * 0.48;
-        const camZ = this.playerPos.z + Math.cos(this.playerYaw) * backDist - Math.sin(this.playerYaw) * 0.48;
+        const camX = this.playerPos.x + Math.sin(this.playerYaw) * backDist + Math.cos(this.playerYaw) * sideOffset;
+        const camZ = this.playerPos.z + Math.cos(this.playerYaw) * backDist - Math.sin(this.playerYaw) * sideOffset;
         const camPos = { x: camX, z: camZ };
         this.battlefield.clampEntityPos(camPos, 0.35);
-        const camY = Math.max(this.playerPos.y + 2.38 + mountYBonus, this.battlefield.heightAt(camPos.x, camPos.z) + 1.55);
+        let foeDeltaY = 0;
+        if (hasLiveLock) {
+          const scL = liveLock!.profile.heightScale || 1.0;
+          const mountedL = liveLock!.isMounted && liveLock!.daisHoldY === null;
+          const standLockY = liveLock!.pos.y + (mountedL ? 0.94 : 0) + 1.694 * scL - 0.40;
+          foeDeltaY = THREE.MathUtils.clamp(this.tmpLockWorld.y - standLockY, -0.65, 1.80);
+        }
+        const baseShoulderY = hasLiveLock ? 1.98 + foeDeltaY * 0.72 : 2.12;
+        const camY = Math.max(
+          this.playerPos.y + baseShoulderY + mountYBonus,
+          this.battlefield.heightAt(camPos.x, camPos.z) + 1.05
+        );
         if (!this.hasThirdPersonCam) {
           this.thirdPersonCamPos.set(camPos.x, camY, camPos.z);
           this.hasThirdPersonCam = true;
         } else {
-          const cAlpha = 1 - Math.exp(-14.0 * rawDt);
-          this.thirdPersonCamPos.x = THREE.MathUtils.lerp(this.thirdPersonCamPos.x, camPos.x, cAlpha);
-          this.thirdPersonCamPos.y = THREE.MathUtils.lerp(this.thirdPersonCamPos.y, camY, cAlpha);
-          this.thirdPersonCamPos.z = THREE.MathUtils.lerp(this.thirdPersonCamPos.z, camPos.z, cAlpha);
+          const cAlphaXZ = 1 - Math.exp(-14.0 * rawDt);
+          const cAlphaY = hasLiveLock && this.lockTrackLockedIn && !comfort ? 1.0 : 1 - Math.exp(-18.0 * rawDt);
+          this.thirdPersonCamPos.x = THREE.MathUtils.lerp(this.thirdPersonCamPos.x, camPos.x, cAlphaXZ);
+          this.thirdPersonCamPos.y = THREE.MathUtils.lerp(this.thirdPersonCamPos.y, camY, cAlphaY);
+          this.thirdPersonCamPos.z = THREE.MathUtils.lerp(this.thirdPersonCamPos.z, camPos.z, cAlphaXZ);
         }
         this.camera.position.copy(this.thirdPersonCamPos);
-        this.camera.lookAt(
-          this.playerPos.x - Math.sin(this.playerYaw) * 6.5,
-          this.playerPos.y + 1.48 + (this.isMounted ? 0.55 : 0),
-          this.playerPos.z - Math.cos(this.playerYaw) * 6.5
-        );
+        if (hasLiveLock) {
+          if (!this.hasThirdPersonLook || (this.lockTrackLockedIn && !comfort)) {
+            this.tmpThirdPersonLook.copy(this.tmpLockWorld);
+            this.hasThirdPersonLook = true;
+          } else {
+            const lAlpha = 1 - Math.exp(-(comfort ? 18.0 : 24.0) * rawDt);
+            this.tmpThirdPersonLook.lerp(this.tmpLockWorld, lAlpha);
+          }
+          this.camera.lookAt(this.tmpThirdPersonLook);
+        } else {
+          this.hasThirdPersonLook = false;
+          this.camera.lookAt(
+            this.playerPos.x - Math.sin(this.playerYaw) * 6.5,
+            this.playerPos.y + 1.36 + (this.isMounted ? 0.55 : 0),
+            this.playerPos.z - Math.cos(this.playerYaw) * 6.5
+          );
+        }
+        this.camera.updateMatrixWorld(true);
       } else {
         this.hasThirdPersonCam = false;
+        this.hasThirdPersonLook = false;
       }
     }
 
