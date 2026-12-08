@@ -40,7 +40,6 @@ import {
   createTKMaterialBank,
   GRASS_INTERACT_UNIFORM,
   resetGrassTrail,
-  setGrassCullDistance,
   stampGrassScorch,
   stampGrassSlashMow,
   stampGrassTrample,
@@ -111,7 +110,6 @@ import {
   loadGraphicsSettings,
   presetLabelZh,
   saveGraphicsSettings,
-  computeEffectiveDpr,
   skillLightBudgetForTier,
   type GfxPreset,
   type GraphicsSettings,
@@ -541,7 +539,6 @@ class ThreeKingdomsGame {
         if (this.ctxLostEl) this.ctxLostEl.style.display = 'none';
         this.lastViewportW = 0;
         this.syncRendererDpr();
-        this.postfx?.forceShadowRefresh();
         this.warmUpBattleShaders();
       },
       false
@@ -958,25 +955,6 @@ class ThreeKingdomsGame {
       this.syncRendererDpr();
       this.hud.syncGraphicsSettings(this.gfxSettings);
     };
-    // Zero-WebGL-cost GPU-composited radial impact flash for direct MSAA fast path (low/mobile presets!)
-    const directFlashEl = document.createElement('div');
-    directFlashEl.className = 'tk-impact-flash';
-    document.body.appendChild(directFlashEl);
-    let lastFlashHex = -1;
-    this.postfx.onDirectFlash = (amt: number, hex: number) => {
-      if (amt <= 0.001) {
-        directFlashEl.style.opacity = '0';
-        return;
-      }
-      if (hex !== lastFlashHex) {
-        lastFlashHex = hex;
-        const r = (hex >> 16) & 255;
-        const g = (hex >> 8) & 255;
-        const b = hex & 255;
-        directFlashEl.style.background = `radial-gradient(ellipse at center, rgba(${r},${g},${b},0.06) 36%, rgba(${r},${g},${b},0.55) 100%)`;
-      }
-      directFlashEl.style.opacity = (Math.min(1, amt) * 0.42).toFixed(3);
-    };
     this.applyGraphicsSettings(this.gfxSettings, false);
     this.initMobileControls();
 
@@ -1327,7 +1305,6 @@ class ThreeKingdomsGame {
     this.controlMode = mode;
     if (persist) saveControlMode(mode);
     const isMob = mode === 'mobile';
-    this.postfx?.setMobileMode(isMob);
     this.mobileControls?.setEnabled(isMob);
     this.voice.setMobileLazyMode(isMob);
     this.camera.far = isMob ? 520 : this.deviceProfile.gpuTier === 'low' ? 640 : 860;
@@ -2926,9 +2903,7 @@ class ThreeKingdomsGame {
             endFov: baseFov,
             gateZ: this.battlefield.gateZ,
             comfortMode: this.comfortMode,
-            onUpdateSun: (x, z, fx, fz) => {
-              if (this.battlefield?.updateSunTarget(x, z, fx, fz)) this.postfx.forceShadowRefresh();
-            },
+            onUpdateSun: (x, z, fx, fz) => this.battlefield?.updateSunTarget(x, z, fx, fz),
             onPlayHorn: () => this.audio.playBattleHorn(136, 1.6),
             onFinish: () => {
               document.body.classList.remove('tk-intro-active');
@@ -3037,9 +3012,7 @@ class ThreeKingdomsGame {
           return this.computeStandoffStageOrigin(nextBattleId);
         },
         onSetKurosawa: (amount) => this.postfx?.setKurosawa(amount),
-        onUpdateSun: (x, z, fx, fz) => {
-          if (this.battlefield?.updateSunTarget(x, z, fx, fz)) this.postfx.forceShadowRefresh();
-        },
+        onUpdateSun: (x, z, fx, fz) => this.battlefield?.updateSunTarget(x, z, fx, fz),
         onRestoreWorld: () => this.restoreWorldFromStandoff(),
         onBattleResult: (outcome, reactionMs) => {
           const foe = this.standoffDuelTarget;
@@ -4600,72 +4573,20 @@ class ThreeKingdomsGame {
   }
 
   private syncRendererDpr(): void {
-    const w = Math.max(1, window.innerWidth);
-    const h = Math.max(1, window.innerHeight);
     const native = window.devicePixelRatio || 1;
     const cap = this.gfxSettings ? this.gfxSettings.dprCap : 1.5;
-    // Resolution-aware DPR: lifts compact high-DPI phones from blurry 390p to crisp 600p–820p while keeping PC unchanged!
-    const dpr = computeEffectiveDpr(w, h, native, cap);
-    if (
-      w === this.lastViewportW &&
-      h === this.lastViewportH &&
-      Math.abs(dpr - this.lastViewportDpr) < 0.001
-    ) {
-      return;
-    }
-    this.lastViewportW = w;
-    this.lastViewportH = h;
-    this.lastViewportDpr = dpr;
+    // Values < 1.0 act as intentional sub-native resolution scaling even on 1x monitors!
+    const dpr = cap < 1.0 ? cap : Math.min(native, cap);
     if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.001) {
       this.renderer.setPixelRatio(dpr);
     }
-    this.renderer.setSize(w, h);
-    this.postfx.setSize(w, h);
-  }
-
-  /**
-   * Compact high-DPI screens (phones / small tablets) get the FXAA-only composer: it preserves the DPR
-   * raise that buys real detail and removes the downsample sparkle, while skipping the AO/Bloom buffers.
-   * Desktop keeps its existing direct-MSAA / full-chain behaviour byte-for-byte.
-   */
-  private shouldUseLitePipeline(): boolean {
-    const s = this.gfxSettings;
-    if (!s) return false;
-    if (s.ao || s.bloom) return false;
-    const minDim = Math.min(window.innerWidth, window.innerHeight);
-    const native = window.devicePixelRatio || 1;
-    return minDim <= 540 && native > 1.25;
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postfx.setSize(window.innerWidth, window.innerHeight);
   }
 
   private applySceneGraphicsSettings(): void {
     const s = this.gfxSettings;
     if (!s) return;
-    const isMob = this.controlMode === 'mobile';
-    // Ghost of Tsushima GPU vertex grass horizon fade/cull (zero pop-in, eliminates sub-pixel distant shimmer!)
-    // V10.1 `草` clarity: low/mobile tiers now ALSO retire distant blades & widen far silhouettes instead of
-    // rendering the full-density field into a 400–600p buffer, which produced the crunchy sparkling meadow.
-    if (s.preset === 'mobile' || (isMob && s.preset === 'low')) {
-      setGrassCullDistance(52, 74, 0.92, 0.52);
-    } else if (s.preset === 'low') {
-      setGrassCullDistance(64, 88, 0.78, 0.66);
-    } else if (s.preset === 'medium') {
-      setGrassCullDistance(isMob ? 70 : 88, isMob ? 96 : 118, isMob ? 0.55 : 0.30, isMob ? 0.82 : 0.94);
-    } else if (s.preset === 'ultra') {
-      setGrassCullDistance(125, 165, 0, 1);
-    } else {
-      setGrassCullDistance(108, 145, isMob ? 0.35 : 0, 1);
-    }
-    // Clamp texture anisotropy to tier & hardware cap (stops 16x tile-cache thrashing on mobile GPUs!)
-    const gpuMaxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    const targetAniso = isMob
-      ? Math.min(4, gpuMaxAniso)
-      : s.preset === 'ultra'
-        ? Math.min(16, gpuMaxAniso)
-        : s.preset === 'low'
-          ? Math.min(4, gpuMaxAniso)
-          : Math.min(8, gpuMaxAniso);
-    this.mats?.setAnisotropyCap(targetAniso);
-
     if (this.weather) {
       const wd =
         s.preset === 'mobile'
@@ -4680,18 +4601,11 @@ class ThreeKingdomsGame {
       this.weather.setDensityScale(wd);
     }
     if (this.battlefield) {
-      const tightFrustum = s.shadowMode === 'static_hero' || s.shadowRes <= 1024;
-      // V10.1 Mobile thermal honesty: even if a phone user picks High/Ultra, the dominant cost
-      // (2048² directional shadow with 2000 soldiers casting) is capped so the tiers really perform.
-      const mobShadowRes = isMob ? Math.min(s.shadowRes, 1024) : s.shadowRes;
-      this.battlefield.setShadowConfig(s.shadowMode !== 'off', mobShadowRes, tightFrustum);
+      this.battlefield.setShadowConfig(s.shadowMode !== 'off', s.shadowRes);
       this.battlefield.setFoliageDensity(s.foliageDensity);
       this.battlefield.setWeatherDensity(s.vfxDensity === 'high' ? 1.0 : s.vfxDensity === 'medium' ? 0.62 : 0.32);
       this.battlefield.setBrazierLightBudget(brazierBudgetForTier(s.dynamicLights));
     }
-    this.postfx.setShadowInterval(isMob && s.shadowMode === 'static_hero' ? 2 : 1);
-    this.postfx.setPresetTier(s.preset);
-    this.postfx.forceShadowRefresh();
     if (this.army) {
       this.army.setDynamicShadows(s.shadowMode === 'full');
       this.army.setLodBias(s.lodBias);
@@ -4705,23 +4619,15 @@ class ThreeKingdomsGame {
   private applyGraphicsSettings(next: GraphicsSettings, persist: boolean): void {
     const prevLights = this.gfxSettings?.dynamicLights;
     this.gfxSettings = { ...next, preset: detectPresetMatch(next) };
-    this.postfx.setMobileMode(this.controlMode === 'mobile');
     this.syncRendererDpr();
     this.postfx.setAOEnabled(this.gfxSettings.ao);
-    this.postfx.setAOQuality(this.gfxSettings.preset === 'ultra');
-    this.postfx.setBloomEnabled(this.gfxSettings.bloom, this.gfxSettings.preset === 'medium' ? 0.84 : 1.0);
-    // Keep autoTune's internal quality tier synced so picking Medium never triggers a bogus High->Medium resize hitch!
-    this.postfx.syncQualityState(this.gfxSettings.ao, this.gfxSettings.bloom);
+    this.postfx.setBloomEnabled(this.gfxSettings.bloom, this.gfxSettings.preset === 'medium' ? 0.88 : 1.0);
     this.postfx.setDirectFastPath(
       this.gfxSettings.preset === 'mobile' ||
         this.gfxSettings.preset === 'low' ||
         (!this.gfxSettings.ao && !this.gfxSettings.bloom)
     );
-    // V10.2 「清晰又不锐」: on compact high-DPI screens keep the raised render resolution but resolve it
-    // through an FXAA/CAS pass instead of blitting straight to the canvas (see PostFX.setLitePipeline).
-    this.postfx.setLitePipeline(this.shouldUseLitePipeline());
     this.postfx.setAutoTuneEnabled(this.gfxSettings.autoTune);
-    this.postfx.setUserFeatureIntent(this.gfxSettings.ao, this.gfxSettings.bloom);
     this.applySceneGraphicsSettings();
     this.hud.syncGraphicsSettings(this.gfxSettings);
     if (persist) {
@@ -4743,10 +4649,8 @@ class ThreeKingdomsGame {
     const bLights = brazierBudgetForTier(this.gfxSettings.dynamicLights);
     const sLights = skillLightBudgetForTier(this.gfxSettings.dynamicLights);
     const fps = Math.max(1, Math.round(this.smoothedFps));
-    const aaTag =
-      !this.gfxSettings.ao && !this.gfxSettings.bloom ? '原生MSAA' : this.postfx.aaLabel;
     this.hud.updateGraphicsStats(
-      `${fps} FPS · ${cw}×${ch} · ${aaTag} · ${calls} DC · ${progs} Shader · ${bLights + sLights + 1} 光源`
+      `${fps} FPS · 画布 ${cw}×${ch} · ${calls} Draw Calls · ${progs} 着色器 · ${bLights + sLights + 1} 光源`
     );
   }
 
@@ -6029,16 +5933,12 @@ class ThreeKingdomsGame {
     }
 
       // Keep tight forward-biased texel-snapped directional shadow frustum following the player & view!
-      if (
-        this.battlefield.updateSunTarget(
-          this.playerPos.x,
-          this.playerPos.z,
-          -Math.sin(this.playerYaw),
-          -Math.cos(this.playerYaw)
-        )
-      ) {
-        this.postfx.forceShadowRefresh();
-      }
+      this.battlefield.updateSunTarget(
+        this.playerPos.x,
+        this.playerPos.z,
+        -Math.sin(this.playerYaw),
+        -Math.cos(this.playerYaw)
+      );
 
       const comfort = this.comfortMode;
       const baseFov = this.camera.aspect < 0.85 ? 72 : 64;
@@ -8472,7 +8372,6 @@ class ThreeKingdomsGame {
       this.standoff.update(rawDt);
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.22, true);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, false, true);
-      this.postfx.forceShadowRefresh();
       this.postfx.render(rawDt);
       return;
     }
@@ -8484,7 +8383,6 @@ class ThreeKingdomsGame {
       this.syncMobileHud();
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.15, true);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, this.mode === 'playing', true);
-      this.postfx.forceShadowRefresh();
       this.postfx.render(rawDt);
       return;
     }

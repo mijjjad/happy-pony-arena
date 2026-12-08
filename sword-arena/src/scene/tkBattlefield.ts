@@ -68,7 +68,7 @@ export interface TKBattlefield {
   clampEntityPos(pos: { x: number; z: number }, margin?: number): void;
   /** O(1) brick-wall / gatehouse pier collision check for long-weapon scrape sparks (擦墙火花) */
   testBladeWallHit(tip: { x: number; y: number; z: number }): boolean;
-  updateSunTarget(px: number, pz: number, fwdX?: number, fwdZ?: number): boolean;
+  updateSunTarget(px: number, pz: number, fwdX?: number, fwdZ?: number): void;
   updateBaseVisuals(base: StrongholdBase): void;
   activateRam(): void;
   stepRam(dt: number, escortBoost: number): { active: boolean; arrived: boolean; struck: boolean; z: number };
@@ -80,7 +80,7 @@ export interface TKBattlefield {
   addBloodSplat(x: number, z: number, scale: number): void;
   setFoliageDensity(ratio: number): void;
   setWeatherDensity(ratio: number): void;
-  setShadowConfig(enabled: boolean, mapSize: number, tightFrustum?: boolean): void;
+  setShadowConfig(enabled: boolean, mapSize: number): void;
   setBrazierLightBudget(count: number): void;
   /** v9.9 Pulse internal cloud-sheet lightning in the dynamic sky (0..1, auto-decays). */
   setSkyFlash(amount: number): void;
@@ -2763,20 +2763,6 @@ export function buildTKBattlefield(
   });
   const splatGeo = new THREE.PlaneGeometry(1, 1);
   splatGeo.rotateX(-Math.PI * 0.5);
-  // Single ring-buffered InstancedMesh replaces up to 140 individual THREE.Mesh draw calls mid-battle!
-  const MAX_BLOOD_SPLATS = 140;
-  const splatInst = new THREE.InstancedMesh(splatGeo, splatMat, MAX_BLOOD_SPLATS);
-  splatInst.name = 'battle-blood-instanced';
-  splatInst.count = 0;
-  splatInst.frustumCulled = false;
-  splatInst.castShadow = false;
-  splatInst.receiveShadow = false;
-  splatInst.userData.skipAO = true;
-  splatInst.userData.noBatch = true;
-  bloodGroup.add(splatInst);
-  const splatDummy = new THREE.Object3D();
-  let splatCursor = 0;
-  let splatCount = 0;
 
   // ═══ Elevated Stone Command Dais inside wide Inner Courtyard (v7.0 SOLID walkable 3-step stone stairs + dais!) ═══
   const daisZ = gateZ - 36.5;
@@ -2967,7 +2953,6 @@ export function buildTKBattlefield(
   birdInst.frustumCulled = false;
   birdInst.castShadow = false;
   birdInst.receiveShadow = false;
-  birdInst.userData.skipAO = true;
   const birdSpecs = Array.from({ length: BIRD_COUNT }, (_, i) => ({
     cx: (i % 2 === 0 ? -1 : 1) * (18 + (i * 11) % 58),
     cz: gateZ + 8 + ((i * 29) % 110) - 32,
@@ -3091,7 +3076,7 @@ export function buildTKBattlefield(
         pos.x = THREE.MathUtils.clamp(pos.x, -mapHalfW + margin, mapHalfW - margin);
       }
     },
-    updateSunTarget(px: number, pz: number, fwdX = 0, fwdZ = 0): boolean {
+    updateSunTarget(px: number, pz: number, fwdX = 0, fwdZ = 0) {
       // Forward-biased texel-snapped shadow frustum so shadows stay crisp both at your boots AND far downrange!
       const snap = 1.5;
       const biasDist = 18.0;
@@ -3099,13 +3084,9 @@ export function buildTKBattlefield(
       const tz = pz + fwdZ * biasDist;
       const sx = Math.round(tx / snap) * snap;
       const sz = Math.round(tz / snap) * snap;
-      const moved = sunLight.target.position.x !== sx || sunLight.target.position.z !== sz;
-      if (moved) {
-        sunLight.target.position.set(sx, 0, sz);
-        sunLight.target.updateMatrixWorld();
-        sunLight.position.set(sx + sunOffset.x, sunOffset.y, sz + sunOffset.z);
-      }
-      return moved;
+      sunLight.target.position.set(sx, 0, sz);
+      sunLight.target.updateMatrixWorld();
+      sunLight.position.set(sx + sunOffset.x, sunOffset.y, sz + sunOffset.z);
     },
     get ramActive() {
       return ramActive;
@@ -3193,18 +3174,15 @@ export function buildTKBattlefield(
       return false;
     },
     addBloodSplat(x: number, z: number, scale: number) {
-      const slot = splatCursor;
-      splatCursor = (splatCursor + 1) % MAX_BLOOD_SPLATS;
-      if (splatCount < MAX_BLOOD_SPLATS) splatCount++;
-      splatDummy.position.set(x, heightAt(x, z) + 0.04, z);
-      splatDummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+      if (bloodGroup.children.length > 140) {
+        bloodGroup.remove(bloodGroup.children[0]);
+      }
+      const m = new THREE.Mesh(splatGeo, splatMat);
+      m.position.set(x, heightAt(x, z) + 0.04, z);
+      m.rotation.y = Math.random() * Math.PI * 2;
       const s = 0.55 + scale * 1.1;
-      splatDummy.scale.set(s, 1, s * (0.78 + Math.random() * 0.4));
-      splatDummy.updateMatrix();
-      splatInst.setMatrixAt(slot, splatDummy.matrix);
-      splatInst.count = splatCount;
-      splatInst.instanceMatrix.addUpdateRange(slot * 16, 16);
-      splatInst.instanceMatrix.needsUpdate = true;
+      m.scale.set(s, 1, s * (0.78 + Math.random() * 0.4));
+      bloodGroup.add(m);
     },
     setFoliageDensity(ratio: number) {
       grassBundle.setDensity(ratio);
@@ -3226,19 +3204,9 @@ export function buildTKBattlefield(
         smokePuffs[si].mesh.visible = r >= 0.55 ? true : si % 3 === 0;
       }
     },
-    setShadowConfig(enabled: boolean, mapSize: number, tightFrustum = false) {
+    setShadowConfig(enabled: boolean, mapSize: number) {
       sunLight.castShadow = enabled;
       const sz = Math.max(512, Math.min(2048, mapSize));
-      // Tighter ortho frustum on 1024/static_hero (+93% shadow texel density per m² with ZERO extra GPU cost!)
-      const halfSpan = tightFrustum || sz <= 1024 ? 46 : 64;
-      if (sunLight.shadow.camera.right !== halfSpan) {
-        sunLight.shadow.camera.left = -halfSpan;
-        sunLight.shadow.camera.right = halfSpan;
-        sunLight.shadow.camera.top = halfSpan;
-        sunLight.shadow.camera.bottom = -halfSpan;
-        sunLight.shadow.camera.updateProjectionMatrix();
-        sunLight.shadow.needsUpdate = true;
-      }
       if (sunLight.shadow.mapSize.x !== sz || sunLight.shadow.mapSize.y !== sz) {
         sunLight.shadow.mapSize.set(sz, sz);
         if (sunLight.shadow.map) {
@@ -3349,8 +3317,6 @@ export function buildTKBattlefield(
           attr.setX(i, x);
           attr.setY(i, y);
         }
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, activeEmberCount * 3);
         attr.needsUpdate = true;
       }
     },
@@ -3373,7 +3339,6 @@ export function buildTKBattlefield(
       brGlowTex.dispose();
       ramFlagTex?.dispose();
       eMat.dispose();
-      splatInst.dispose();
       splatTex.dispose();
       splatMat.dispose();
       splatGeo.dispose();
