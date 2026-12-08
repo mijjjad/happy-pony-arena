@@ -1123,7 +1123,7 @@ export class SiegePhysicsAndMusouFX {
     // Hard FX budget: each travelling wave is a large additive shader quad. Four officers + the player all
     // firing at once used to push draw calls from ~1.1k to ~2.4k in a single second, which is exactly when the
     // frame stalls. Anything past the budget is simply not drawn (no visual penalty at that density).
-    if (this.shockwaves.length >= 12) {
+    if (this.shockwaves.length >= 8) {
       const oldest = this.shockwaves.shift()!;
       this.group.remove(oldest.mesh);
       if (oldest.shaderMats) this.inkFx.releaseShaderMaterials(oldest.shaderMats);

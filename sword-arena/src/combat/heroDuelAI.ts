@@ -1216,12 +1216,16 @@ export class HeroController {
     // V10.4 「精英与BOSS都要更难」: every named officer now keeps a real skill cadence
     // (bosses 2.5–4.0 s, swift raiders 3.0–4.0 s, standard officers 3.4–4.8 s) instead of a
     // long dead window where they only poked with basics.
+    // V10.6 「帧率掉得厉害」的真正原因就在这里：V10.4 把每位名将的绝学间隔整体压短了约 35%
+    // （精英 4.35s → 3.5s，其他 5.4s → 4.1s），又叠上难度系数 0.72，实战里变成每 2.5-3 秒就有一发大特效。
+    // 单帧成本没变（sim 与 draw call 实测完全一致），是「大特效同时在场的数量」翻了近一倍 —— 透明叠层
+    // 的 overdraw 才是掉帧的来源。这里把节奏改回 V10.4 之前的水准（难度靠血量/护体/连段，不靠刷技能）。
     const baseCd =
       id === 'lubu'
-        ? (this.bossPhase === 3 ? 2.4 : this.bossPhase === 2 ? 3.0 : 3.9)
+        ? (this.bossPhase === 3 ? 2.5 : this.bossPhase === 2 ? 3.2 : 4.2)
         : id === 'zhangliao' || id === 'machao' || id === 'taishici' || id === 'ganning'
-          ? 3.0 + Math.random() * 1.0
-          : 3.4 + Math.random() * 1.4;
+          ? 3.7 + Math.random() * 1.3
+          : 4.5 + Math.random() * 1.8;
     this.skillCooldown = Math.max(1.6, baseCd * this.diffSkillCdMult);
 
     this.onSkillAnnounce?.(this, this.activeSkillNameZh, this.activeSkillColor, skill === 'musou_awaken');
@@ -2919,8 +2923,8 @@ export class HeroController {
       if (this.stateTimer <= 0 && dist < skillTriggerRange && this.skillCooldown <= 0) {
         const wantSkill =
           dist > probeIdeal + 1.5
-            ? Math.random() < (this.profile.id === 'lubu' ? 0.84 : this.isBoss ? 0.70 : 0.60)
-            : Math.random() < (this.profile.id === 'lubu' ? 0.64 : this.isBoss ? 0.54 : 0.46);
+            ? Math.random() < (this.profile.id === 'lubu' ? 0.78 : this.isBoss ? 0.62 : 0.56)
+            : Math.random() < (this.profile.id === 'lubu' ? 0.58 : this.isBoss ? 0.50 : 0.44);
         if (wantSkill) {
           const midForced: HeroSkillId | undefined =
             this.isMounted && dist > 6.5

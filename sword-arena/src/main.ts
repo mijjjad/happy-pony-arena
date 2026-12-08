@@ -304,6 +304,9 @@ class ThreeKingdomsGame {
   private pendingHeroRosterSync = false;
   private warmupEpoch = 0;
   private smoothedFps = 60;
+  // V10.6 「连段中也要能瞄准」：玩家在放招期间主动转视角/推兵器后，短暂让目标锁定只做“轻辅助”，
+  // 不再每帧把 yaw/pitch 硬拽回敌人身上（否则鼠标转了 30° 相机自己又转回去，等于锁死方向）。
+  private playerAimHoldTimer = 0;
   private statsAccum = 0;
   private lastRenderCalls = 0;
   private tmpShowcasePos = new THREE.Vector3();
@@ -1089,6 +1092,13 @@ class ThreeKingdomsGame {
               this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + dx * 0.0042, -0.65, 0.65);
               this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - dy * 0.0036, -0.45, 0.45);
             }
+            this.playerAimHoldTimer = 0.30;
+            // V10.6 「连段里兵器也得听我的」: keep feeding the real first-person blade so the polearm keeps
+            // tracking the mouse mid-combo instead of freezing into the choreographed pose. Aiming/read is the
+            // whole point of a combo here, so the weapon never locks during an art.
+            if (this.blade && !this.isHoldingCrossbow()) {
+              feedMouseSwingInput(this.blade, dx * 1.55, dy * 1.55, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+            }
             return;
           }
           if (this.blade && !this.isHoldingCrossbow()) {
@@ -1111,6 +1121,11 @@ class ThreeKingdomsGame {
           if (this.activeGesture.art.controlMode === 'steer_weapon') {
             this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + dx * 0.0036, -0.65, 0.65);
             this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - dy * 0.0030, -0.45, 0.45);
+          }
+          this.playerAimHoldTimer = 0.30;
+          // V10.6: the blade keeps answering the mouse while the art plays (same as pointer-lock path).
+          if (this.blade && !this.isHoldingCrossbow()) {
+            feedMouseSwingInput(this.blade, dx * 0.80, dy * 0.80, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
           }
         } else if (this.blade && !this.isHoldingCrossbow()) {
           feedMouseSwingInput(this.blade, dx * 0.92, dy * 0.92, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
@@ -1148,6 +1163,11 @@ class ThreeKingdomsGame {
             if (this.activeGesture.art.controlMode === 'steer_weapon') {
               this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + (rawDx ?? 0) * 0.0042, -0.65, 0.65);
               this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - (rawDy ?? 0) * 0.0036, -0.45, 0.45);
+            }
+            this.playerAimHoldTimer = 0.30;
+            // V10.6: phone/tablet swipes keep steering the steel too, not just the camera.
+            if (this.blade && !this.isHoldingCrossbow()) {
+              feedMouseSwingInput(this.blade, (rawDx ?? 0) * 0.85, (rawDy ?? 0) * 0.85, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
             }
           }
           return;
@@ -5089,6 +5109,11 @@ class ThreeKingdomsGame {
           this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + dx * 0.0028, -0.65, 0.65);
           this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - dy * 0.0024, -0.45, 0.45);
         }
+        this.playerAimHoldTimer = 0.30;
+        // V10.6: same rule everywhere — casting never takes the weapon out of your hands.
+        if (this.blade && !this.isHoldingCrossbow()) {
+          feedMouseSwingInput(this.blade, dx * 0.70, dy * 0.70, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+        }
         this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.014);
         return;
       }
@@ -5330,10 +5355,23 @@ class ThreeKingdomsGame {
     const pierce = beatFrac < 0.32 ? beatFrac / 0.32 * 0.55 : beatFrac < 0.62 ? 1.0 : Math.max(0, 1 - (beatFrac - 0.62) / 0.38);
     const wind = beatFrac < 0.32 ? 1 - pierce / 0.55 : 0;
     const yawTwist = Math.sin(beatIdx * 1.9 + frac * 6.0) * 0.55;
-    rig.root.rotation.y = this.playerYaw + Math.PI + yawTwist * 0.35;
-    rig.torsoPivot.rotation.set(0.10 + pierce * 0.16, -yawTwist, -wind * 0.18);
+    // V10.6 「连段中兵器也要能自己动、能瞄准」: the choreography is now a *layer* on top of the player's own
+    // aim instead of replacing it. Body yaw follows the mouse every frame, the whole torso leans into the
+    // player's pitch, and the thrusting arm keeps pointing where the reticle points.
+    const aimX = g.aimSteerX;
+    const aimY = g.aimSteerY;
+    rig.root.rotation.y = this.playerYaw + Math.PI + yawTwist * 0.28 + aimX * 0.42;
+    rig.torsoPivot.rotation.set(
+      0.10 + pierce * 0.16 + this.playerPitch * 0.42,
+      -yawTwist * 0.7 + aimX * 0.5,
+      -wind * 0.18 - aimX * 0.12
+    );
     // right arm: pull back on wind, drive fully forward on pierce
-    rig.rShoulder.rotation.set(-0.72 - pierce * 1.22 + wind * 0.30, -0.62 + twistSign(yawTwist) * 0.16, -0.20 + pierce * 0.22);
+    rig.rShoulder.rotation.set(
+      -0.72 - pierce * 1.22 + wind * 0.30 + aimY * 0.55,
+      -0.62 + twistSign(yawTwist) * 0.16 + aimX * 0.38,
+      -0.20 + pierce * 0.22 + aimX * 0.16
+    );
     rig.rElbow.rotation.set(-1.10 + pierce * 1.05, 0, 0);
     rig.lShoulder.rotation.set(-0.55 - wind * 0.35, 0.42, 0.30);
     rig.lElbow.rotation.set(-0.85, 0, 0);
@@ -5384,8 +5422,12 @@ class ThreeKingdomsGame {
       return;
     }
 
-    if (this.comfortMode) {
-      const a = 1 - Math.exp(-18.0 * rawDt);
+    // V10.6 「不然我怎么瞄准呢」: while a gesture art is playing and the player is actively steering,
+    // the lock degrades to a gentle assist instead of snapping yaw/pitch back to the officer every frame.
+    const playerAimingInArt = Boolean(this.activeGesture) && this.playerAimHoldTimer > 0;
+    if (this.comfortMode || playerAimingInArt) {
+      const rate = playerAimingInArt ? 2.2 : 18.0;
+      const a = 1 - Math.exp(-rate * rawDt);
       if (canSteerYaw) this.playerYaw += yawDiff * a;
       this.playerPitch += pitchDiff * a;
     } else {
@@ -5671,6 +5713,7 @@ class ThreeKingdomsGame {
       this.animateGestureAvatar(gNow, gNow.beatsFired, fracNow);
     }
     if (this.wiggleHintCd > 0) this.wiggleHintCd = Math.max(0, this.wiggleHintCd - rawDt);
+    if (this.playerAimHoldTimer > 0) this.playerAimHoldTimer = Math.max(0, this.playerAimHoldTimer - rawDt);
     this.stratCds[0] = Math.max(0, this.stratCds[0] - dt);
     this.stratCds[1] = Math.max(0, this.stratCds[1] - dt);
 
@@ -8898,7 +8941,14 @@ class ThreeKingdomsGame {
     this.gestureCooldowns[art.slot] = art.cooldownSec;
     this.bravery = Math.max(0, this.bravery - art.braveryCost);
     this.duelTechStats.gestureCasts++;
-    this.playerCommitTimer = Math.max(this.playerCommitTimer, 0.2);
+    // V10.6 「连段里我要能自己跑位瞄准」: the art used to stun-lock the player for its whole duration,
+    // so you could not step to a target or reposition while it fired. Movement now stays live; only a
+    // brief forward commitment keeps the swings reading as committed.
+    this.playerCommitTimer = Math.min(this.playerCommitTimer, 0.12);
+    // V10.6 「连段里我也要能自己转向瞄准」: the art used to snap the player's yaw/pitch onto its own
+    // corridor and lock the camera until it finished. It now inherits the player's current aim, keeps
+    // the mouse fully live (yaw/pitch + aim steer) for the whole wind-up, and closes along whatever
+    // direction the player is pointing at the moment the damage lands.
     this.activeGesture = {
       art,
       elapsed: 0,
@@ -9299,11 +9349,11 @@ class ThreeKingdomsGame {
       const gOrigin = this.tmpVecB.set(origin.x + fx * art.reachM * 0.65, origin.y, origin.z + fz * art.reachM * 0.65);
       this.applyGestureHeroDamage(art, gOrigin, 1.9, 1.0, true);
       this.audio.playRapidThrustTick(art.pitchScale, beatIdx);
-      // V10.4 first-person readability: the lance visibly whips side-to-side on alternating beats
-      // (it used to be a pure forward slide with a cone VFX glued to the tip).
+      // V10.6: the beat no longer takes the weapon away from the mouse. It adds a *small* impulse on top of
+      // whatever the player is already steering, so you can still swing the lance wherever you are aiming.
       if (!this.thirdPerson && this.blade) {
         const side = beatIdx % 2 === 0 ? 1 : -1;
-        feedMouseSwingInput(this.blade, side * 24, 13, this.feel, 0.016, this.fpWeapon?.spec.massKg ?? 1.2);
+        feedMouseSwingInput(this.blade, side * 7.5, this.playerPitch * 9, this.feel, 0.016, this.fpWeapon?.spec.massKg ?? 1.2);
       }
       // Slight forward lunge & camera micro-kick for machine-gun impact
       this.playerVel.addScaledVector(this.tmpFwd, art.lungeSpeed * 0.42);

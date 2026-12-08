@@ -261,12 +261,24 @@ defineWeapon({
     });
     parts.push(...poleHaft({ y0: 0.03, y1: haft + 0.02, r: 0.0165, mat: 'wood-lacquer', wrapMat: 'cord-dark', wraps: 14, ferruleMat: 'gold', butt: false }));
 
-    // ── 刀背歧刃（“冷艳锯”的锯）：两枚朝刀尖方向倾斜的钩刃 ──
+    // ── 刀背歧刃（“冷艳锯”的锯）──
+    // 旧版是两根直径不到 5cm 的圆锥，插在刀背里，远看只是两个黑点，完全撑不起「背有歧刃，如锯齿」。
+    // 现在改成两枚真正的翼刃：一根从刀背向外挑出的扁锥（压扁到 40% 厚度，侧看像刃、正看是一条亮边），
+    // 顶端再接一小段急弯的倒钩尖 —— 钩住敌将兵器的那一下就有形可看了。
     const barb = new PartBuilder('back-barb', 'blade');
-    // 歧刃两枚：从刀背向外挑出、朝刀尖方向倒钩（“背有歧刃，如锯齿”）
-    for (const [by, len, w, back] of [[1.46, 0.085, 0.026, -0.020], [1.64, 0.070, 0.021, -0.014]]) {
-      barb.add(tube([0, by, back * 0.35], [0, by + len * 0.92, back], w, { r2: 0.0014, segments: 6 }));
-    }
+    const wing = (by, h, reach, r) => {
+      const g1 = tube([0, by, -0.004], [0, by + h * 0.86, -reach * 0.92], r, { r2: 0.0035, segments: 7 });
+      g1.scale(0.38, 1, 1);                                  // 压扁：从“锥子”变成“刃”
+      const g2 = tube(
+        [0, by + h * 0.84, -reach * 0.90],
+        [0, by + h * 1.02, -reach * 1.16],
+        r * 0.45, { r2: 0.0007, segments: 6 }
+      );
+      g2.scale(0.30, 1, 1);                                  // 钩尖
+      return [g1, g2];
+    };
+    for (const g of wing(1.452, 0.150, 0.098, 0.0165)) barb.add(g);
+    for (const g of wing(1.572, 0.112, 0.074, 0.0135)) barb.add(g);
     parts.push(barb);
 
     // ── 刀身穿孔 + 垂旄 ──

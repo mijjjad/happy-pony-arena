@@ -883,6 +883,17 @@ export class InkFlameFXSystem {
   private keepAliveMats: THREE.Material[] = [];
   private maxLightSlots = 3;
   private vfxScale = 1.0;
+  // V10.6 「帧率掉」的真凶：大半屏的透明叠层（冲击波盘、火柱、尘环、旋风）会互相压在同一个像素上，
+  // 每多一层就多一次全屏混合。单帧成本不变（sim / draw call 实测完全一致），贵的是「同时在场的层数」。
+  // 这里给这类大面积特效一个硬预算，超了就淘汰最早的一层（新的一击永远看得见，老的本来也快淡出了）。
+  private bigAreaBudget = 6;
+  private readonly bigAreaKinds: Record<string, boolean> = {
+    shockUni: true,
+    shockAir: true,
+    pillarUni: true,
+    pillarSpire: true,
+    dust: true,
+  };
 
   // Material free-lists (zero runtime ShaderMaterial/MeshBasicMaterial alloc & dispose churn!)
   private matPools: Record<ShaderPoolKind, THREE.ShaderMaterial[]> = {
@@ -932,6 +943,7 @@ export class InkFlameFXSystem {
 
   // Single-draw InstancedMesh velocity-stretched blazing spark streaks (Ghost of Tsushima / Wukong punch!)
   private readonly maxSparks = 160;
+  private sparkCap = 96;
   private sparks: ActiveSparkStreak[] = [];
   private sparkGeo: THREE.BufferGeometry;
   private sparkMat: THREE.MeshBasicMaterial;
@@ -1243,6 +1255,45 @@ export class InkFlameFXSystem {
     return this.seedCounter;
   }
 
+  /** Retire the oldest wide-area transparent layer so overdraw never stacks past the budget. */
+  private reserveBigArea(kind: ShaderPoolKind): void {
+    if (!this.bigAreaKinds[kind]) return;
+    let liveBig = 0;
+    for (let i = 0; i < this.shaderFx.length; i++) {
+      if (this.bigAreaKinds[this.shaderFx[i].poolKinds[0]]) liveBig++;
+    }
+    while (liveBig >= this.bigAreaBudget) {
+      let idx = -1;
+      for (let i = 0; i < this.shaderFx.length; i++) {
+        if (this.bigAreaKinds[this.shaderFx[i].poolKinds[0]]) { idx = i; break; }
+      }
+      if (idx < 0) return;
+      const fx = this.shaderFx[idx];
+      this.group.remove(fx.mesh);
+      for (let k = 0; k < fx.mats.length; k++) this.releaseShaderMat(fx.poolKinds[k], fx.mats[k]);
+      this.shaderFx.splice(idx, 1);
+      liveBig--;
+    }
+  }
+
+  /** Drop down to a same-kind subset so one cast never eats the whole budget (e.g. roar cone = 3 layers). */
+  private reserveKind(kind: ShaderPoolKind, keep: number): void {
+    let live = 0;
+    for (let i = 0; i < this.shaderFx.length; i++) if (this.shaderFx[i].poolKinds[0] === kind) live++;
+    while (live > keep) {
+      let idx = -1;
+      for (let i = 0; i < this.shaderFx.length; i++) {
+        if (this.shaderFx[i].poolKinds[0] === kind) { idx = i; break; }
+      }
+      if (idx < 0) return;
+      const fx = this.shaderFx[idx];
+      this.group.remove(fx.mesh);
+      for (let k = 0; k < fx.mats.length; k++) this.releaseShaderMat(fx.poolKinds[k], fx.mats[k]);
+      this.shaderFx.splice(idx, 1);
+      live--;
+    }
+  }
+
   /** Adjust max simultaneous dynamic skill PointLights (only changed from Settings — never mid-cast!) */
   setLightBudget(count: number): void {
     const cap = THREE.MathUtils.clamp(Math.round(count), 0, this.lights.length);
@@ -1275,6 +1326,10 @@ export class InkFlameFXSystem {
   /** Scale particle density smoothly from Settings while preserving bold hero silhouette clarity */
   setVfxScale(scale: number): void {
     this.vfxScale = THREE.MathUtils.clamp(scale, 0.35, 1.0);
+    this.bigAreaBudget = Math.max(3, Math.round(6 * (0.55 + 0.45 * this.vfxScale)));
+    // 火花是逐像素 additive 双面薄片，一次无双能瞬间铺满 160 片 ≈ 每像素多叠 30+ 层混合。
+    // 按画质给硬上限：high 96 / medium 68 / low 44，肉眼几乎分辨不出，overdraw 直接腰斩。
+    this.sparkCap = Math.max(40, Math.round(96 * (0.5 + 0.5 * this.vfxScale)));
   }
 
   /** Trigger a transient physical PointLight illuminating nearby terrain, armor & soldiers */
@@ -1344,7 +1399,13 @@ export class InkFlameFXSystem {
     dirZ = 0,
     dirBias = 0
   ): void {
-    const targetCount = Math.max(2, Math.round(count * (0.55 + 0.45 * this.vfxScale)));
+    let live = 0;
+    for (let i = 0; i < this.maxSparks; i++) if (this.sparks[i].alive) live++;
+    if (live >= this.sparkCap) return;
+    const targetCount = Math.min(
+      this.sparkCap - live,
+      Math.max(2, Math.round(count * (0.55 + 0.45 * this.vfxScale)))
+    );
     const ramp = deriveElementRamp(colorHex);
     const dLen = Math.hypot(dirX, dirZ) || 1;
     const fx = dirX / dLen;
@@ -1380,6 +1441,7 @@ export class InkFlameFXSystem {
   /** Billowing sumi-e smoke / battlefield dust clouds around an impact or dash (pooled, 1-tap shader!) */
   spawnDustRing(origin: THREE.Vector3, radius: number, colorHex: number, count = 5, darkInk = false): void {
     if (this.shaderFx.length > 64) return;
+    this.reserveBigArea('dust');
     const gy = this.heightAt(origin.x, origin.z);
     const scaled = Math.round(count * (0.55 + 0.45 * this.vfxScale));
     const n = Math.max(2, Math.min(scaled, 6));
@@ -1420,6 +1482,7 @@ export class InkFlameFXSystem {
    */
   spawnSlamShockwave(origin: THREE.Vector3, radius: number, colorHex: number, duration = 0.54): void {
     if (this.shaderFx.length > 72) return;
+    this.reserveBigArea('shockUni');
     const gy = this.heightAt(origin.x, origin.z);
     const seed = this.nextSeed();
 
@@ -1520,6 +1583,7 @@ export class InkFlameFXSystem {
    * Cut from 13 overlapping FBM draws down to 2 unified vortex pillars + 1 shockwave + dust + blazing spark needles!
    */
   spawnFlamePillar(origin: THREE.Vector3, radius: number, colorHex: number, duration = 0.78): void {
+    this.reserveBigArea('pillarUni');
     const gy = this.heightAt(origin.x, origin.z);
     const seed = this.nextSeed();
 
@@ -1691,6 +1755,8 @@ export class InkFlameFXSystem {
 
   /** Multi-ribbon sculpted 3D spinning ink-flame cyclone vortex (3 unified draws instead of 6!) */
   spawnCycloneVortex(origin: THREE.Vector3, radius: number, colorHex: number): void {
+    this.reserveKind('slashUni', 4);
+    this.reserveBigArea('pillarUni');
     const geo = this.getUnitSlashGeo(0.38, Math.PI * 1.48, 0.08);
     for (let k = 0; k < 3; k++) {
       const seed = this.nextSeed();
@@ -2199,6 +2265,8 @@ export class InkFlameFXSystem {
 
   /** Directional stacked sonic distortion cone (`Zhang Fei` 当阳怒吼断桥 / Player `威震华夏`!) */
   spawnRoarCone(origin: THREE.Vector3, dirX: number, dirZ: number, range: number, colorHex: number): void {
+    this.reserveKind('slashUni', 5);
+    this.reserveBigArea('pillarUni');
     const len = Math.hypot(dirX, dirZ) || 1;
     const fx = dirX / len;
     const fz = dirZ / len;
