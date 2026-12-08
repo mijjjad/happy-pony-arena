@@ -196,67 +196,119 @@ defineWeapon({
   },
 });
 
-/* ==================================================== 20 赤龙偃月刀 */
+/* ==================================================== 20 青龙偃月刀 */
+/*
+ * 形制依据（联网核对）：
+ *  - 明代程子颐《武备要略·大刀制说》“三停偃月刀”：刀头占全长三分之一，钻、柄占三分之二；
+ *    “刀形如半月”；“铜铁务熟练，夹钢打就，两边须起剑脊，自下而上渐薄至刀尖、刀口，不宜太弯”。
+ *  - 《武经总要》“掩月刀”：刀头阔长似半弦月，背有歧刃（钩/锯），刀身穿孔垂旄，刀头与柄连接处
+ *    为龙形吞口，长杆末有鐏。
+ *  - 明清实物常见全长 1.8–2.3m（刀头 ≈0.7m，杆 ≈1.4m）；影视/雕塑常用的“青龙”版为龙头鎏金吞口、
+ *    枣红漆杆、三叶式长鐏。
+ * 建模重点（对齐上面三条）：① 刀刃只占全长约三分之一；② 偃月弧线克制不外翻、刀背起脊；
+ * ③ 刀背歧刃朝刀尖方向倾斜（带钩挂感）；④ 龙首吞口真正“咬”住刀根；⑤ 刀身穿孔 + 垂旄；⑥ 三叶长鐏。
+ * 注意：本武器同时是关羽本将的兵器，所以走“钢+金+漆木”，不用火山熔岩那种传说色。
+ */
 defineWeapon({
   id: 'dragon-guandao',
-  name: '赤龙偃月刀',
-  nameEn: 'Crimson Dragon Guandao',
+  name: '青龙偃月刀',
+  nameEn: 'Green Dragon Crescent Blade',
   tier: 'legend', tierName: '史诗',
-  type: '长刀', origin: '赤壁 · 传说',
+  type: '长刀', origin: '汉 · 武圣关羽',
   mass: 3.8,
-  palette: ['#ff5a3a', '#ffb84d', '#2a0e0a'],
-  lore: '刀背的锯齿不是锯子，是龙的脊。每次挥动，刀头后的红缨会像火焰一样炸开。',
-  grip: [0.12, 0.66],
+  palette: ['#5b7a68', '#d8b25a', '#4a1512'],
+  lore: '三停之制：刀头一分，柄钻二分。刀背歧刃如锯，故又名「冷艳锯」；龙首吞口咬住刀根，垂旄过处血不沾刃。',
+  grip: [0.12, 0.60],
   fx: {
-    label: '龙焰',
-    preset: 'flame', aura: true, mode: 1,
-    auraColor: '#ff5a2a', auraColor2: '#ffe08a', auraWidth: 0.0066, auraIntensity: 1.4,
-    particles: true, presetParticles: 'ember', count: 140,
-    particleColor: '#ff7a3a', particleColor2: '#ffe6a0',
-    trail: true, trailColor: '#ffb27a',
+    label: '青龙', aura: true, mode: 0,
+    auraColor: '#7fe3c0', auraColor2: '#ffe6a8', auraWidth: 0.0042, auraIntensity: 0.55,
+    particles: false, trail: true, trailColor: '#a9f0d8',
   },
   build({ spec, matFor }) {
     const parts = [];
-    // 偃月刀刃：宽弧刃
+    const HEAD_Y0 = 1.34;     // 刀根（吞口处）
+    const HEAD_Y1 = 2.04;     // 刀尖 —— 刀头 0.70m，占全长 2.04 的 34%，即“三停”
+    const haft = 1.34;        // 杆长
+
+    // ── 刀身：偃月弧 ─────────────────────────────────────────────
+    // 传统关刀不是一把夸张的大弯刀：刀根一段近乎笔直，只在靠近刀尖处急剧上弯（“偃月”就是这道弧）。
+    // 刃口外挑最宽处控制在 0.135m，刀背（inner）则顺着杆向上走，形成“前锐后斜阔”的轮廓。
     const head = profileHead({
-      inner: (t) => ({ y: lerp(1.30, 1.86, t), z: -0.012 }),
-      outer: (t) => {
-        const y = lerp(1.30, 1.92, t);
-        const z = 0.145 * Math.sin(Math.pow(t, 0.55) * PI * 0.94) + 0.006;
+      inner: (t) => {
+        // 刀背：先向外凹一点（这才是“偃月”那道月牙），再顺着刀尖收拢
+        const y = lerp(HEAD_Y0, HEAD_Y1, t);
+        const z = t < 0.70
+          ? 0.006 - 0.026 * Math.sin((t / 0.70) * PI)   // 凹背
+          : lerp(0.004, 0.002, (t - 0.70) / 0.30);
         return { y, z };
       },
-      rows: 32, cols: 10, thick: 0.016, edgeThick: 0.0012,
+      outer: (t) => {
+        // 刃口：前 62% 宽而近乎平行（阔刃），62% 之后上挑收尖，整体不宜太弯
+        const y = lerp(HEAD_Y0, HEAD_Y1, t) + 0.030 * Math.pow(Math.max(0, t - 0.62) / 0.38, 2);
+        const bulge = t < 0.62
+          ? 0.138 * Math.pow(t / 0.62, 0.55)          // 阔刃：一开始就宽，不再像镰刀
+          : lerp(0.138, 0.0, Math.pow((t - 0.62) / 0.38, 1.28));
+        return { y, z: 0.016 + bulge };
+      },
+      rows: 40, cols: 12, thick: 0.019, edgeThick: 0.0011,
       shadeFn: (y, z, t, u) => {
-        // 龙鳞浮雕：沿刃背的锯齿
-        const scale = Math.sin(t * 46) * 0.5 + 0.5;
-        return 1 - 0.10 * (1 - u) + (u > 0.92 ? 0.14 : 0) + (u < 0.12 ? scale * 0.12 : 0);
+        // 刀脊起脊（中部一条高压亮线）+ 刃口开锋亮边 + 刀根暗部
+        const ridge = Math.exp(-Math.pow((u - 0.42) / 0.12, 2)) * 0.16;
+        const edge = u > 0.93 ? 0.20 : 0;
+        const root = u < 0.10 ? -0.10 : 0;
+        return 1 + ridge + edge + root - 0.06 * (1 - u);
       },
     });
-    parts.push(...poleHaft({ y0: 0.03, y1: 1.34, r: 0.017, mat: 'wood-black', wrapMat: 'fabric-red', wraps: 16, ferruleMat: 'gold', butt: false }));
-    // 龙吞口（兽首）
+    parts.push(...poleHaft({ y0: 0.03, y1: haft + 0.02, r: 0.0165, mat: 'wood-lacquer', wrapMat: 'cord-dark', wraps: 14, ferruleMat: 'gold', butt: false }));
+
+    // ── 刀背歧刃（“冷艳锯”的锯）：两枚朝刀尖方向倾斜的钩刃 ──
+    const barb = new PartBuilder('back-barb', 'blade');
+    // 歧刃两枚：从刀背向外挑出、朝刀尖方向倒钩（“背有歧刃，如锯齿”）
+    for (const [by, len, w, back] of [[1.46, 0.085, 0.026, -0.020], [1.64, 0.070, 0.021, -0.014]]) {
+      barb.add(tube([0, by, back * 0.35], [0, by + len * 0.92, back], w, { r2: 0.0014, segments: 6 }));
+    }
+    parts.push(barb);
+
+    // ── 刀身穿孔 + 垂旄 ──
+    const rivet = new PartBuilder('blade-eyes', 'gold');
+    for (const ry of [1.44, 1.49]) rivet.add(ellipsoid(0.0075, 0.0075, 0.010, { pos: [0, ry, 0.030], w: 7, h: 5 }));
+    parts.push(rivet);
+    parts.push(tassel({ x: 0, y: 1.42, z: 0.036, len: 0.235, r: 0.011, mat: 'fabric-red' }));
+
+    // ── 龙首吞口：真正“咬”住刀根（下颌在刃前、上颚压刀背、双眼分列两侧）──
     const dragon = new PartBuilder('dragon-head', 'gold');
-    dragon.add(ellipsoid(0.030, 0.036, 0.042, { pos: [0, 1.30, 0.024], w: 12, h: 8 }));
-    dragon.add(ellipsoid(0.010, 0.010, 0.006, { pos: [-0.017, 1.312, 0.058], w: 6, h: 5, shade: () => 0.18 }));
-    dragon.add(ellipsoid(0.010, 0.010, 0.006, { pos: [0.017, 1.312, 0.058], w: 6, h: 5, shade: () => 0.18 }));
-    // 龙角
+    dragon.add(ellipsoid(0.034, 0.030, 0.046, { pos: [0, 1.318, 0.020], w: 14, h: 9 }));       // 颅
+    dragon.add(ellipsoid(0.026, 0.013, 0.052, { pos: [0, 1.352, 0.030], w: 12, h: 7 }));      // 上颚
+    dragon.add(ellipsoid(0.022, 0.011, 0.044, { pos: [0, 1.283, 0.032], w: 12, h: 7 }));      // 下颌
     for (const s of [-1, 1]) {
-      dragon.add(tube([s * 0.016, 1.33, 0.03], [s * 0.032, 1.375, 0.004], 0.006, { r2: 0.001, segments: 5 }));
+      dragon.add(ellipsoid(0.0085, 0.0085, 0.006, { pos: [s * 0.026, 1.330, 0.030], w: 7, h: 6, shade: () => 0.14 })); // 眼
+      dragon.add(tube([s * 0.020, 1.336, 0.006], [s * 0.044, 1.398, -0.026], 0.0075, { r2: 0.0016, segments: 6 }));   // 角
+      dragon.add(tube([s * 0.030, 1.300, 0.010], [s * 0.052, 1.262, -0.020], 0.005, { r2: 0.0012, segments: 5 }));    // 须
     }
     parts.push(dragon);
-    // 红缨
-    parts.push(tassel({ x: 0, y: 1.24, z: 0.0, len: 0.2, r: 0.010, mat: "fabric-red" }));
-    // 尾部配重
-    const butt = new PartBuilder('butt', 'gold');
-    butt.add(lathe([[0.018, 0], [0.024, 0.008], [0.018, 0.04], [0, 0.09]], { segments: 12, pos: [0, -0.04, 0] }));
+    // 吞口鎏金箍
+    const collar = new PartBuilder('ferrule', 'gold');
+    collar.add(lathe([[0.0245, 0], [0.0275, 0.006], [0.0250, 0.030], [0.0205, 0.040], [0, 0.041]], { segments: 14, pos: [0, 1.240, 0] }));
+    parts.push(collar);
+
+    // ── 长鐏（三叶式）：平衡沉重刀头，回身可戳 ──
+    const butt = new PartBuilder('butt-spade', 'gold');
+    butt.add(lathe([[0.019, 0], [0.0235, 0.010], [0.019, 0.052], [0.011, 0.080], [0, 0.086]], { segments: 14, pos: [0, -0.062, 0] }));
+    for (const s of [-1, 1]) {
+      butt.add(tube([0, -0.030, 0], [s * 0.030, -0.118, 0], 0.0075, { r2: 0.0018, segments: 5 }));
+    }
     parts.push(butt);
+
     const headPart = new PartBuilder('guandao-head', 'blade');
     headPart.add(head.geo);
     parts.push(headPart);
+
     return {
       bladeGeo: head.geo, parts, edgeCurve: head.edgeCurve,
       materials: {
-        'wood-black': { kind: 'wood', color: '#241612' },
-        'fabric-red': { kind: 'fabric', color: '#c22a24' },
+        'wood-lacquer': { kind: 'wood', color: '#4a1512' },   // 枣红大漆杆
+        'cord-dark': { kind: 'fabric', color: '#221a16' },
+        'fabric-red': { kind: 'fabric', color: '#8d1f1a' },    // 垂旄
       },
     };
   },

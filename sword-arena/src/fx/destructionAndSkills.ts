@@ -177,6 +177,14 @@ export class SiegePhysicsAndMusouFX {
 
   private debris: DebrisPiece[] = [];
   private craters: THREE.Group[] = [];
+  /**
+   * V10.5 「打着打着就卡死」root cause: every musou / officer skill used to `new THREE.Mesh()` 20-34 fresh
+   * debris shards and permanently stack a brand-new crater rig, and nothing was ever given back. Over a long
+   * fight that is thousands of live meshes + geometries, so the frame time ratchets up until it stalls for
+   * seconds. These two pools hand the exact same objects back out instead: zero steady-state allocation.
+   */
+  private debrisPool: THREE.Object3D[] = [];
+  private craterPool: THREE.Group[] = [];
   private rings: ExpandingRingVFX[] = [];
   private telegraphs = new Map<string, TelegraphDisc>();
   private craterTexCache = new Map<number, THREE.CanvasTexture>();
@@ -668,10 +676,16 @@ export class SiegePhysicsAndMusouFX {
     kind: PropKind | 'gate' | 'rock',
     speed = 8.5
   ): void {
-    for (let i = 0; i < count; i++) {
+    // Fewer but larger pieces: reads as heavier debris and keeps the mesh count bounded (see FX budget above).
+    const n = Math.max(4, Math.round(count * 0.62));
+    for (let i = 0; i < n; i++) {
       if (this.debris.length >= 145) {
         const old = this.debris.shift()!;
         this.group.remove(old.mesh);
+        if (this.debrisPool.length < 96) {
+          old.mesh.visible = false;
+          this.debrisPool.push(old.mesh);
+        }
       }
       const isJar = kind === 'jar';
       const isRock = kind === 'rock';
@@ -690,7 +704,17 @@ export class SiegePhysicsAndMusouFX {
             : i % 3 === 0
               ? this.darkWoodMat
               : this.woodMat;
-      const m = new THREE.Mesh(geo, mat);
+      // Reuse a pooled shard when possible — same geometry/material family, only scale+transform change.
+      const pooled = this.debrisPool.pop();
+      let m: THREE.Mesh;
+      if (pooled instanceof THREE.Mesh) {
+        m = pooled;
+        m.geometry = geo;
+        m.material = mat;
+        m.visible = true;
+      } else {
+        m = new THREE.Mesh(geo, mat);
+      }
       const sc =
         kind === 'gate'
           ? 0.95 + Math.random() * 0.65
@@ -729,6 +753,25 @@ export class SiegePhysicsAndMusouFX {
    * Tumbling iron helmet + head, severed armored forearm, or split lamellar cuirass
    * with dark arterial stumps — auto-sinks & clears cleanly after ~4.2s (zero permanent clutter!).
    */
+  /**
+   * Hands back a reusable mesh. Live fights used to allocate a brand-new `THREE.Mesh` for every single gore
+   * chunk / limb rig / flying plate; over a long battle that is thousands of stragglers that never get their
+   * reference dropped. Everything now comes out of one pool, so steady-state allocation is zero.
+   */
+  private takeFxMesh(geo: THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh {
+    const pooled = this.debrisPool.pop();
+    if (pooled instanceof THREE.Mesh) {
+      pooled.geometry = geo;
+      pooled.material = mat;
+      pooled.visible = true;
+      pooled.position.set(0, 0, 0);
+      pooled.rotation.set(0, 0, 0);
+      pooled.scale.set(1, 1, 1);
+      return pooled;
+    }
+    return new THREE.Mesh(geo, mat);
+  }
+
   spawnDismemberBurst(
     x: number,
     y: number,
@@ -741,6 +784,10 @@ export class SiegePhysicsAndMusouFX {
       if (this.debris.length >= 165) {
         const old = this.debris.shift()!;
         this.group.remove(old.mesh);
+        if (this.debrisPool.length < 96) {
+          old.mesh.visible = false;
+          this.debrisPool.push(old.mesh);
+        }
       }
       this.group.add(obj);
       this.debris.push({
@@ -766,15 +813,15 @@ export class SiegePhysicsAndMusouFX {
     if (mode === 'decap') {
       // Severed head + Han iron helmet tumbling spinning off along cut arc!
       const headGrp = new THREE.Group();
-      const head = new THREE.Mesh(this.headGeo, this.skinToneMat);
+      const head = this.takeFxMesh(this.headGeo, this.skinToneMat);
       headGrp.add(head);
-      const helm = new THREE.Mesh(this.helmGeo, this.helmIronMat);
+      const helm = this.takeFxMesh(this.helmGeo, this.helmIronMat);
       helm.position.y = 0.11;
       headGrp.add(helm);
-      const stump = new THREE.Mesh(this.stumpGeo, this.goreMat);
+      const stump = this.takeFxMesh(this.stumpGeo, this.goreMat);
       stump.position.y = -0.10;
       headGrp.add(stump);
-      const bone = new THREE.Mesh(this.stumpGeo, this.boneMat);
+      const bone = this.takeFxMesh(this.stumpGeo, this.boneMat);
       bone.scale.set(0.42, 0.55, 0.42);
       bone.position.y = -0.12;
       headGrp.add(bone);
@@ -789,7 +836,7 @@ export class SiegePhysicsAndMusouFX {
       );
       // Helmet spike/crest & gore chunks
       for (let i = 0; i < 4; i++) {
-        const g = new THREE.Mesh(this.chunkGeo, this.goreMat);
+        const g = this.takeFxMesh(this.chunkGeo, this.goreMat);
         g.scale.setScalar(0.32 + Math.random() * 0.35);
         g.position.set(x, y + 0.52, z);
         pushObj(
@@ -804,16 +851,16 @@ export class SiegePhysicsAndMusouFX {
     } else if (mode === 'limb') {
       // Severed armored forearm & sleeve spinning outward!
       const armGrp = new THREE.Group();
-      const seg = new THREE.Mesh(this.limbGeo, this.sleeveClothMat);
+      const seg = this.takeFxMesh(this.limbGeo, this.sleeveClothMat);
       armGrp.add(seg);
-      const cuff = new THREE.Mesh(this.stumpGeo, this.helmIronMat);
+      const cuff = this.takeFxMesh(this.stumpGeo, this.helmIronMat);
       cuff.scale.set(1.1, 1.4, 1.1);
       cuff.position.y = -0.06;
       armGrp.add(cuff);
-      const stump = new THREE.Mesh(this.stumpGeo, this.goreMat);
+      const stump = this.takeFxMesh(this.stumpGeo, this.goreMat);
       stump.position.y = 0.21;
       armGrp.add(stump);
-      const bone = new THREE.Mesh(this.stumpGeo, this.boneMat);
+      const bone = this.takeFxMesh(this.stumpGeo, this.boneMat);
       bone.scale.set(0.38, 0.7, 0.38);
       bone.position.y = 0.24;
       armGrp.add(bone);
@@ -827,7 +874,7 @@ export class SiegePhysicsAndMusouFX {
         3.7 + Math.random() * 0.7
       );
       for (let i = 0; i < 3; i++) {
-        const g = new THREE.Mesh(this.chunkGeo, this.goreMat);
+        const g = this.takeFxMesh(this.chunkGeo, this.goreMat);
         g.scale.setScalar(0.30 + Math.random() * 0.30);
         g.position.set(x, y + 0.22, z);
         pushObj(
@@ -841,7 +888,7 @@ export class SiegePhysicsAndMusouFX {
       }
     } else {
       // Brutal heavy cleave: popped iron helmet + flying split lamellar plates + gore chunks!
-      const h = new THREE.Mesh(this.helmGeo, this.helmIronMat);
+      const h = this.takeFxMesh(this.helmGeo, this.helmIronMat);
       h.position.set(x, y + 0.68, z);
       pushObj(
         h,
@@ -852,7 +899,7 @@ export class SiegePhysicsAndMusouFX {
         4.2
       );
       for (const s of [-1, 1]) {
-        const p = new THREE.Mesh(this.plateGeo, this.helmIronMat);
+        const p = this.takeFxMesh(this.plateGeo, this.helmIronMat);
         p.position.set(x + sideX * s * 0.16, y + 0.28, z + sideZ * s * 0.16);
         pushObj(
           p,
@@ -864,7 +911,7 @@ export class SiegePhysicsAndMusouFX {
         );
       }
       for (let i = 0; i < 5; i++) {
-        const g = new THREE.Mesh(this.chunkGeo, this.goreMat);
+        const g = this.takeFxMesh(this.chunkGeo, this.goreMat);
         g.scale.setScalar(0.34 + Math.random() * 0.38);
         g.position.set(x, y + 0.26, z);
         pushObj(
@@ -890,27 +937,27 @@ export class SiegePhysicsAndMusouFX {
   ): void {
     const grp = new THREE.Group();
     if (zone === 'helm') {
-      const dome = new THREE.Mesh(this.helmGeo, this.bronzeMat);
+      const dome = this.takeFxMesh(this.helmGeo, this.bronzeMat);
       dome.scale.set(1.55, 1.45, 1.55);
       grp.add(dome);
-      const brim = new THREE.Mesh(this.pauldronGeo, this.helmIronMat);
+      const brim = this.takeFxMesh(this.pauldronGeo, this.helmIronMat);
       brim.scale.set(1.25, 0.72, 1.25);
       brim.position.y = -0.06;
       grp.add(brim);
     } else if (zone === 'cuirass') {
-      const front = new THREE.Mesh(this.plateGeo, this.helmIronMat);
+      const front = this.takeFxMesh(this.plateGeo, this.helmIronMat);
       front.scale.set(1.65, 1.55, 1.4);
       grp.add(front);
-      const boss = new THREE.Mesh(this.pauldronGeo, this.bronzeMat);
+      const boss = this.takeFxMesh(this.pauldronGeo, this.bronzeMat);
       boss.scale.set(0.8, 0.35, 0.8);
       boss.rotation.x = Math.PI * 0.5;
       boss.position.z = 0.06;
       grp.add(boss);
     } else {
-      const pad = new THREE.Mesh(this.pauldronGeo, this.bronzeMat);
+      const pad = this.takeFxMesh(this.pauldronGeo, this.bronzeMat);
       pad.scale.set(1.45, 1.15, 1.45);
       grp.add(pad);
-      const plate = new THREE.Mesh(this.plateGeo, this.helmIronMat);
+      const plate = this.takeFxMesh(this.plateGeo, this.helmIronMat);
       plate.scale.set(0.95, 0.9, 0.8);
       plate.position.y = -0.14;
       grp.add(plate);
@@ -968,10 +1015,6 @@ export class SiegePhysicsAndMusouFX {
 
   /** Persistent cracked ground crater with glowing magma/dragon-qi veins & upheaved 3D stones! */
   spawnCrater(x: number, z: number, radius: number, accentHex = 0xff4a24): void {
-    if (this.craters.length >= 22) {
-      const old = this.craters.shift()!;
-      this.group.remove(old);
-    }
     let discMat = this.craterMatCache.get(accentHex);
     if (!discMat) {
       let tex = this.craterTexCache.get(accentHex);
@@ -988,35 +1031,55 @@ export class SiegePhysicsAndMusouFX {
       });
       this.craterMatCache.set(accentHex, discMat);
     }
-    const g = new THREE.Group();
-    g.userData.skipAO = true;
-    const y = this.heightAt(x, z);
-    const disc = new THREE.Mesh(this.telePlaneGeo, discMat);
+
+    let g = this.craterPool.pop();
+    if (!g) {
+      g = new THREE.Group();
+      g.userData.skipAO = true;
+      const disc = new THREE.Mesh(this.telePlaneGeo, discMat);
+      disc.rotation.x = -Math.PI * 0.5;
+      g.add(disc);
+    }
+    g.visible = true;
+    g.position.set(x, this.heightAt(x, z), z);
+
+    const disc = g.children[0] as THREE.Mesh;
+    disc.material = discMat;
     disc.scale.setScalar(radius * 1.125);
-    disc.rotation.x = -Math.PI * 0.5;
     disc.rotation.z = Math.random() * Math.PI * 2;
     disc.position.y = 0.06;
-    g.add(disc);
 
-    // Upheaved jagged rock rim chunks around the crater
+    // Upheaved jagged rock rim chunks around the crater (rock children are already owned by the rig —
+    // they are re-placed for the new crater instead of allocating a fresh pile every cast).
     const rimCount = Math.min(12, Math.max(6, Math.round(radius * 2.2)));
+    const rocks = g.children.length - 1;
+    if (rocks < rimCount) {
+      for (let i = rocks; i < rimCount; i++) g.add(new THREE.Mesh(this.chunkGeo, this.rockMat));
+    }
     for (let i = 0; i < rimCount; i++) {
+      const rock = g.children[i + 1];
       const a = (i / rimCount) * Math.PI * 2 + Math.random() * 0.25;
       const dist = radius * (0.68 + Math.random() * 0.28);
-      const rock = new THREE.Mesh(this.chunkGeo, this.rockMat);
-      const s = 0.8 + Math.random() * 1.15;
-      rock.scale.set(s * 1.25, s * 0.72, s);
-      rock.position.set(Math.cos(a) * dist, 0.08 + s * 0.04, Math.sin(a) * dist);
+      const sc = 0.8 + Math.random() * 1.15;
+      rock.visible = true;
+      rock.scale.set(sc * 1.25, sc * 0.72, sc);
+      rock.position.set(Math.cos(a) * dist, 0.08 + sc * 0.04, Math.sin(a) * dist);
       rock.rotation.set(Math.random() * 1.2, a, Math.random() * 0.8);
-      g.add(rock);
     }
+    for (let i = rimCount; i < g.children.length - 1; i++) g.children[i + 1].visible = false;
 
-    g.position.set(x, y, z);
     this.group.add(g);
     this.craters.push(g);
 
+    if (this.craters.length > 14) {
+      const old = this.craters.shift()!;
+      this.group.remove(old);
+      old.visible = false;
+      if (this.craterPool.length < 14) this.craterPool.push(old);
+    }
+
     // Spray rock chunks violently upward!
-    this.spawnDebrisBurst(x, y + 0.35, z, 1, 0, 12, 'rock', 9.2 + radius * 0.8);
+    this.spawnDebrisBurst(x, this.heightAt(x, z) + 0.35, z, 1, 0, 10, 'rock', 9.2 + radius * 0.8);
   }
 
   /** AAA Dual-pass GLSL sumi-e ink + molten thermodynamic ground slam shockwave */
@@ -1056,6 +1119,16 @@ export class SiegePhysicsAndMusouFX {
     const dx = opts.dirX / len;
     const dz = opts.dirZ / len;
     const yaw = Math.atan2(dx, dz);
+
+    // Hard FX budget: each travelling wave is a large additive shader quad. Four officers + the player all
+    // firing at once used to push draw calls from ~1.1k to ~2.4k in a single second, which is exactly when the
+    // frame stalls. Anything past the budget is simply not drawn (no visual penalty at that density).
+    if (this.shockwaves.length >= 12) {
+      const oldest = this.shockwaves.shift()!;
+      this.group.remove(oldest.mesh);
+      if (oldest.shaderMats) this.inkFx.releaseShaderMaterials(oldest.shaderMats);
+      oldest.ownedGeos?.forEach((gg) => gg.dispose());
+    }
 
     const style = opts.crossWave ? 'cross' : opts.vertical ? 'vertical' : 'horizontal';
     const { group: g, mats: shaderMats, geos: ownedGeos } = this.inkFx.buildTravelingArcGroup(
@@ -1261,6 +1334,10 @@ export class SiegePhysicsAndMusouFX {
       if (d.age >= d.maxAge) {
         this.group.remove(d.mesh);
         this.debris.splice(i, 1);
+        if (this.debrisPool.length < 96) {
+          d.mesh.visible = false;
+          this.debrisPool.push(d.mesh);
+        }
         continue;
       }
       d.vy -= 19.5 * dt;

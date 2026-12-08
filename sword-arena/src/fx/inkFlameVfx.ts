@@ -2149,39 +2149,52 @@ export class InkFlameFXSystem {
    * Razor-sharp tapered 4-point diamond cross-glint (`四芒星闪`) + soft glowing core + golden spark burst!
    * Uses cached diamond geometry & pooled materials — ZERO blunt rectangles, ZERO allocations!
    */
-  spawnParryStarburst(pos: THREE.Vector3, colorHex = 0xfff0b8, scale = 1.0, duration = 0.24): void {
+  /**
+   * 弹反火花 (`Parry`) — a real steel-on-steel spark burst instead of the old procedural asterisk.
+   *
+   * The previous version stacked five `diamondRayGeo` quads into a plus/X star, which read as a generated
+   * "五芒星" and cost five additive overdraw quads every single parry. This is now: one tiny hot-core flash +
+   * a short hard line of molten metal travelling along the deflection direction + a fan of fine sparks, which is
+   * both cheaper (3 draw units instead of 5 overdraw quads) and looks like metal actually shearing.
+   */
+  spawnParryStarburst(pos: THREE.Vector3, colorHex = 0xffe6a8, scale = 1.0, duration = 0.2): void {
     const ramp = deriveElementRamp(colorHex);
     const g = new THREE.Group();
-    const coreMat = this.acquireBasicAddMat(ramp.core.getHex(), 1.0);
-    const tintMat = this.acquireBasicAddMat(ramp.hot.getHex(), 0.86);
-    const haloMat = this.acquireBasicAddMat(ramp.mid.getHex(), 0.72, this.softGlowTex);
 
-    const m1 = new THREE.Mesh(this.diamondRayGeo, coreMat);
-    m1.scale.set(2.35 * scale, 0.095 * scale, 1);
-    const m2 = new THREE.Mesh(this.diamondRayGeo, coreMat);
-    m2.scale.set(0.095 * scale, 1.72 * scale, 1);
-    const m3 = new THREE.Mesh(this.diamondRayGeo, tintMat);
-    m3.scale.set(1.22 * scale, 0.068 * scale, 1);
-    m3.rotation.z = Math.PI * 0.25;
-    const m4 = new THREE.Mesh(this.diamondRayGeo, tintMat);
-    m4.scale.set(1.22 * scale, 0.068 * scale, 1);
-    m4.rotation.z = -Math.PI * 0.25;
-    const halo = new THREE.Mesh(this.planeGeo, haloMat);
-    halo.scale.setScalar(0.42 * scale);
+    // 1) hot impact core — small, bright, short-lived (metal flash, not a magic sigil)
+    const coreMat = this.acquireBasicAddMat(0xfff4d2, 1.0, this.softGlowTex);
+    const core = new THREE.Mesh(this.planeGeo, coreMat);
+    core.scale.setScalar(0.30 * scale);
+    core.rotation.z = Math.random() * Math.PI * 2;
 
-    g.add(halo, m3, m4, m1, m2);
+    // 2) the shear line: a thin hard streak laid along the deflection plane (reads as steel skidding off steel)
+    const streakMat = this.acquireBasicAddMat(ramp.hot.getHex(), 0.92);
+    const streak = new THREE.Mesh(this.diamondRayGeo, streakMat);
+    streak.scale.set(0.42 * scale, 0.022 * scale, 1);
+    streak.rotation.z = (Math.random() < 0.5 ? 1 : -1) * (0.30 + Math.random() * 0.45);
+
+    // 3) a second, shorter skid at a tighter angle — two lines only, never a symmetric star
+    const skidMat = this.acquireBasicAddMat(ramp.mid.getHex(), 0.60);
+    const skid = new THREE.Mesh(this.diamondRayGeo, skidMat);
+    skid.scale.set(0.20 * scale, 0.014 * scale, 1);
+    skid.rotation.z = -streak.rotation.z * 0.55;
+
+    g.add(core, streak, skid);
     g.position.copy(pos);
     this.group.add(g);
     this.ghosts.push({
       group: g,
-      mats: [haloMat, tintMat, coreMat],
+      mats: [coreMat, streakMat, skidMat],
       age: 0,
-      maxAge: duration,
+      maxAge: duration * 0.78,
       billboard: true,
       peakOpacity: 1.0,
     });
-    this.spawnSparkStreaks(pos, Math.min(18, Math.round(10 * scale)), colorHex, 13.5, 4.2, 0.16);
-    this.spawnFlashLight(pos.x, pos.y, pos.z, colorHex, 18 * scale, 12 * scale, duration * 0.85);
+
+    // Molten metal spray: a tight, short cone of sparks (no long radiating beams — real steel shear
+    // throws a spark *fan*, not a starburst of lasers).
+    this.spawnSparkStreaks(pos, Math.min(12, Math.round(8 * scale)), 0xffd9a0, 9.5, 2.0, 0.08);
+    this.spawnFlashLight(pos.x, pos.y, pos.z, 0xffcf8e, 9 * scale, 5 * scale, duration * 0.45);
   }
 
   /** Directional stacked sonic distortion cone (`Zhang Fei` 当阳怒吼断桥 / Player `威震华夏`!) */

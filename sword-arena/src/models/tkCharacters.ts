@@ -2598,8 +2598,12 @@ export function buildHeroGeneral(
     lightweightBlood: true,
     seedSalt: profile.id,
   });
-  weapon.root.position.set(0, -0.31, 0.025);
-  weapon.root.rotation.set(Math.PI * 0.42, 0, 0); // point blade forward-up naturally
+  // ── 握持感：以前兵器是“插在手里”——杆心正好穿过拳头中心，像插在木桩上。
+  // 现在把杆心压到掌心前方 1.6cm、抬到指根下方，再给一点内旋（roll），让虎口真正“咬”住杆身；
+  // 长兵（枪/戟/偃月刀）比短兵再往前送一点，符合前手距重心更近的握法。
+  const isPoleGrip = weapon.spec.category === 'polearm';
+  weapon.root.position.set(0.004, isPoleGrip ? -0.352 : -0.318, isPoleGrip ? 0.040 : 0.030);
+  weapon.root.rotation.set(Math.PI * 0.42, 0, isPoleGrip ? -0.10 : -0.06); // 杆身贴合虎口，略向内收
   rElbow.add(weapon.root);
 
   if (weapon.shieldGroup) {

@@ -381,10 +381,29 @@ export class ArmySystem {
   private initInstancedMeshes(): void {
     const cuirassMat = this.mats.ironLamellar.clone();
     cuirassMat.color.set('#d2d4d8'); // allows per-instance faction tinting without muddying!
+    // 小兵盔甲性能取舍：1,800 名士兵共用同一套 PBR 材质，反光（metalness + envMapIntensity）
+    // 是软渲染与集显上最贵的一项逐像素计算。压低反光、提高粗糙度，再把法线强度提一点，
+    // 让札甲细节靠“锐”而不是靠“亮”撑住 —— 观感不掉，逐像素成本明显下降。
+    cuirassMat.metalness = Math.min(cuirassMat.metalness ?? 0.5, 0.34);
+    cuirassMat.roughness = Math.max(cuirassMat.roughness ?? 0.5, 0.62);
+    cuirassMat.envMapIntensity = Math.min(cuirassMat.envMapIntensity ?? 1, 0.55);
+    if (cuirassMat.normalMap) {
+      cuirassMat.normalScale = cuirassMat.normalScale
+        ? cuirassMat.normalScale.clone().multiplyScalar(1.25)
+        : new THREE.Vector2(1.25, 1.25);
+    }
     const skirtMat = this.mats.makeBrocade('#d8d4c8', '#b89452', 202).clone();
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xc29372, roughness: 0.72 });
     const helmMat = this.mats.darkBronzeLamellar.clone();
     helmMat.color.set('#c4c0b8');
+    helmMat.metalness = Math.min(helmMat.metalness ?? 0.5, 0.38);
+    helmMat.roughness = Math.max(helmMat.roughness ?? 0.5, 0.58);
+    helmMat.envMapIntensity = Math.min(helmMat.envMapIntensity ?? 1, 0.6);
+    if (helmMat.normalMap) {
+      helmMat.normalScale = helmMat.normalScale
+        ? helmMat.normalScale.clone().multiplyScalar(1.3)
+        : new THREE.Vector2(1.3, 1.3);
+    }
     const shieldMat = this.mats.makeBrocade('#c8c4b8', '#c8a052', 303).clone();
     shieldMat.roughness = 0.56;
     shieldMat.metalness = 0.25;

@@ -292,7 +292,7 @@ export class CombatEffectsManager {
         Math.abs(sprayDir.y) * 0.4 + 0.35 + Math.random() * 1.15,
         sprayDir.z * 0.55 + (Math.random() - 0.5) * 1.45
       ).normalize().multiplyScalar(speed);
-      p.maxLife = 0.28 + Math.random() * 0.48;
+      p.maxLife = 0.18 + Math.random() * 0.30;
       p.life = p.maxLife;
       if (++spawned >= count) break;
     }
@@ -341,12 +341,17 @@ export class CombatEffectsManager {
     mesh.userData.skipAO = true;
     mesh.position.copy(origin);
     mesh.lookAt(origin.x, origin.y + 0.15, origin.z + 1);
+    // 弹反: the ground-plane shock ring was the biggest offender for the "procedural geometry" read —
+    // a perfectly round expanding hoop is exactly what a real blade-on-blade clash does NOT produce.
+    // A parry now emits only a tight, faint, very short-lived chip ring (the metal flash itself comes from
+    // the spark burst), while a normal clash keeps its wider air ring.
+    mesh.scale.setScalar(isParryOrShatter ? 0.55 : 0.8);
     this.scene.add(mesh);
     this.rings.push({
       mesh,
       age: 0,
-      maxAge: isParryOrShatter ? 0.20 : 0.14,
-      maxScale: isParryOrShatter ? 3.8 : 2.5,
+      maxAge: isParryOrShatter ? 0.12 : 0.14,
+      maxScale: isParryOrShatter ? 1.55 : 2.1,
     });
   }
 
@@ -438,7 +443,8 @@ export class CombatEffectsManager {
       const ratio = p.life / p.maxLife;
 
       if (!p.isBlood) {
-        const streakLen = Math.min(0.28, 0.035 + p.vel.length() * 0.022);
+        // 真火花是短促的：0.06–0.16m 的碎火星，而不是 0.28m 长的光矛。
+        const streakLen = Math.min(0.15, 0.022 + p.vel.length() * 0.013);
         const dir = p.vel.clone().normalize();
         const tailX = p.pos.x - dir.x * streakLen;
         const tailY = p.pos.y - dir.y * streakLen;

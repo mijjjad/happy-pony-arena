@@ -207,9 +207,21 @@ class ThreeKingdomsGame {
   /** TEMP diagnostics: melee landing telemetry (dev-only readings, no per-frame cost) */
   /** 连段 (hit chain): consecutive landing blows inside a short window raise damage & feed the HUD badge */
   private hitChain = 0;
+  /**
+   * 连招门槛 (V10.5): the old design required the player to trace a 9-dot glyph with the mouse to cast a 绝学.
+   * In a real fight nobody can draw a sigil while five spearmen are stabbing at them, so the art almost never
+   * came out. The player now earns it the standard musou way: land `GESTURE_COMBO_REQUIRED` consecutive hits
+   * (any mix of grunts / officers / gate) and the 绝学 fires by itself.
+   */
+  private comboHitCount = 0;
+  private comboHitTimer = 0;
   private hitChainTimer = 0;
   private hitChainBest = 0;
   private static readonly HIT_CHAIN_WINDOW = 1.45;
+  /** 连招出绝学: consecutive landed hits needed to auto-fire the signature art. */
+  private static readonly GESTURE_COMBO_REQUIRED = 6;
+  private static readonly GESTURE_COMBO_WINDOW = 4.0;
+
 
   private meleeDbg = {
     swings: 0,
@@ -1860,7 +1872,8 @@ class ThreeKingdomsGame {
   }
 
   private isHoldingCrossbow(): boolean {
-    return this.weaponId === 'crossbow' && !this.customSwordsmithId;
+    // 汉制诸葛连弩已移除（材质与伤害不达标，后续需要再重做），保留调用点恒为 false。
+    return false;
   }
 
   private applyRole(id: RoleId, syncAvatar = false): void {
@@ -1904,8 +1917,9 @@ class ThreeKingdomsGame {
       shieldColor: profile.robeColor,
       forHero: true,
     });
-    newW.root.position.set(0, -0.31, 0.025);
-    newW.root.rotation.set(Math.PI * 0.42, 0, 0);
+    const isPoleGrip = newW.spec.category === 'polearm';
+    newW.root.position.set(0.004, isPoleGrip ? -0.352 : -0.318, isPoleGrip ? 0.040 : 0.030);
+    newW.root.rotation.set(Math.PI * 0.42, 0, isPoleGrip ? -0.10 : -0.06);
     if (parent) parent.add(newW.root);
     (rig as { weapon: TKWeaponRig }).weapon = newW;
     rig.root.visible = this.mode === 'council' || (this.mode === 'playing' && this.thirdPerson);
@@ -5262,6 +5276,12 @@ class ThreeKingdomsGame {
    * 2–3 swing sequence visibly pays off in both damage and feedback. Independent of kill streaks.
    */
   private registerHitChain(landed: number): void {
+    // 连招计数 → 绝学充能 (see comboHitCount doc above)
+    if (landed > 0) {
+      this.comboHitCount += landed;
+      this.comboHitTimer = ThreeKingdomsGame.GESTURE_COMBO_WINDOW;
+      this.tryAutoCastComboArt();
+    }
     if (landed <= 0) return;
     this.hitChain = this.hitChainTimer > 0 ? this.hitChain + landed : landed;
     this.hitChainTimer = ThreeKingdomsGame.HIT_CHAIN_WINDOW;
@@ -5273,6 +5293,27 @@ class ThreeKingdomsGame {
     if (this.hitChain < 2) return 1.0;
     return 1 + Math.min(0.6, (this.hitChain - 1) * 0.06);
   }
+  /**
+   * 连招出绝学: fires the hero's signature art the instant the combo meter fills, without any glyph drawing.
+   * The glyph (`[I]` codex) stays available as an optional manual route, but combat no longer depends on it.
+   */
+  private tryAutoCastComboArt(): void {
+    if (this.mode !== 'playing' || this.activeGesture) return;
+    if (this.comboHitCount < ThreeKingdomsGame.GESTURE_COMBO_REQUIRED) return;
+    const arts = getHeroGestureArts(this.avatarHeroId);
+    if (!arts) return;
+    for (const art of arts) {
+      if (this.gestureCooldowns[art.slot] > 0) continue;
+      if (this.bravery < art.braveryCost) continue;
+      this.comboHitCount = 0;
+      this.comboHitTimer = 0;
+      this.hud.pushCallout(`【连招 ${ThreeKingdomsGame.GESTURE_COMBO_REQUIRED} 段】${art.nameZh} · 成招！`, '#ffd88a', 1.5);
+      this.audio.playGestureReady(art.slot);
+      this.beginGestureArt(art);
+      return;
+    }
+  }
+
 
   /**
    * V10.4 「连段要有动作和幅度」: the auto-thrust art used to be pure forward motion plus a lance VFX.
@@ -7106,6 +7147,11 @@ class ThreeKingdomsGame {
     if (this.hitChainTimer > 0) {
       this.hitChainTimer = Math.max(0, this.hitChainTimer - rawDt);
       if (this.hitChainTimer <= 0) this.hitChain = 0;
+      // 连招窗口: if the player stops connecting, the meter bleeds off so it has to be re-earned.
+      if (this.comboHitTimer > 0) {
+        this.comboHitTimer -= dt;
+        if (this.comboHitTimer <= 0) this.comboHitCount = 0;
+      }
     }
 
     // Decay run combo timer & compute dynamic battle intensity for C2 Weather + C3 Multi-Track Music!
@@ -10120,10 +10166,175 @@ class ThreeKingdomsGame {
         h.rig.setEyeGlow(phase >= 3 ? 0.95 : 0.4, 0xff2b10);
         return { ok: true };
       },
+      // QA: put the camera exactly where asked and render that frame immediately (no camera director in the way)
+      renderAt: (px: number, py: number, pz: number, lx: number, ly: number, lz: number) => {
+        this.qaCamOverride = null;
+        this.camera.position.set(px, py, pz);
+        this.camera.lookAt(lx, ly, lz);
+        this.camera.updateMatrixWorld(true);
+        this.fpRoot.visible = false;
+        if (this.fpShield) this.fpShield.visible = false;
+        this.postfx.render(0.016);
+        this.lastRenderCalls = this.renderer.info.render.calls;
+        return { calls: this.lastRenderCalls };
+      },
       renderNow: () => {
         this.postfx.render(0.016);
         this.hud.setWarmupToast(false);
         this.lastRenderCalls = this.renderer.info.render.calls;
+      },
+      // QA: name-and-shame scene growth (which group keeps piling up un-rendered objects?)
+      sceneDump: () => {
+        const rows: Array<{ idx: number; path: string; meshes: number; geos: number }> = [];
+        const walk = (obj: THREE.Object3D, path: string, depth: number): { m: number; g: number } => {
+          let m = 0;
+          let g = 0;
+          const seen = new Set<string>();
+          for (const c of obj.children) {
+            const nm = `${c.type}${c.name ? ':' + c.name : ''}`;
+            const cnt = (seen.has(nm) ? '' : '') + nm;
+            seen.add(nm);
+            const r = walk(c, depth < 3 ? `${path}/${cnt}` : `${path}/*`, depth + 1);
+            m += r.m + (c instanceof THREE.Mesh || c instanceof THREE.Line || c instanceof THREE.Points ? 1 : 0);
+            g += r.g;
+            if (c instanceof THREE.Mesh) g += 1;
+          }
+          return { m, g };
+        };
+        this.scene.children.forEach((c, i) => {
+          const r = walk(c, `${c.type}${c.name ? ':' + c.name : ''}`, 0);
+          rows.push({ idx: i, path: `${c.type}${c.name ? ':' + c.name : ''}`, meshes: r.m, geos: r.g });
+        });
+        rows.sort((a, b) => b.meshes - a.meshes);
+        return rows.slice(0, 14);
+      },
+      // QA: fire one parry spark burst at a world point (for FX screenshots)
+      showParryFx: (x: number, y: number, z: number) => {
+        const p = new THREE.Vector3(x, y, z);
+        this.fx.spawnSteelSparks(p, new THREE.Vector3(0, 0.4, 1), 34, 1.4);
+        this.fx.spawnClashRing(p, true);
+        this.siegeFx?.inkFx.spawnParryStarburst(p, 0xffd25a, 1.6);
+        this.postfx.triggerImpactFlash(0xffe092, 0.36, 3.2);
+        return true;
+      },
+      stepFx: (dt: number, steps: number) => {
+        for (let i = 0; i < steps; i++) {
+          this.fx.update(dt);
+          this.siegeFx?.update(dt, this.simTime + i * dt, this.playerPos, () => {}, () => {}, this.camera.position);
+        }
+        return true;
+      },
+      // QA: force the player avatar visible at a spot so a blade build can be photographed standalone
+      showAvatar: (x: number, z: number, yaw = 0) => {
+        const rig = this.playerAvatarRig;
+        if (!rig) return null;
+        const y = this.battlefield ? this.battlefield.heightAt(x, z) : 0;
+        rig.root.visible = true;
+        rig.root.position.set(x, y, z);
+        rig.root.rotation.set(0, yaw, 0);
+        rig.root.updateMatrixWorld(true);
+        return { pos: [x, y, z] };
+      },
+      // QA: world-space pose of the player avatar's weapon (for close-up screenshots of a blade build)
+      playerWeaponPose: () => {
+        const rig = this.playerAvatarRig;
+        if (!rig) return null;
+        const root = rig.weapon.root;
+        root.updateWorldMatrix(true, true);
+        const wspec = rig.weapon.spec;
+        const tip = root.localToWorld(new THREE.Vector3(0, wspec.bladeLength + wspec.gripLength, 0));
+        const base = root.localToWorld(new THREE.Vector3(0, wspec.gripLength, 0));
+        const quat = new THREE.Quaternion();
+        root.getWorldQuaternion(quat);
+        const box = new THREE.Box3().setFromObject(root);
+        return {
+          tip: tip.toArray(), base: base.toArray(),
+          box: { min: box.min.toArray(), max: box.max.toArray() },
+          yaw: rig.root.rotation.y,
+          rootPos: rig.root.position.toArray(),
+          heroPos: rig.root.position.toArray(),
+        };
+      },
+      // QA: temporary instrumentation — patch Object3D.add and blame the heaviest caller stack
+      hookAdds: (count: boolean) => {
+        const proto = THREE.Object3D.prototype as unknown as { add: (...o: THREE.Object3D[]) => void };
+        if ((proto as unknown as { __hooked?: boolean }).__hooked) {
+          (proto as unknown as { __count?: boolean }).__count = count;
+          return { already: true };
+        }
+        const orig = proto.add;
+        const hits: Record<string, number> = {};
+        (window as unknown as Record<string, unknown>).__addHits = hits;
+        proto.add = function (this: THREE.Object3D, ...objs: THREE.Object3D[]) {
+          if ((proto as unknown as { __count?: boolean }).__count) {
+            for (const o of objs) {
+              const key = `${o.type}|${new Error().stack?.split('\n').slice(2, 7).map((s) => s.trim().replace(/^at\s+/, '').split(' ')[0]).join('<')}`;
+              hits[key] = (hits[key] ?? 0) + 1;
+            }
+          }
+          return orig.apply(this, objs);
+        };
+        (proto as unknown as { __hooked?: boolean }).__hooked = true;
+        (proto as unknown as { __count?: boolean }).__count = count;
+        return { already: false };
+      },
+      addHits: () => (window as unknown as Record<string, unknown>).__addHits ?? {},
+      // QA: histogram of everything under a top-level child, keyed by ctor+material+userData keys, with samples
+      scanLeak: (idx: number, byUuidOnly = false) => {
+        const root = this.scene.children[idx];
+        if (!root) return null;
+        const hist = new Map<string, { n: number; samples: string[] }>();
+        root.traverse((o) => {
+          const asMesh = o as THREE.Mesh;
+          if (!(asMesh.material || asMesh.geometry)) return;
+          const mat = asMesh.material as THREE.Material | THREE.Material[] | undefined;
+          const matType = Array.isArray(mat) ? 'multi' : mat ? `${mat.type}#${mat.uuid.slice(0, 6)}` : 'none';
+          const ud = o.userData && Object.keys(o.userData).length ? Object.keys(o.userData).join(',') : '';
+          const key = byUuidOnly ? `${matType}|${(o as THREE.Mesh).geometry?.uuid?.slice(0, 6) ?? '-'}` : `${o.type}|${(o as THREE.Mesh).geometry?.type ?? '-'}|${matType}|${ud}`;
+          const cur = hist.get(key) ?? { n: 0, samples: [] };
+          cur.n++;
+          if (cur.samples.length < 2) {
+            const p = new THREE.Vector3();
+            o.getWorldPosition(p);
+            cur.samples.push(`${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}${o.visible ? '' : ' (hidden)'}`);
+          }
+          hist.set(key, cur);
+        });
+        return { idx, children: root.children.length, rows: [...hist.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 8) };
+      },
+      // QA: for an un-named top-level group, list the leaf object names that keep growing
+      groupLeaves: (idx: number) => {
+        const root = this.scene.children[idx];
+        if (!root) return [];
+        const counts = new Map<string, number>();
+        root.traverse((o) => {
+          if (o === root) return;
+          if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
+            const key = `${o.type}|${o.geometry?.type ?? '?'}|${o.material && (o.material as THREE.Material).type}`;
+            counts.set(key, (counts.get(key) || 0) + 1);
+          }
+        });
+        let maxDepth = 0;
+        root.traverse((o) => { let d = 0; let c: THREE.Object3D | null = o; while (c && c !== root) { d++; c = c.parent; } if (d > maxDepth) maxDepth = d; });
+        return { total: root.children.length, maxDepth, leaves: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10) };
+      },
+      dumpDeep: (idx: number) => {
+        const root = this.scene.children[idx];
+        if (!root) return [];
+        const out: Array<{ path: string; n: number }> = [];
+        const walk = (o: THREE.Object3D, path: string, depth: number) => {
+          const counts = new Map<string, number>();
+          for (const c of o.children) {
+            const k = `${c.type}${c.name ? ':' + c.name : ''}${c.userData?.kind ? '[' + c.userData.kind + ']' : ''}`;
+            counts.set(k, (counts.get(k) || 0) + 1);
+          }
+          if (o.children.length > 12 && depth < 4) {
+            for (const [k, v] of [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)) out.push({ path: path + '/' + k, n: v });
+          }
+          for (const c of o.children) if (c.children.length) walk(c, depth < 3 ? path + '/' + c.type : path + '/*', depth + 1);
+        };
+        walk(root, root.type, 0);
+        return out.sort((a, b) => b.n - a.n).slice(0, 12);
       },
       getPerfSnapshot: () => {
         let pointLights = 0;

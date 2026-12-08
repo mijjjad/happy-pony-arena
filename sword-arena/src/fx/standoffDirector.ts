@@ -552,10 +552,7 @@ export class StandoffDuelDirector {
     const wParent = oldW.root.parent;
     if (wParent) wParent.remove(oldW.root);
     oldW.dispose();
-    const useWId: WeaponId =
-      this.params.playerWeaponId === 'crossbow' && !this.params.playerCustomSw
-        ? 'guandao'
-        : this.params.playerWeaponId;
+    const useWId: WeaponId = this.params.playerWeaponId;
     const nextW: TKWeaponRig = createTKWeaponRig(useWId, this.mats, {
       swordsmithOverrideId: this.params.playerCustomSw,
       shieldColor: this.params.playerProfile.robeColor,

@@ -192,7 +192,7 @@ assert.strictEqual(BATTLE_DEFS.changban.allySquads[0].count, 20);
 assert.strictEqual(BATTLE_DEFS.changban.allySquads[0].fixedCount, true);
 assert.strictEqual(BATTLE_DEFS.changban.foeSquads.length, 8);
 console.log(`✓ Historical Changban (208 AD) extreme 20-rider rear-guard vs 8 Tiger-Leopard squads verified`);
-console.log(`✓ All 6 campaigns, 5 roles, 6 stratagems, 14 heroes, 9 weapons & ${swIds.size} swordsmith assets linked validly`);
+console.log(`✓ All 6 campaigns, 5 roles, 6 stratagems, 14 heroes, ${WEAPON_ORDER.length} weapons & ${swIds.size} swordsmith assets linked validly`);
 
 // Verify every voice clip referenced by voiceDirector.ts exists as a valid non-empty MP3 under its character pack!
 const vdSrc = fs.readFileSync(path.resolve('src/audio/voiceDirector.ts'), 'utf8');
