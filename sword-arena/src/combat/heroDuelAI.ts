@@ -838,10 +838,12 @@ export class HeroController {
         if (r < 0.56) skill = 'flash_blink';
         else if (r < 0.80) skill = 'cyclone';
         else skill = 'crescent_wave';
-      } else if (id === 'zhaoyun' || id === 'machao' || id === 'wenchou' || style === 'dragon_lancer') {
-        if (r < 0.46) skill = 'flurry_thrust';
-        else if (r < 0.80) skill = 'dragon_dash';
-        else skill = 'cyclone';
+      } else if (id === 'zhaoyun' || id === 'machao' || style === 'dragon_lancer') {
+        // 龙骑将（赵云/马超）：疾刺 + 游龙突刺 + 旋斩 + 破阵波
+        if (r < 0.32) skill = 'flurry_thrust';
+        else if (r < 0.58) skill = 'dragon_dash';
+        else if (r < 0.80) skill = 'cyclone';
+        else skill = 'crescent_wave';
       } else if (id === 'xuchu') {
         if (r < 0.42) skill = 'earth_triple';
         else if (r < 0.72) skill = 'xuchu_shoulder_ram';
@@ -854,23 +856,60 @@ export class HeroController {
         else if (r < 0.82) skill = 'earth_triple';
         else skill = 'leap_slam';
       } else if (id === 'zhangfei' || style === 'juggernaut') {
-        if (r < 0.44) skill = 'earth_triple';
-        else if (r < 0.78) skill = id === 'zhangfei' ? 'thunder_roar' : 'leap_slam';
+        // 张飞 · 燕人咆哮：三连震地 + 当阳怒吼 + 裂地天坠 + 旋斩 + 破阵波
+        if (r < 0.26) skill = 'earth_triple';
+        else if (r < 0.48) skill = id === 'zhangfei' ? 'thunder_roar' : 'leap_slam';
+        else if (r < 0.66) skill = 'leap_slam';
+        else if (r < 0.82) skill = 'cyclone';
         else skill = 'thunder_roar';
       } else if (id === 'guanyu') {
-        if (r < 0.44) skill = 'drag_slash';
-        else if (r < 0.76) skill = 'crescent_wave';
-        else skill = 'sky_breaker';
-      } else if (id === 'xiahoudun') {
-        if (r < 0.38) skill = 'xiahoudun_vengeance';
+        // 关羽 · 武圣：拖刀墨斩 + 偃月破阵波 + 裂岳斩 + 旋斩 + 天坠
+        if (r < 0.28) skill = 'drag_slash';
+        else if (r < 0.50) skill = 'crescent_wave';
         else if (r < 0.68) skill = 'sky_breaker';
-        else skill = 'crescent_wave';
-      } else if (id === 'yanliang') {
-        if (r < 0.38) skill = 'sky_breaker';
-        else if (r < 0.72) skill = 'crescent_wave';
+        else if (r < 0.84) skill = 'cyclone';
+        else skill = 'leap_slam';
+      } else if (id === 'xiahoudun') {
+        // 夏侯惇 · 独目修罗：拔矢反斩 + 裂地 + 旋斩 + 破阵波
+        if (r < 0.26) skill = 'xiahoudun_vengeance';
+        else if (r < 0.46) skill = 'sky_breaker';
+        else if (r < 0.64) skill = 'crescent_wave';
+        else if (r < 0.82) skill = 'cyclone';
         else skill = 'drag_slash';
+      } else if (id === 'yanliang') {
+        // 颜良 · 河北名将：裂岳 + 破阵波 + 回身斩 + 天坠
+        if (r < 0.28) skill = 'sky_breaker';
+        else if (r < 0.52) skill = 'crescent_wave';
+        else if (r < 0.74) skill = 'drag_slash';
+        else if (r < 0.88) skill = 'leap_slam';
+        else skill = 'cyclone';
+      } else if (id === 'wenchou') {
+        // 文丑 · 盘蛇穿阵：突刺 + 裂岳 + 破阵波 + 回身斩
+        if (r < 0.28) skill = 'dragon_dash';
+        else if (r < 0.50) skill = 'sky_breaker';
+        else if (r < 0.70) skill = 'crescent_wave';
+        else if (r < 0.86) skill = 'drag_slash';
+        else skill = 'cyclone';
+      } else if (id === 'taishici') {
+        // 太史慈 · 神射戟将：游龙刺 + 破阵波 + 裂岳 + 突进
+        if (r < 0.26) skill = 'dragon_dash';
+        else if (r < 0.46) skill = 'crescent_wave';
+        else if (r < 0.64) skill = 'sky_breaker';
+        else if (r < 0.80) skill = 'flurry_thrust';
+        else skill = 'cyclone';
+      } else if (id === 'ganning') {
+        // 甘宁 · 锦帆百骑：闪袭 + 旋斩 + 突刺 + 破阵波
+        if (r < 0.26) skill = 'flash_blink';
+        else if (r < 0.48) skill = 'cyclone';
+        else if (r < 0.68) skill = 'crescent_wave';
+        else if (r < 0.84) skill = 'flurry_thrust';
+        else skill = 'dragon_dash';
       } else {
-        skill = 'thunder_roar';
+        // 诸葛 & 其余谋将/杂将：仍保留震雷与破阵波，但不再是唯一选项
+        if (r < 0.40) skill = 'thunder_roar';
+        else if (r < 0.66) skill = 'crescent_wave';
+        else if (r < 0.86) skill = 'cyclone';
+        else skill = 'leap_slam';
       }
     }
 
@@ -1174,12 +1213,15 @@ export class HeroController {
     this.windupDuration = Math.max(0.24, this.windupDuration * this.diffWindupMult);
     this.state = 'skill_windup';
     this.stateTimer = this.windupDuration;
+    // V10.4 「精英与BOSS都要更难」: every named officer now keeps a real skill cadence
+    // (bosses 2.5–4.0 s, swift raiders 3.0–4.0 s, standard officers 3.4–4.8 s) instead of a
+    // long dead window where they only poked with basics.
     const baseCd =
       id === 'lubu'
-        ? (this.bossPhase === 3 ? 2.5 : this.bossPhase === 2 ? 3.2 : 4.2)
+        ? (this.bossPhase === 3 ? 2.4 : this.bossPhase === 2 ? 3.0 : 3.9)
         : id === 'zhangliao' || id === 'machao' || id === 'taishici' || id === 'ganning'
-          ? 3.7 + Math.random() * 1.3
-          : 4.5 + Math.random() * 1.8;
+          ? 3.0 + Math.random() * 1.0
+          : 3.4 + Math.random() * 1.4;
     this.skillCooldown = Math.max(1.6, baseCd * this.diffSkillCdMult);
 
     this.onSkillAnnounce?.(this, this.activeSkillNameZh, this.activeSkillColor, skill === 'musou_awaken');
@@ -2866,12 +2908,12 @@ export class HeroController {
             : 'PROBING YOUR GUARD';
       }
 
-      const skillTriggerRange = this.isMounted ? 18.0 : 12.0;
+      const skillTriggerRange = this.isMounted ? 18.0 : 13.5;
       if (this.stateTimer <= 0 && dist < skillTriggerRange && this.skillCooldown <= 0) {
         const wantSkill =
           dist > probeIdeal + 1.5
-            ? Math.random() < (this.profile.id === 'lubu' ? 0.78 : 0.56)
-            : Math.random() < (this.profile.id === 'lubu' ? 0.58 : 0.44);
+            ? Math.random() < (this.profile.id === 'lubu' ? 0.84 : this.isBoss ? 0.70 : 0.60)
+            : Math.random() < (this.profile.id === 'lubu' ? 0.64 : this.isBoss ? 0.54 : 0.46);
         if (wantSkill) {
           const midForced: HeroSkillId | undefined =
             this.isMounted && dist > 6.5
@@ -2906,13 +2948,22 @@ export class HeroController {
         // V10.3 「BOSS 普攻太单薄」: bosses now string 1-3 extra swings together instead of one poke +
         // a long recovery, so a fight is a conversation rather than a wait. The final swing of a chain
         // is still the telegraphed heavy (parry it and the whole chain collapses).
+        // V10.4 「所有的精英和Boss都要更多普攻」: named elites/bosses chain 2–4 swings
+        // (Lu Bu reaches 3–4 fully enraged) and ordinary officers still string 2 when aggressive.
+        const isElite = this.isBoss || this.profile.id === 'lubu' || this.profile.id === 'huaxiong' ||
+          this.profile.id === 'xiahoudun' || this.profile.id === 'xuchu' || this.profile.id === 'yanliang' ||
+          this.profile.id === 'zhangliao' || this.profile.id === 'machao' || this.profile.id === 'taishici';
         const baseChain = this.profile.id === 'lubu'
-          ? (this.bossPhase >= 3 ? 3 : this.bossPhase >= 2 ? 3 : 2)
-          : isBossMelee
-            ? 2
-            : isSwift
+          ? (this.bossPhase >= 3 ? 4 : this.bossPhase >= 2 ? 3 : 3)
+          : isElite
+            ? 3
+            : isBossMelee
               ? 2
-              : 1;
+              : isSwift
+                ? 2
+                : this.profile.aggression > 0.9
+                  ? 2
+                  : 1;
         this.comboLeft = Math.random() < Math.min(0.96, this.profile.aggression + (isBossMelee ? 0.08 : 0)) ? baseChain : 0;
 
         if (wantUnblockable) {

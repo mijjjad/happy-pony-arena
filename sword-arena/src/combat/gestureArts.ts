@@ -928,6 +928,12 @@ export class BladeGestureRecognizer {
   public autoCastOnMatch = true;
 
   private samples: NodeSample[] = [];
+  /** V10.4 swing banking + parked primed art + stroke-miss hint (see bankSwing/parkPrimed). */
+  private bankX = 0;
+  private bankY = 0;
+  private bankTimer = 0;
+  private parked = false;
+  private lastStrokeMissedArt = false;
   private now = 0;
   private idleSec = 0;
   private travelSinceLastNode = 0;
@@ -1057,6 +1063,56 @@ export class BladeGestureRecognizer {
     this.now += 0.09;
     this.pushNode(node);
     return this.tryMatchHero(heroId);
+  }
+
+  /**
+   * V10.4 PRIMED-ART RECOVERY: a primed art used to expire and vanish. It is now parked instead,
+   * so a normal swing always happens and the parked art can still be released with [Y] / the pill.
+   */
+  parkPrimed(): void {
+    this.parked = true;
+  }
+
+  hasParkedArt(): boolean {
+    return this.parked;
+  }
+
+  clearParked(): void {
+    this.parked = false;
+  }
+
+  /**
+   * V10.4 SWING BANKING: mouse deltas arrive between simulation ticks. A hard flick is remembered for
+   * 0.22 s and handed to the next blade sub-step, so fast alternating flicks chain into real cuts
+   * instead of cancelling their own momentum against the blade damping.
+   */
+  bankSwing(dx: number, dy: number, threshold = 22): void {
+    const mag = Math.hypot(dx, dy);
+    if (mag < threshold) return;
+    this.bankX = dx;
+    this.bankY = dy;
+    this.bankTimer = 0.22;
+  }
+
+  tickBank(dt: number): void {
+    if (this.bankTimer > 0) this.bankTimer = Math.max(0, this.bankTimer - dt);
+  }
+
+  consumeBankedSwing(): { dx: number; dy: number } | null {
+    if (this.bankTimer <= 0) return null;
+    this.bankTimer = 0;
+    return { dx: this.bankX, dy: this.bankY };
+  }
+
+  /** Set when a stroke ended without matching any art (drives the one-time tutorial hint). */
+  markStrokeMiss(): void {
+    this.lastStrokeMissedArt = true;
+  }
+
+  consumeStrokeMiss(): boolean {
+    const m = this.lastStrokeMissedArt;
+    this.lastStrokeMissedArt = false;
+    return m;
   }
 
   getTrailNodes(): number[] {

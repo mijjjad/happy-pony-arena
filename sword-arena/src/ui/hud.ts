@@ -1341,6 +1341,8 @@ export class ThreeKingdomsHUD {
       measureLabel: string;
       measureColor: string;
       parryStreak: number;
+      hitChain: number;
+      hitChainTimer: number;
       riposteActive: boolean;
       bucklerActive: boolean;
       powerGrip: boolean;
@@ -1746,12 +1748,22 @@ export class ThreeKingdomsHUD {
     if (data.crouched) tags.push(zh ? '潜身' : 'DUCK');
     el('hud-mode-tags').textContent = tags.join(' · ');
 
+    // 连段 (hit chain) takes the badge while it is live; a perfect-parry streak outranks it.
     const streakEl = el('hud-streak-badge');
     if (data.parryStreak >= 2) {
       streakEl.textContent = zh ? `【连环真弹反 ×${data.parryStreak}】` : `PARRY STREAK ×${data.parryStreak}`;
       streakEl.classList.remove('hidden');
+      streakEl.classList.toggle('chain', false);
+    } else if (data.hitChain >= 2 && data.hitChainTimer > 0) {
+      const mult = 1 + Math.min(0.6, (data.hitChain - 1) * 0.06);
+      streakEl.textContent = zh
+        ? `【连段 ×${data.hitChain}】伤害 ×${mult.toFixed(2)}`
+        : `CHAIN ×${data.hitChain} · DMG ×${mult.toFixed(2)}`;
+      streakEl.classList.remove('hidden');
+      streakEl.classList.add('chain');
     } else {
       streakEl.classList.add('hidden');
+      streakEl.classList.remove('chain');
     }
 
     el('mm-cam-label').textContent = data.camLabel;

@@ -204,6 +204,25 @@ class ThreeKingdomsGame {
   private exhaustTimer = 0;
   private evadePunishTimer = 0;
   private wiggleHintCd = 0;
+  /** TEMP diagnostics: melee landing telemetry (dev-only readings, no per-frame cost) */
+  /** 连段 (hit chain): consecutive landing blows inside a short window raise damage & feed the HUD badge */
+  private hitChain = 0;
+  private hitChainTimer = 0;
+  private hitChainBest = 0;
+  private static readonly HIT_CHAIN_WINDOW = 1.45;
+
+  private meleeDbg = {
+    swings: 0,
+    soldierHits: 0,
+    soldierKills: 0,
+    heroAttempts: 0,
+    heroHits: 0,
+    heroParried: 0,
+    lastTip: null as null | { x: number; y: number; z: number },
+    lastBase: null as null | { x: number; y: number; z: number },
+    lastGap: null as null | { soldier: number; hero: number },
+  };
+
   private duelTechStats = {
     trueEdgeHits: 0,
     flatHits: 0,
@@ -4977,6 +4996,7 @@ class ThreeKingdomsGame {
         if (e.button === 0) {
           this.isLmbDown = true; // Power grip (+42% torque, ×1.25 mouse whip!) — NOT thrust!
           this.gestureRec.beginStroke(false);
+          // V10.4: a primed art only fires as a DELIBERATE double-tap — a normal click ALWAYS swings.
           if (this.isRmbDown && this.gesturePrimedArt) {
             this.tryReleasePrimedGestureArt();
           } else if (this.isHoldingCrossbow()) this.tryFireCrossbow();
@@ -5066,6 +5086,10 @@ class ThreeKingdomsGame {
       }
       const gripMult = this.isLmbDown ? 1.25 : 0.98;
       feedMouseSwingInput(this.blade, dx * gripMult, dy * gripMult, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+      // V10.4 A fast flick used to arrive AFTER the blade already finished its frame, so alternating rapid
+      // mouse flicks produced "swings" that never accumulated momentum (no visible combo). Bank it too, so the
+      // 240 Hz blade sub-step receives the impulse inside the same simulation tick.
+      if (this.isLmbDown) this.gestureRec.bankSwing(dx, dy);
       // V10.0 Feed 9-dot virtual constellation recognizer (active while LMB held, or brisk deliberate hover strokes!)
       if (this.isLmbDown || Math.hypot(dx, dy) >= 3.2) {
         this.feedBladeGestureDelta(dx, dy, 1 / 60, this.feel.mouseSensitivity, this.isLmbDown);
@@ -5233,6 +5257,54 @@ class ThreeKingdomsGame {
   /** Steer `playerYaw` & `playerPitch` onto the live `lockWorld` bone point: smooth rapid acquisition
    *  when first locking or cycling targets, then direct 1:1 frame-exact tracking (damped only in `comfortMode`)
    *  so every crouch, kneel, hit recoil/shake, leap & horse heave is followed with zero lag. */
+  /**
+   * 连段 (hit chain): one landing blow inside the window extends the chain, so a flowing
+   * 2–3 swing sequence visibly pays off in both damage and feedback. Independent of kill streaks.
+   */
+  private registerHitChain(landed: number): void {
+    if (landed <= 0) return;
+    this.hitChain = this.hitChainTimer > 0 ? this.hitChain + landed : landed;
+    this.hitChainTimer = ThreeKingdomsGame.HIT_CHAIN_WINDOW;
+    if (this.hitChain > this.hitChainBest) this.hitChainBest = this.hitChain;
+  }
+
+  /** Damage multiplier earned by the live hit chain (caps at ×1.60). */
+  private hitChainDamageMult(): number {
+    if (this.hitChain < 2) return 1.0;
+    return 1 + Math.min(0.6, (this.hitChain - 1) * 0.06);
+  }
+
+  /**
+   * V10.4 「连段要有动作和幅度」: the auto-thrust art used to be pure forward motion plus a lance VFX.
+   * Every beat now drives a real 3-stroke thrust cycle through the player's own 3D hero rig
+   * (wind → pierce → withdraw) with a full-body lunge and a visible weapon shake, and the body corkscrews
+   * 180° between beats so the sequence reads as an actual multi-angle thrust combo instead of a slide.
+   */
+  private animateGestureAvatar(g: NonNullable<ThreeKingdomsGame['activeGesture']>, beatIdx: number, frac: number): void {
+    const rig = this.playerAvatarRig;
+    if (!rig) return;
+    const art = g.art;
+    const beatFrac = (frac * art.beatCount) % 1;
+    // wind (0–0.32) → pierce (0.32–0.62) → withdraw (0.62–1)
+    const pierce = beatFrac < 0.32 ? beatFrac / 0.32 * 0.55 : beatFrac < 0.62 ? 1.0 : Math.max(0, 1 - (beatFrac - 0.62) / 0.38);
+    const wind = beatFrac < 0.32 ? 1 - pierce / 0.55 : 0;
+    const yawTwist = Math.sin(beatIdx * 1.9 + frac * 6.0) * 0.55;
+    rig.root.rotation.y = this.playerYaw + Math.PI + yawTwist * 0.35;
+    rig.torsoPivot.rotation.set(0.10 + pierce * 0.16, -yawTwist, -wind * 0.18);
+    // right arm: pull back on wind, drive fully forward on pierce
+    rig.rShoulder.rotation.set(-0.72 - pierce * 1.22 + wind * 0.30, -0.62 + twistSign(yawTwist) * 0.16, -0.20 + pierce * 0.22);
+    rig.rElbow.rotation.set(-1.10 + pierce * 1.05, 0, 0);
+    rig.lShoulder.rotation.set(-0.55 - wind * 0.35, 0.42, 0.30);
+    rig.lElbow.rotation.set(-0.85, 0, 0);
+    rig.rHip.rotation.x = pierce * 0.34;
+    rig.lHip.rotation.x = -pierce * 0.22;
+    rig.rKnee.rotation.x = pierce * 0.28;
+    rig.lKnee.rotation.x = pierce * 0.34;
+    rig.weapon.update(this.simTime, 0.016, 12 + pierce * 16);
+    rig.animateSecondary(this.simTime, 1.4, pierce * 9);
+    function twistSign(v: number): number { return v >= 0 ? 1 : -1; }
+  }
+
   private applyLiveTargetLock(
     target: HeroController,
     lockWorld: THREE.Vector3,
@@ -5546,6 +5618,17 @@ class ThreeKingdomsGame {
     this.bravery = Math.min(100, this.bravery + dt * 1.8);
     // V10.0 划锋搓招 runtime (gesture priming, cooldowns, corner pad, elemental aura, art execution)
     this.updateGestureRuntime(rawDt, dt);
+    if (this.activeGesture && this.thirdPerson) {
+      const gNow = this.activeGesture;
+      const fracNow = THREE.MathUtils.clamp(
+        gNow.elapsed / Math.max(0.3, gNow.art.archetype === 'dimensional_rift'
+          ? gNow.art.durationSec - gNow.art.detonateDelaySec
+          : gNow.art.durationSec),
+        0,
+        1
+      );
+      this.animateGestureAvatar(gNow, gNow.beatsFired, fracNow);
+    }
     if (this.wiggleHintCd > 0) this.wiggleHintCd = Math.max(0, this.wiggleHintCd - rawDt);
     this.stratCds[0] = Math.max(0, this.stratCds[0] - dt);
     this.stratCds[1] = Math.max(0, this.stratCds[1] - dt);
@@ -5865,6 +5948,16 @@ class ThreeKingdomsGame {
       ...this.feel,
       muscleTorqueScale: this.feel.muscleTorqueScale * overextend,
     };
+    // V10.4 spend any banked mouse flick inside this tick (see gestureRec.bankSwing at mousemove)
+    {
+      const banked = this.gestureRec.consumeBankedSwing();
+      if (banked && !this.isHoldingCrossbow()) {
+        feedMouseSwingInput(this.blade, banked.dx, banked.dy, this.feel, rawDt, spec.massKg);
+        this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(banked.dx, banked.dy) / 28);
+      }
+      this.gestureRec.tickBank(rawDt);
+    }
+
     // v7.0 TRUE hitstop bite freeze (0.015x during hitstop so blade visibly locks inside meat/armor!)
     const prevImpale = this.blade.impaleTimer;
     const bladeDt =
@@ -6166,6 +6259,9 @@ class ThreeKingdomsGame {
     if (tipSpeed > 6.6) {
       if (!this.swingTracking) {
         this.swingTracking = true;
+        this.meleeDbg.swings++;
+        this.meleeDbg.lastTip = { x: +this.tmpTip.x.toFixed(2), y: +this.tmpTip.y.toFixed(2), z: +this.tmpTip.z.toFixed(2) };
+        this.meleeDbg.lastBase = { x: +this.tmpBase.x.toFixed(2), y: +this.tmpBase.y.toFixed(2), z: +this.tmpBase.z.toFixed(2) };
         this.swingPeakSpeed = 0;
         this.swingDidHit = false;
         // Mouse-only committed swings also elicit crisp hero effort shouts!
@@ -6342,10 +6438,18 @@ class ThreeKingdomsGame {
         }
       }
       // Generous, ZERO-MISS blade-vs-closed-gate check so EVERY weapon (from short dagger to Guandao!) shatters the doors!
-      const nearGateDoor =
-        Math.abs(this.playerPos.x) < 5.0 &&
-        (this.tmpTip.z <= this.battlefield.gateZ + 3.4 || this.playerPos.z <= this.battlefield.gateZ + 2.8) &&
-        this.playerPos.z >= this.battlefield.gateZ - 2.0;
+      // V10.4 FIX: measure in the GATE's own lateral band (it is 8.8 m wide, and the blade sweeps ~2 m off-axis even
+      // when you stand dead centre) instead of a narrow pelvis-anchored box, and let a committed fast swing count even
+      // when the tip stops just short of the timber. Swings that never move (idle hover) still never chip the door.
+      const gz = this.battlefield.gateZ;
+      const gateReach = spec.category === 'polearm' ? 6.6 : b.thrustPos > 0.2 ? 6.2 : 5.0;
+      const inGateBand = Math.abs(this.playerPos.x) < 6.4 || Math.abs(this.tmpTip.x) < 6.4;
+      const inGateDepth = this.playerPos.z >= gz - 2.5 && this.playerPos.z <= gz + 16.5;
+      const bladeNearDoor = Math.min(this.tmpTip.z, this.playerPos.z) <= gz + gateReach && this.tmpTip.z >= gz - 3.2;
+      const committedSwing = tipSpeed > 6.2 || b.thrustPos > 0.34 || Math.abs(b.vel.y) > 4.0;
+      // playerPos.y is ground-locked on the approach; the live blade tip is the real "is my steel on the timber" probe
+      const tipOnDoor = this.tmpTip.z <= gz + 1.6 && this.tmpTip.z >= gz - 3.4 && Math.abs(this.tmpTip.x) < 6.0;
+      const nearGateDoor = (inGateBand && inGateDepth && bladeNearDoor && committedSwing) || (tipOnDoor && committedSwing);
       if (!this.battlefield.gateOpen && this.gateHitCooldown <= 0 && nearGateDoor) {
         this.gateHitCooldown = 0.22;
         this.swingDidHit = true;
@@ -6426,7 +6530,7 @@ class ThreeKingdomsGame {
         this.tmpBase,
         this.tmpTip,
         Math.max(tipSpeed, b.thrustPos > 0.32 ? 4.8 : 0),
-        effMeleeDmg,
+        effMeleeDmg * this.hitChainDamageMult(),
         isFlatSlap ? apTotal * 0.5 : apTotal,
         this.playerPos,
         swingDirW,
@@ -6440,8 +6544,11 @@ class ThreeKingdomsGame {
       );
       if (soldierHits.length > 0) {
         this.swingDidHit = true;
+        this.registerHitChain(soldierHits.length);
+        this.meleeDbg.soldierHits += soldierHits.length;
         const firstPt = soldierHits[0].point;
         const killedHits = soldierHits.filter((h) => h.killed);
+        this.meleeDbg.soldierKills += killedHits.length;
         const killedAny = killedHits.length > 0;
         const hitDmgSum = soldierHits.reduce((a, h) => a + h.damage, 0);
         this.runDamageDealt += hitDmgSum;
@@ -6743,7 +6850,7 @@ class ThreeKingdomsGame {
           const highGround = this.playerPos.y > h.pos.y + 0.42;
           const hgMult = highGround ? 1.18 : 1.0;
           const slapMult = isWiggleScrape ? 0.30 : isFlatSlap ? 0.62 : 1.0;
-          const hitDmg = (isViperPierce ? heroBaseDmg * 1.32 : heroBaseDmg) * hgMult * slapMult;
+          const hitDmg = (isViperPierce ? heroBaseDmg * 1.32 : heroBaseDmg) * hgMult * slapMult * this.hitChainDamageMult();
           const hitAp = isViperPierce
             ? 0.96
             : isWiggleScrape
@@ -6751,8 +6858,14 @@ class ThreeKingdomsGame {
               : isFlatSlap
                 ? apTotal * 0.5
                 : apTotal + (highGround ? 0.10 : 0);
+          this.meleeDbg.heroAttempts++;
           const res = h.receiveHit(hitDmg, near, hitAp, obs, false, swingDirW);
+          if (res.appliedDamage > 0) {
+            this.meleeDbg.heroHits++;
+            this.registerHitChain(1);
+          }
           if (res.parriedByHero) {
+            this.meleeDbg.heroParried++;
             this.swingDidHit = true;
             this.clashFlashLight.position.copy(near);
             this.clashFlashLight.intensity = 12;
@@ -6985,6 +7098,12 @@ class ThreeKingdomsGame {
       }
       this.army?.stampActiveGrassTrails(stampGrassTrample, 16);
       stepGrassTrailRecovery(rawDt);
+    }
+
+    // Decay the 连段 window (independent of the kill-count combo)
+    if (this.hitChainTimer > 0) {
+      this.hitChainTimer = Math.max(0, this.hitChainTimer - rawDt);
+      if (this.hitChainTimer <= 0) this.hitChain = 0;
     }
 
     // Decay run combo timer & compute dynamic battle intensity for C2 Weather + C3 Multi-Track Music!
@@ -7501,6 +7620,8 @@ class ThreeKingdomsGame {
       measureLabel,
       measureColor,
       parryStreak: this.parryStreak,
+      hitChain: this.hitChain,
+      hitChainTimer: this.hitChainTimer,
       riposteActive: this.riposteBonusTimer > 0,
       bucklerActive: this.bucklerParryWindow > 0,
       powerGrip: this.isLmbDown && !this.isHoldingCrossbow(),
@@ -8786,7 +8907,11 @@ class ThreeKingdomsGame {
     }
     if (this.gesturePrimedArt && !this.activeGesture) {
       this.gesturePrimedTimer -= rawDt;
-      if (this.gesturePrimedTimer <= 0) this.clearPrimedGestureArt();
+      if (this.gesturePrimedTimer <= 0) {
+        // V10.4 park instead of destroy: the stroke you drew is not wasted, and nothing feels swallowed
+        this.gestureRec.parkPrimed();
+        this.clearPrimedGestureArt();
+      }
     }
     this.paintGesturePad();
     this.updateGestureReleasePill();
@@ -9120,6 +9245,12 @@ class ThreeKingdomsGame {
       const gOrigin = this.tmpVecB.set(origin.x + fx * art.reachM * 0.65, origin.y, origin.z + fz * art.reachM * 0.65);
       this.applyGestureHeroDamage(art, gOrigin, 1.9, 1.0, true);
       this.audio.playRapidThrustTick(art.pitchScale, beatIdx);
+      // V10.4 first-person readability: the lance visibly whips side-to-side on alternating beats
+      // (it used to be a pure forward slide with a cone VFX glued to the tip).
+      if (!this.thirdPerson && this.blade) {
+        const side = beatIdx % 2 === 0 ? 1 : -1;
+        feedMouseSwingInput(this.blade, side * 24, 13, this.feel, 0.016, this.fpWeapon?.spec.massKg ?? 1.2);
+      }
       // Slight forward lunge & camera micro-kick for machine-gun impact
       this.playerVel.addScaledVector(this.tmpFwd, art.lungeSpeed * 0.42);
       this.fovPunch = Math.max(this.fovPunch, 2.6);
@@ -9390,6 +9521,23 @@ class ThreeKingdomsGame {
           allyHeroes: this.allyHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: Math.round(h.hp), mounted: h.isMounted, horse: h.mountRig?.nameZh ?? null })),
           foeHeroes: this.foeHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: Math.round(h.hp), mounted: h.isMounted, horse: h.mountRig?.nameZh ?? null, dais: h.daisHoldY !== null })),
         };
+      },
+      getMeleeDebug: () => ({ ...this.meleeDbg }),
+      getGateInfo: () => ({
+        z: this.battlefield?.gateZ ?? 0,
+        hp: Math.round(this.battlefield?.gateHp ?? -1),
+        maxHp: Math.round((this.battlefield as unknown as { gateMaxHp?: number })?.gateMaxHp ?? -1),
+        open: Boolean(this.battlefield?.gateOpen),
+        playerZ: +this.playerPos.z.toFixed(2),
+        playerX: +this.playerPos.x.toFixed(2),
+        tipZ: +this.tmpTip.z.toFixed(2),
+      }),
+      resetMeleeDebug: () => {
+        this.meleeDbg = { ...this.meleeDbg, swings: 0, soldierHits: 0, soldierKills: 0, heroAttempts: 0, heroHits: 0, heroParried: 0 };
+      },
+      getNearestFoeSoldier: () => {
+        const near = this.army?.findNearestEnemy('ally', this.playerPos.x, this.playerPos.z, 90) ?? null;
+        return near ? { x: +near.x.toFixed(2), y: +near.y.toFixed(2), z: +near.z.toFixed(2) } : null;
       },
       toggleCinemaHud: () => this.hud.toggleCinemaHud(),
       toggleKeyLegend: () => this.hud.toggleKeyLegend(),

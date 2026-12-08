@@ -1253,6 +1253,13 @@ body.has-boss-bar #hud-obj-compass { display: none !important; }
   transform: translateY(62px);
 }
 
+.streak-badge.chain {
+  border-color: rgba(255, 168, 92, 0.9);
+  background: rgba(44, 20, 6, 0.88);
+  color: #ffd9a0;
+  text-shadow: 0 0 12px rgba(255, 150, 60, 0.7);
+}
+
 .streak-badge {
   position: fixed;
   top: 148px;
