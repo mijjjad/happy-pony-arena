@@ -94,6 +94,15 @@ export interface BladeActuatorState {
   /** v8.6 Active directional impact freeze recoil (pushes blade visibly against armor during hitstop!) */
   impactHoldX: number;
   impactHoldY: number;
+  /** V10.0 Continuous committed arc-length in current swing direction (stance-units; rejects tiny mouse wiggles!) */
+  committedArc: number;
+  /** V10.0 Rapid direction-reversal wiggle heat [0..6] (decays smoothly on steady arcs) */
+  reversalHeat: number;
+  /** V10.0 Last sustained stroke unit vector for reversal / feint detection */
+  strokeDirX: number;
+  strokeDirY: number;
+  /** V10.0 Feint window timer (>0 briefly after single deliberate direction change following real windup!) */
+  feintTimer: number;
 }
 
 export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
@@ -127,6 +136,11 @@ export function createBladeActuatorState(spec: WeaponSpec): BladeActuatorState {
     stopCatchY: 0,
     impactHoldX: 0,
     impactHoldY: 0,
+    committedArc: 0,
+    reversalHeat: 0,
+    strokeDirX: -0.707,
+    strokeDirY: -0.707,
+    feintTimer: 0,
   };
 }
 
@@ -241,10 +255,11 @@ export function stepBladeActuator(
     spec.brakeMultiplier;
 
   // Raised top-speed curve so heavy polearms/axes/greatswords whip fast & hard!
+  // V10.0: Stronger exhaustion weight penalty (0.52× floor instead of 0.68×) so managing stamina genuinely matters.
   const maxSpeed =
     clamp(18.8 / Math.pow(effInertia, 0.24), 11.2, 25.5) *
     (1 + 0.24 * state.powerCommit + 0.14 * state.swingSurge) *
-    (0.68 + 0.32 * staminaFatigueMult);
+    (0.52 + 0.48 * staminaFatigueMult);
 
   // Heavy Follow-Through Carry when mouse stops mid-cleave
   if (state.recentMouseSpeed < 1.1 && prevSpeed > 0.75 && state.recoilTimer <= 0) {
@@ -419,15 +434,45 @@ export function stepBladeActuator(
         spec.id === 'silver_spear' ||
         spec.id === 'serpent_spear';
 
+  // V10.0 Track continuous committed swing arc, anti-wiggle reversal heat & deliberate feint switch!
+  if (state.feintTimer > 0) state.feintTimer = Math.max(0, state.feintTimer - dt);
+  state.reversalHeat = Math.max(0, state.reversalHeat - dt * 1.95);
+  if (newSpeed > 1.35 && state.recoilTimer <= 0.02) {
+    const ux = state.vel.x / newSpeed;
+    const uy = state.vel.y / newSpeed;
+    const alignDot = ux * state.strokeDirX + uy * state.strokeDirY;
+    if (alignDot >= 0.30) {
+      state.committedArc = Math.min(2.6, state.committedArc + newSpeed * dt);
+      const blend = Math.min(1, dt * 10);
+      const bx = state.strokeDirX + (ux - state.strokeDirX) * blend;
+      const by = state.strokeDirY + (uy - state.strokeDirY) * blend;
+      const bl = Math.hypot(bx, by) || 1;
+      state.strokeDirX = bx / bl;
+      state.strokeDirY = by / bl;
+    } else {
+      // Sharp direction flip: distinguish a TRUE feint (after real windup, low wiggle heat) vs mindless shaking!
+      if (state.committedArc >= 0.36 && state.reversalHeat < 1.35) {
+        state.feintTimer = 0.46; // Deliberate feint window opens enemy directional guard!
+      } else if (state.committedArc < 0.28) {
+        state.reversalHeat = Math.min(6.0, state.reversalHeat + 1.05);
+      }
+      state.committedArc = newSpeed * dt;
+      state.strokeDirX = ux;
+      state.strokeDirY = uy;
+    }
+  } else {
+    state.committedArc = Math.max(0, state.committedArc - dt * 4.5);
+  }
+
   if (newSpeed > 1.55 && state.recoilTimer <= 0.02) {
     state.swingDir.x = state.vel.x / newSpeed;
     state.swingDir.y = state.vel.y / newSpeed;
     const rawDesired = Math.atan2(state.swingDir.y, state.swingDir.x);
 
-    // Measure current blade true-edge alignment BEFORE wrist corrects
+    // Measure current blade true-edge alignment BEFORE wrist corrects (V10.0: sharper penalty for edge sloppiness!)
     const curCos = Math.cos(rawDesired - state.edgeRoll);
-    const rawAlign = isSymmetricBlade ? Math.abs(curCos) : Math.max(0, curCos * 0.65 + Math.abs(curCos) * 0.35);
-    state.edgeAlignment = clamp(state.edgeAlignment * 0.35 + Math.pow(rawAlign, 0.45) * 0.65, 0.35, 1.0);
+    const rawAlign = isSymmetricBlade ? Math.abs(curCos) : Math.max(0, curCos * 0.72 + Math.abs(curCos) * 0.28);
+    state.edgeAlignment = clamp(state.edgeAlignment * 0.35 + Math.pow(rawAlign, 0.72) * 0.65, 0.22, 1.0);
 
     // Only turn grip intentionally on real swings (higher threshold on heavy glaives/axes kills micro-roll wobble!)
     const turnThreshold = isSymmetricBlade ? 1.85 : effInertia >= 0.75 ? 2.45 : 1.85;

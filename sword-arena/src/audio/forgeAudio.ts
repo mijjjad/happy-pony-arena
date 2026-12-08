@@ -1339,6 +1339,139 @@ export class ForgeAudioEngine {
     this.playRallyGong();
   }
 
+  /** Crisp jade-steel chime when a 9-dot blade-gesture pattern locks in! */
+  public playGestureReady(slot: 0 | 1): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const notes = slot === 1 ? [587.33, 880, 1174.66] : [523.25, 783.99];
+    notes.forEach((f, i) => {
+      if (!this.ctx) return;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, now + i * 0.045);
+      g.gain.setValueAtTime(0.095, now + i * 0.045);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + i * 0.045 + 0.36);
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(now + i * 0.045);
+      o.stop(now + i * 0.045 + 0.38);
+    });
+  }
+
+  /** Supersonic rapid spear thrust air-rip (lightweight for 18–34 rapid beats without clipping!). */
+  public playRapidThrustTick(pitchScale = 1.0, idx = 0): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const jitter = 0.92 + ((idx * 37) % 19) * 0.01;
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1950 * pitchScale * jitter, now);
+      bp.frequency.exponentialRampToValueAtTime(540 * pitchScale, now + 0.055);
+      bp.Q.value = 2.4;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.095, now);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.062);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.ctx.destination);
+      src.start(now, (idx * 0.07) % 0.6, 0.065);
+    }
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(420 * pitchScale * jitter, now);
+    o.frequency.exponentialRampToValueAtTime(140 * pitchScale, now + 0.042);
+    og.gain.setValueAtTime(0.042, now);
+    og.gain.exponentialRampToValueAtTime(0.0005, now + 0.048);
+    o.connect(og);
+    og.connect(this.ctx.destination);
+    o.start(now);
+    o.stop(now + 0.052);
+  }
+
+  /** Vergil-inspired crystalline dimensional rift cut (etch) & simultaneous glass-shatter boom (detonate)! */
+  public playDimensionalRift(isDetonate: boolean, pitchScale = 1.0): void {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    if (!isDetonate) {
+      // Razor high-frequency space-slice screech + metallic harmonic
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(1880 * pitchScale, now);
+      o.frequency.exponentialRampToValueAtTime(620 * pitchScale, now + 0.14);
+      g.gain.setValueAtTime(0.065, now);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.16);
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(now);
+      o.stop(now + 0.17);
+      if (this.noiseBuffer) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(3200, now);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.11, now);
+        ng.gain.exponentialRampToValueAtTime(0.0006, now + 0.11);
+        src.connect(hp);
+        hp.connect(ng);
+        ng.connect(this.ctx.destination);
+        src.start(now, Math.random() * 0.4, 0.12);
+      }
+      return;
+    }
+    // Simultaneous shatter detonation: crisp sub-bass drop + crystalline chord + ripping shear!
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(160, now);
+    sub.frequency.exponentialRampToValueAtTime(32, now + 0.42);
+    sg.gain.setValueAtTime(0.32, now);
+    sg.gain.exponentialRampToValueAtTime(0.0005, now + 0.46);
+    sub.connect(sg);
+    sg.connect(this.ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.48);
+
+    const chord = [1046.5, 1396.9, 1760.0, 2349.3];
+    chord.forEach((f, i) => {
+      if (!this.ctx) return;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = i % 2 === 0 ? 'triangle' : 'sawtooth';
+      o.frequency.setValueAtTime(f * pitchScale, now + i * 0.012);
+      o.frequency.exponentialRampToValueAtTime(f * pitchScale * 0.72, now + 0.34);
+      g.gain.setValueAtTime(0.048 / (1 + i * 0.35), now + i * 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0004, now + 0.38);
+      o.connect(g);
+      g.connect(this.ctx.destination);
+      o.start(now + i * 0.012);
+      o.stop(now + 0.40);
+    });
+    if (this.noiseBuffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(3600, now);
+      bp.frequency.exponentialRampToValueAtTime(240, now + 0.46);
+      bp.Q.value = 0.9;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.28, now);
+      ng.gain.exponentialRampToValueAtTime(0.0005, now + 0.50);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.ctx.destination);
+      src.start(now, 0.05, 0.52);
+    }
+  }
+
   /** Wet ink-brush rip + sharp steel cut during black-crimson impact frame! */
   public playOugiInkSlash(): void {
     if (!this.ctx || this.muted) return;

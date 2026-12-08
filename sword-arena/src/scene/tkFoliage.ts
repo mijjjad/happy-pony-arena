@@ -448,11 +448,13 @@ export function buildInstancedGrassField(
   turfInst.receiveShadow = true;
   turfInst.castShadow = false;
   turfInst.frustumCulled = false;
+  turfInst.userData.skipAO = true; // Ghost of Tsushima root AO is baked in shader — skip heavy GTAO normal pass!
 
   const reedInst = new THREE.InstancedMesh(reedGeo, mats.reedMat, reedMax);
   reedInst.receiveShadow = true;
   reedInst.castShadow = false;
   reedInst.frustumCulled = false;
+  reedInst.userData.skipAO = true;
 
   const rnd = seeded(20261205);
   const dummy = new THREE.Object3D();
@@ -635,6 +637,7 @@ export function buildInstancedGrassField(
     tallGrassInst.receiveShadow = true;
     tallGrassInst.castShadow = false;
     tallGrassInst.frustumCulled = false;
+    tallGrassInst.userData.skipAO = true;
     let tAtt = 0;
     while (tallPlaced < tallMax && tAtt < tallMax * 5) {
       tAtt++;
@@ -703,6 +706,7 @@ export function buildInstancedGrassField(
     flowerInst.receiveShadow = true;
     flowerInst.castShadow = false;
     flowerInst.frustumCulled = false;
+    flowerInst.userData.skipAO = true;
 
     const palettes = [
       new THREE.Color('#fff9eb'), // snowy ivory cosmos

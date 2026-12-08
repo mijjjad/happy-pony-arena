@@ -114,6 +114,73 @@ export function skillLightBudgetForTier(tier: LightTier): number {
   return tier === 'high' ? 3 : tier === 'medium' ? 2 : 1;
 }
 
+/**
+ * Resolution-aware DPR calculation (fixes desktop-biased `dprCap: 1.0` blurring phones to 390p!).
+ *
+ * On desktop (`1920×1080`), `dprCap = 1.0` renders `1920×1080` (2.07M px).
+ * On a high-DPI phone (`844×390 @ 3× DPR`), raw `dprCap = 1.0` rendered only `844×390` (0.33M px — 6.3× fewer
+ * pixels than PC!), making even `low`/`mobile` look severely blurry & pixelated when stretched onto a Retina OLED.
+ *
+ * Here, compact high-DPI viewports (`min(w,h) <= 540 && nativeDpr > 1.25`) target a clean short-edge resolution
+ * scaled smoothly by `dprCap` (still fewer total pixels than PC 720p on low/mobile, with direct hardware MSAA!):
+ *   - 0.70 -> ~460p | 0.85 -> ~530p | 1.00 (mobile/low) -> ~600p (0.78M px)
+ *   - 1.25 (medium) -> ~670p (0.97M px) | 1.50 (high) -> ~730p (1.15M px) | 1.75 (ultra) -> ~820p (1.46M px)
+ */
+export function computeEffectiveDpr(
+  viewportW: number,
+  viewportH: number,
+  nativeDpr: number,
+  dprCap: number
+): number {
+  const safeNative = Math.max(1, nativeDpr || 1);
+  const minDim = Math.max(1, Math.min(viewportW, viewportH));
+  const area = Math.max(1, viewportW * viewportH);
+
+  // Desktop & large tablets: preserve exact desktop DPR cap semantics (< 1.0 = intentional sub-native)
+  if (minDim > 540 || safeNative <= 1.25) {
+    return dprCap < 1.0 ? dprCap : Math.min(safeNative, dprCap);
+  }
+
+  // Smooth piecewise target short-edge (CSS px * DPR) for high-DPI phone screens
+  let targetShort: number;
+  let maxPixels: number;
+  if (dprCap <= 0.75) {
+    targetShort = 400;
+    maxPixels = 360_000;
+  } else if (dprCap < 1.0) {
+    const t = (dprCap - 0.75) / 0.25;
+    targetShort = 400 + t * 100; // 400 -> 500p
+    maxPixels = 360_000 + t * 240_000;
+  } else if (dprCap <= 1.25) {
+    const t = (dprCap - 1.0) / 0.25;
+    targetShort = 500 + t * 90; // 500p (mobile/low) -> 590p (medium)
+    maxPixels = 600_000 + t * 330_000;
+  } else if (dprCap <= 1.5) {
+    const t = (dprCap - 1.25) / 0.25;
+    targetShort = 590 + t * 100; // 590p -> 690p (high)
+    maxPixels = 930_000 + t * 430_000;
+  } else if (dprCap <= 1.75) {
+    const t = (dprCap - 1.5) / 0.25;
+    targetShort = 690 + t * 110; // 690p -> 800p (ultra)
+    maxPixels = 1_360_000 + t * 500_000;
+  } else {
+    targetShort = 800 + Math.min(0.5, dprCap - 1.75) * 260;
+    maxPixels = 1_900_000;
+  }
+
+  const dprFromShort = targetShort / minDim;
+  const dprFromArea = Math.sqrt(maxPixels / area);
+  const target = Math.min(dprFromShort, dprFromArea, safeNative, 2.5);
+  // V10.1 SILENT-BUDGET FIX: `dprCap` is now a real CEILING on phone-sized screens.
+  // Before, Low (cap 1.0) and High (cap 1.5) both resolved to a ~600–730p short edge, so the "lowest"
+  // preset was exactly as sharp AND exactly as expensive as the highest one on a phone — and the extra
+  // CAS sharpening over that under-sampled grass produced the crunchy shimmer the player reported.
+  // Each tier now gets its own short-edge budget (see below) with a small headroom factor.
+  const headroom = dprCap <= 1.0 ? 1.12 : dprCap <= 1.25 ? 1.30 : dprCap <= 1.5 ? 1.42 : 1.55;
+  const ceil = dprCap < 1.0 ? dprCap : Math.min(safeNative, dprCap * headroom);
+  return Math.max(0.60, Math.min(ceil, Math.round(target * 100) / 100));
+}
+
 export function detectPresetMatch(s: GraphicsSettings): GfxPreset {
   const keys: Array<Exclude<GfxPreset, 'custom'>> = ['ultra', 'high', 'medium', 'low', 'mobile'];
   for (const k of keys) {

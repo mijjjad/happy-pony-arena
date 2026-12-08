@@ -1051,6 +1051,44 @@ function buildPineNeedleTexture(autumnTint = false): THREE.CanvasTexture {
 }
 
 /** High-density multi-tone alpha-cutout wild grass tuft (512×512 with root shadow, mid-blades, straw & seed tips!) */
+/**
+ * Fill RGB of near-transparent pixels (preserving alpha!) with the mid-foliage color so WebGL
+ * bilinear filtering & mipmaps NEVER bleed transparent black (0,0,0) dark halos onto grass/reed edges!
+ * Eliminates harsh crunchy/noisy alpha-cutout shimmer on both PC and mobile screens.
+ */
+function bleedTransparentAlphaBg(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  r: number,
+  g: number,
+  b: number
+): void {
+  try {
+    const img = ctx.getImageData(0, 0, w, h);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 20) {
+        d[i] = r;
+        d[i + 1] = g;
+        d[i + 2] = b;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  } catch {
+    // Ignore in stripped Node test canvas mocks without getImageData
+  }
+}
+
+function moodFoliageBleedRgb(mood: BattleMood): [number, number, number] {
+  if (mood === 'misty_dawn') return [82, 108, 56];
+  if (mood === 'river_dawn') return [76, 108, 60];
+  if (mood === 'snow_pass') return [134, 145, 156];
+  if (mood === 'storm_siege') return [50, 72, 62];
+  if (mood === 'ember_camp') return [92, 78, 48];
+  return [110, 96, 52]; // dusk_pass warm steppe
+}
+
 function buildGrassTuftTexture(mood: BattleMood): THREE.CanvasTexture {
   const S = 512;
   const rnd = seededRand(612);
@@ -1103,7 +1141,8 @@ function buildGrassTuftTexture(mood: BattleMood): THREE.CanvasTexture {
     const h = S * (0.42 + rnd() * 0.55);
     const sideBias = ((bx / S) - 0.5) * 130; // fan gracefully outward from clump crown!
     const bend = sideBias + (rnd() - 0.5) * 145;
-    const w = 5.5 + rnd() * 8.2;
+    // Slightly fuller brush-painted blades avoid sub-pixel 1px glittering shimmer on mobile OLEDs
+    const w = 7.2 + rnd() * 8.8;
     const isDry = rnd() < (mood === 'dusk_pass' || mood === 'ember_camp' ? 0.58 : 0.26);
     const [c0, c1, c2] = pickPalette(isDry);
     const g = ctx.createLinearGradient(bx, S, bx + bend, S - h);
@@ -1152,6 +1191,9 @@ function buildGrassTuftTexture(mood: BattleMood): THREE.CanvasTexture {
       ctx.fill();
     }
   }
+
+  const [br, bg, bb] = moodFoliageBleedRgb(mood);
+  bleedTransparentAlphaBg(ctx, S, S, br, bg, bb);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1260,6 +1302,9 @@ function buildTallReedTexture(mood: BattleMood): THREE.CanvasTexture {
       }
     }
   }
+
+  const [rBr, rBg, rBb] = moodFoliageBleedRgb(mood);
+  bleedTransparentAlphaBg(ctx, W, H, rBr, rBg, rBb);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1999,6 +2044,7 @@ function buildWildflowerClusterTexture(): THREE.CanvasTexture {
       ctx.restore();
     }
   }
+  bleedTransparentAlphaBg(ctx, S, S, 86, 122, 60);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -2218,7 +2264,36 @@ export const GRASS_INTERACT_UNIFORM = {
   uGrassTrail: { value: _grassTrailTex },
   uTrailBounds: { value: new THREE.Vector2(GRASS_TRAIL_HALF_WORLD, 1 / (GRASS_TRAIL_HALF_WORLD * 2)) },
   uSunSheen: { value: new THREE.Color('#ffcf84') },
+  // Ghost of Tsushima GPU distance horizon cull: x = fadeStart^2, y = fadeEnd^2 (in meters^2)
+  uGrassCull: { value: new THREE.Vector2(92 * 92, 128 * 128) },
+  // V10.1 x = anti-shimmer LOD sharpness exponent (1 = crisp near-field, <1 = broad soft bands).
+  // Under-sampled phone pixels turn dense alpha-tested grass into crawling aliasing teeth; exponent +
+  // the field-density uniform below keep the field legible instead of sparkling.
+  uGrassLod: { value: new THREE.Vector2(1.0, 1.0) },
+  // y = fraction of blades kept alive (rank = instance index, so 1.0 keeps all). Kills whole blades
+  // instead of thinning their alpha, which is what produced the crunchy see-through grass on low tiers.
+  uGrassDensity: { value: new THREE.Vector2(0.0, 1.0) },
 };
+
+/**
+ * Tune GPU vertex-stage grass horizon fade/cull distance per graphics tier (zero CPU loop, zero pop-in!).
+ * `lodSoftness` (0..1) broadens the near→far LOD bands so a low-resolution buffer stops sparkling;
+ * `densityKeep` (0.35..1) retires whole distant blades (rank-based) so the field thins gracefully
+ * instead of dissolving into aliased holes.
+ */
+export function setGrassCullDistance(
+  startM: number,
+  endM: number,
+  lodSoftness = 0,
+  densityKeep = 1
+): void {
+  const s = Math.max(24, startM);
+  const e = Math.max(s + 12, endM);
+  GRASS_INTERACT_UNIFORM.uGrassCull.value.set(s * s, e * e);
+  const soft = THREE.MathUtils.clamp(lodSoftness, 0, 1);
+  GRASS_INTERACT_UNIFORM.uGrassLod.value.set(1.0 - soft * 0.62, soft);
+  GRASS_INTERACT_UNIFORM.uGrassDensity.value.set(0, THREE.MathUtils.clamp(densityKeep, 0.30, 1));
+}
 
 function sunSheenForMood(mood: BattleMood): string {
   switch (mood) {
@@ -2234,6 +2309,7 @@ function sunSheenForMood(mood: BattleMood): string {
 /** Applies gentle vertex wind-flutter to a horizontal banner anchored at local x = 0 */
 export function applyBannerWind(mat: THREE.MeshStandardMaterial, phase = 0): void {
   mat.userData.noBatch = true;
+  mat.customProgramCacheKey = () => 'tk-banner-wind-v1';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = WIND_UNIFORM.uTime;
     shader.uniforms.uPhase = { value: phase };
@@ -2288,6 +2364,7 @@ export interface TKMaterialBank {
   makeHeroArmor(kind: 'iron_lamellar' | 'silver_scale' | 'dark_bronze' | 'steel_mail', tint: string): THREE.MeshStandardMaterial;
   makeBronze(hex: string): THREE.MeshStandardMaterial;
   setMood(renderer: THREE.WebGLRenderer, mood: BattleMood): void;
+  setAnisotropyCap(maxAniso: number): void;
 }
 
 export function createTKMaterialBank(
@@ -2552,6 +2629,8 @@ export function createTKMaterialBank(
   });
 
   const injectCanopyWind = (mat: THREE.MeshStandardMaterial, amp: number) => {
+    const key = `tk-canopy-wind-v1-${amp.toFixed(4)}`;
+    mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = WIND_UNIFORM.uTime;
       shader.vertexShader = `uniform float uTime;\n` + shader.vertexShader;
@@ -2602,7 +2681,7 @@ export function createTKMaterialBank(
     bendScale: number,
     sheenAmt: number
   ) => {
-    mat.customProgramCacheKey = () => cacheKey;
+    mat.customProgramCacheKey = () => `${cacheKey}-lod2`;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = WIND_UNIFORM.uTime;
       shader.uniforms.uTramplers = GRASS_INTERACT_UNIFORM.uTramplers;
@@ -2610,16 +2689,40 @@ export function createTKMaterialBank(
       shader.uniforms.uGrassTrail = GRASS_INTERACT_UNIFORM.uGrassTrail;
       shader.uniforms.uTrailBounds = GRASS_INTERACT_UNIFORM.uTrailBounds;
       shader.uniforms.uSunSheen = GRASS_INTERACT_UNIFORM.uSunSheen;
+      shader.uniforms.uGrassCull = GRASS_INTERACT_UNIFORM.uGrassCull;
+      shader.uniforms.uGrassLod = GRASS_INTERACT_UNIFORM.uGrassLod;
+      shader.uniforms.uGrassDensity = GRASS_INTERACT_UNIFORM.uGrassDensity;
       shader.vertexShader =
-        `uniform float uTime;\nuniform vec4 uTramplers[8];\nuniform vec4 uBladeGust;\nuniform sampler2D uGrassTrail;\nuniform vec2 uTrailBounds;\nvarying float vGrassUvY;\nvarying float vGrassGust;\nvarying float vGrassScorch;\n` +
+        `uniform float uTime;\nuniform vec4 uTramplers[8];\nuniform vec4 uBladeGust;\nuniform sampler2D uGrassTrail;\nuniform vec2 uTrailBounds;\nuniform vec2 uGrassCull;\nuniform vec2 uGrassLod;\nuniform vec2 uGrassDensity;\nvarying float vGrassUvY;\nvarying float vGrassGust;\nvarying float vGrassScorch;\nvarying float vGrassCamDist;\n` +
         shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          vGrassUvY = clamp(uv.y, 0.0, 1.0);
-         float tip = pow(vGrassUvY, 1.55);
+         vGrassScorch = 0.0;
          #ifdef USE_INSTANCING
            vec3 instOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+           vec2 camDeltaXZ = instOrigin.xz - cameraPosition.xz;
+           float camDist2 = dot(camDeltaXZ, camDeltaXZ);
+           vGrassCamDist = sqrt(camDist2);
+           #ifdef USE_INSTANCING
+           // Whole-blade retirement by deterministic per-tuft rank (stable, never flickers!)
+           if (uGrassDensity.y < 0.999) {
+             float rank = fract(sin(dot(instOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
+             float retireT = smoothstep(900.0, 3600.0, camDist2) * (1.0 - uGrassDensity.y);
+             if (rank < retireT) {
+               transformed = vec3(0.0);
+             }
+           }
+           #endif
+           if (camDist2 > uGrassCull.y) {
+             // Degenerate triangle past fog horizon: GPU discards before generating a single fragment!
+             transformed = vec3(0.0);
+             vGrassGust = 0.0;
+           } else {
+           float lodScale = 1.0 - smoothstep(uGrassCull.x, uGrassCull.y, camDist2);
+           lodScale = pow(clamp(lodScale, 0.0, 1.0), uGrassLod.x);
+           float tip = pow(vGrassUvY, 1.55);
            vec4 wv = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
            vec2 axX = vec2(instanceMatrix[0][0], instanceMatrix[0][2]);
            vec2 axZ = vec2(instanceMatrix[2][0], instanceMatrix[2][2]);
@@ -2628,10 +2731,16 @@ export function createTKMaterialBank(
          #else
            vec3 instOrigin = vec3(0.0);
            vec4 wv = modelMatrix * vec4(transformed, 1.0);
+           vec2 camDeltaXZ = wv.xz - cameraPosition.xz;
+           float camDist2 = dot(camDeltaXZ, camDeltaXZ);
+           vGrassCamDist = sqrt(camDist2);
+           float lodScale = 1.0 - smoothstep(uGrassCull.x, uGrassCull.y, camDist2);
+           float tip = pow(vGrassUvY, 1.55);
            vec2 axX = vec2(1.0, 0.0);
            vec2 axZ = vec2(0.0, 1.0);
            float invLenX2 = 1.0;
            float invLenZ2 = 1.0;
+           {
          #endif
          // Coherent world-space rolling wind waves sweeping across the plain!
          float gustBand = 0.5 + 0.5 * sin(uTime * 0.78 - (instOrigin.x * 0.052 + instOrigin.z * 0.041));
@@ -2642,53 +2751,55 @@ export function createTKMaterialBank(
          vec2 worldPush = vec2(0.86, 0.51) * (waveMag * ${windAmp.toFixed(3)});
          worldPush += vec2(-0.51, 0.86) * (sin(uTime * 2.75 + instOrigin.x * 0.44 + instOrigin.z * 0.51) * 0.055 * ${windAmp.toFixed(3)});
 
-         // Real physical trample & elastic wake bending (horse, player, hooves trail & generals!)
          float squash = 0.0;
-         for (int ti = 0; ti < 8; ti++) {
-           vec4 tr = uTramplers[ti];
-           if (tr.w <= 0.001) continue;
-           vec2 delta = wv.xz - tr.xy;
-           float d2 = dot(delta, delta);
-           float r = tr.z;
-           if (d2 < r * r) {
-             float dist = sqrt(max(d2, 0.0004));
-             float fall = 1.0 - dist / r;
-             fall = fall * fall * tr.w;
-             vec2 pushDir = dist > 0.03 ? (delta / dist) : vec2(0.82, 0.57);
-             worldPush += pushDir * (fall * 1.05 * ${bendScale.toFixed(3)});
-             squash = max(squash, clamp(fall * 0.92, 0.0, 0.86));
-           }
-         }
-         // Persistent 128x128 GPU influence map (army/cavalry trample lanes, blade-mow cut, fire scorch!)
-         vec2 trailUv = (wv.xz + vec2(uTrailBounds.x)) * uTrailBounds.y;
-         vGrassScorch = 0.0;
          float mowCut = 0.0;
-         if (trailUv.x > 0.004 && trailUv.x < 0.996 && trailUv.y > 0.004 && trailUv.y < 0.996) {
-           vec4 td = texture2D(uGrassTrail, trailUv);
-           float persistBend = td.b;
-           if (persistBend > 0.01) {
-             vec2 pDir = (td.rg - 0.5) * 2.0;
-             worldPush += pDir * (persistBend * 0.92 * ${bendScale.toFixed(3)});
-             squash = max(squash, clamp(persistBend * 0.80, 0.0, 0.82));
-           }
-           if (td.a > 0.005) {
-             if (td.a < 0.69) {
-               mowCut = (td.a / 0.69) * 0.72;
-             } else {
-               mowCut = 0.52 + ((td.a - 0.69) / 0.31) * 0.34;
-               vGrassScorch = clamp((td.a - 0.69) / 0.31, 0.0, 1.0);
+         // Ghost of Tsushima near-field physics LOD: only run 8-trampler wake, 128x128 trail fetch
+         // and blade-gust ripple within 52m of the camera (distant hills keep smooth rolling wind!).
+         if (camDist2 < 2704.0) {
+           for (int ti = 0; ti < 8; ti++) {
+             vec4 tr = uTramplers[ti];
+             if (tr.w <= 0.001) continue;
+             vec2 delta = wv.xz - tr.xy;
+             float d2 = dot(delta, delta);
+             float r = tr.z;
+             if (d2 < r * r) {
+               float dist = sqrt(max(d2, 0.0004));
+               float fall = 1.0 - dist / r;
+               fall = fall * fall * tr.w;
+               vec2 pushDir = dist > 0.03 ? (delta / dist) : vec2(0.82, 0.57);
+               worldPush += pushDir * (fall * 1.05 * ${bendScale.toFixed(3)});
+               squash = max(squash, clamp(fall * 0.92, 0.0, 0.86));
              }
            }
-         }
-         // Weapon-swing air-pressure ripple along blade arc!
-         if (dot(uBladeGust.zw, uBladeGust.zw) > 0.001) {
-           vec2 bDelta = wv.xz - uBladeGust.xy;
-           float bd2 = dot(bDelta, bDelta);
-           if (bd2 < 17.64) {
-             float bf = 1.0 - sqrt(bd2) / 4.2;
-             bf = bf * bf;
-             worldPush += uBladeGust.zw * (bf * 0.86 * ${bendScale.toFixed(3)});
-             squash = max(squash, bf * 0.44);
+           // Persistent 128x128 GPU influence map (army/cavalry trample lanes, blade-mow cut, fire scorch!)
+           vec2 trailUv = (wv.xz + vec2(uTrailBounds.x)) * uTrailBounds.y;
+           if (trailUv.x > 0.004 && trailUv.x < 0.996 && trailUv.y > 0.004 && trailUv.y < 0.996) {
+             vec4 td = texture2D(uGrassTrail, trailUv);
+             float persistBend = td.b;
+             if (persistBend > 0.01) {
+               vec2 pDir = (td.rg - 0.5) * 2.0;
+               worldPush += pDir * (persistBend * 0.92 * ${bendScale.toFixed(3)});
+               squash = max(squash, clamp(persistBend * 0.80, 0.0, 0.82));
+             }
+             if (td.a > 0.005) {
+               if (td.a < 0.69) {
+                 mowCut = (td.a / 0.69) * 0.72;
+               } else {
+                 mowCut = 0.52 + ((td.a - 0.69) / 0.31) * 0.34;
+                 vGrassScorch = clamp((td.a - 0.69) / 0.31, 0.0, 1.0);
+               }
+             }
+           }
+           // Weapon-swing air-pressure ripple along blade arc!
+           if (dot(uBladeGust.zw, uBladeGust.zw) > 0.001) {
+             vec2 bDelta = wv.xz - uBladeGust.xy;
+             float bd2 = dot(bDelta, bDelta);
+             if (bd2 < 17.64) {
+               float bf = 1.0 - sqrt(bd2) / 4.2;
+               bf = bf * bf;
+               worldPush += uBladeGust.zw * (bf * 0.86 * ${bendScale.toFixed(3)});
+               squash = max(squash, bf * 0.44);
+             }
            }
          }
          float pushLen = length(worldPush);
@@ -2697,19 +2808,34 @@ export function createTKMaterialBank(
          // Project world-space displacement back into this tuft's rotated local XZ frame
          transformed.x += dot(worldPush, axX) * invLenX2 * tip;
          transformed.z += dot(worldPush, axZ) * invLenZ2 * tip;
-         // Arc-preserving vertical depression + blade-mow height reduction!
-         transformed.y *= (1.0 - squash * 0.64 * tip) * (1.0 - mowCut * 0.78);
-         transformed.y -= min(0.32, pushLen * 0.24) * tip;`
+         // Arc-preserving vertical depression + blade-mow height reduction + smooth horizon sink!
+         transformed.y *= (1.0 - squash * 0.64 * tip) * (1.0 - mowCut * 0.78) * lodScale;
+         transformed.xz *= (0.45 + 0.55 * lodScale);
+         transformed.y -= min(0.32, pushLen * 0.24) * tip * lodScale;
+         }`
       );
       shader.fragmentShader =
-        `uniform vec3 uSunSheen;\nvarying float vGrassUvY;\nvarying float vGrassGust;\nvarying float vGrassScorch;\n` +
+        `uniform vec3 uSunSheen;\nuniform vec2 uGrassLod;\nvarying float vGrassUvY;\nvarying float vGrassGust;\nvarying float vGrassScorch;\nvarying float vGrassCamDist;\n` +
         shader.fragmentShader;
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        `// Mipmap alpha coverage preservation: prevents mid/distant grass blades from thinning into noisy sparkling specks!
+         diffuseColor.a *= 1.0 + smoothstep(8.0, 56.0, vGrassCamDist) * 0.52;
+         // V10.1 Low-tier anti-shimmer: widen far blade silhouettes & dim their specular teeth so a
+         // 400–600p phone buffer reads as soft meadow haze instead of crawling aliasing.
+         float farHaze = smoothstep(24.0, 84.0, vGrassCamDist) * (1.0 - uGrassLod.y);
+         diffuseColor.a *= 1.0 + farHaze * 0.85;
+         #include <alphatest_fragment>`
+      );
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         // Grounded root ambient occlusion + warm sunlit wind-wave translucency along blade tips!
-         float rootAo = mix(0.42, 1.09, smoothstep(0.0, 0.44, vGrassUvY));
-         float tipSheen = smoothstep(0.50, 1.0, vGrassUvY) * (${sheenAmt.toFixed(3)} + ${(sheenAmt * 1.25).toFixed(3)} * vGrassGust);
+         // Grounded root AO up close + silky Ghost-of-Tsushima anti-shimmer softening across distant meadows!
+         float farSoft = smoothstep(20.0, 72.0, vGrassCamDist);
+         float nearAo = mix(0.42, 1.09, smoothstep(0.0, 0.44, vGrassUvY));
+         float farAo = mix(0.72, 1.03, smoothstep(0.0, 0.52, vGrassUvY));
+         float rootAo = mix(nearAo, farAo, farSoft * 0.72);
+         float tipSheen = smoothstep(0.50, 1.0, vGrassUvY) * (${sheenAmt.toFixed(3)} + ${(sheenAmt * 1.25).toFixed(3)} * vGrassGust) * (1.0 - farSoft * 0.35);
          diffuseColor.rgb = diffuseColor.rgb * rootAo + uSunSheen * tipSheen;
          // Fire scorch transition: glowing amber singe edge -> charred black ash!
          if (vGrassScorch > 0.01) {
@@ -2901,7 +3027,37 @@ export function createTKMaterialBank(
         cliffRock.normalMap = cliffWarmTex.normalMap;
         cliffRock.color.set('#b8926a');
       }
+      if (activeAnisoCap > 0) applyAnisoToBank(activeAnisoCap);
     },
+    setAnisotropyCap(maxAniso: number) {
+      const cap = Math.max(1, Math.min(16, Math.round(maxAniso)));
+      if (cap === activeAnisoCap) return;
+      activeAnisoCap = cap;
+      applyAnisoToBank(cap);
+    },
+  };
+
+  let activeAnisoCap = 0;
+  const applyAnisoToBank = (cap: number) => {
+    const clampTex = (t: THREE.Texture | null | undefined) => {
+      if (!t || !t.generateMipmaps) return;
+      const base = (t.userData._baseAniso as number | undefined) ?? t.anisotropy;
+      if (t.userData._baseAniso === undefined) t.userData._baseAniso = base;
+      const next = Math.min(base, cap);
+      if (t.anisotropy !== next) {
+        t.anisotropy = next;
+        t.needsUpdate = true;
+      }
+    };
+    for (const val of Object.values(bank)) {
+      if (val && typeof val === 'object' && (val as THREE.MeshStandardMaterial).isMaterial) {
+        const m = val as THREE.MeshStandardMaterial;
+        clampTex(m.map);
+        clampTex(m.normalMap);
+        clampTex(m.roughnessMap);
+        clampTex(m.metalnessMap);
+      }
+    }
   };
 
   return bank;

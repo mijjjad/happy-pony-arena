@@ -205,6 +205,13 @@ export class CombatEffectsManager {
   private sparkPositions: Float32Array;
   private sparkColors: Float32Array;
   private bloodMesh: THREE.InstancedMesh;
+  private prevSparkLineIdx = 0;
+  private readonly sharedRingGeo = new THREE.RingGeometry(0.055, 0.088, 28);
+  private readonly ringMatPool: THREE.MeshBasicMaterial[] = [];
+  private readonly tmpDummy = new THREE.Object3D();
+  private readonly tmpEuler = new THREE.Euler();
+  private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpUp = new THREE.Vector3(0, 1, 0);
   private shards: SeveredShard[] = [];
   private rings: ClashRing[] = [];
   private onFloorBounce?: (pos: THREE.Vector3) => void;
@@ -262,6 +269,7 @@ export class CombatEffectsManager {
     });
     this.bloodMesh = new THREE.InstancedMesh(dropGeo, dropMat, this.MAX_PARTICLES);
     this.bloodMesh.frustumCulled = false;
+    this.bloodMesh.userData.skipAO = true;
     this.bloodMesh.count = 0;
     scene.add(this.bloodMesh);
   }
@@ -314,16 +322,23 @@ export class CombatEffectsManager {
   }
 
   public spawnClashRing(origin: THREE.Vector3, isParryOrShatter: boolean): void {
-    const geo = new THREE.RingGeometry(0.055, isParryOrShatter ? 0.092 : 0.074, 32);
-    const mat = new THREE.MeshBasicMaterial({
-      color: isParryOrShatter ? 0xffc864 : 0x9ec8ff,
-      transparent: true,
-      opacity: 0.86,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
+    const color = isParryOrShatter ? 0xffc864 : 0x9ec8ff;
+    let mat = this.ringMatPool.pop();
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+    } else {
+      mat.color.setHex(color);
+      mat.opacity = 0.88;
+    }
+    const mesh = new THREE.Mesh(this.sharedRingGeo, mat);
+    mesh.userData.skipAO = true;
     mesh.position.copy(origin);
     mesh.lookAt(origin.x, origin.y + 0.15, origin.z + 1);
     this.scene.add(mesh);
@@ -391,7 +406,7 @@ export class CombatEffectsManager {
   public update(dt: number): void {
     let sparkLineIdx = 0;
     let bloodInstIdx = 0;
-    const dummy = new THREE.Object3D();
+    const dummy = this.tmpDummy;
 
     for (const p of this.particles) {
       if (!p.alive) continue;
@@ -456,27 +471,42 @@ export class CombatEffectsManager {
       }
     }
 
-    // Zero out unused spark vertices
-    for (let i = sparkLineIdx * 6; i < this.sparkPositions.length; i++) {
-      this.sparkPositions[i] = 0;
-      this.sparkColors[i] = 0;
+    // Zero out only previously-used tail vertices and skip idle GPU uploads!
+    if (sparkLineIdx > 0 || this.prevSparkLineIdx > 0) {
+      const clearEnd = this.prevSparkLineIdx * 6;
+      for (let i = sparkLineIdx * 6; i < clearEnd; i++) {
+        this.sparkPositions[i] = 0;
+        this.sparkColors[i] = 0;
+      }
+      const span = Math.max(sparkLineIdx, this.prevSparkLineIdx) * 6;
+      const posAttr = this.sparkLines.geometry.attributes.position as THREE.BufferAttribute;
+      const colAttr = this.sparkLines.geometry.attributes.color as THREE.BufferAttribute;
+      posAttr.clearUpdateRanges();
+      posAttr.addUpdateRange(0, span);
+      posAttr.needsUpdate = true;
+      colAttr.clearUpdateRanges();
+      colAttr.addUpdateRange(0, span);
+      colAttr.needsUpdate = true;
+      this.sparkLines.geometry.setDrawRange(0, sparkLineIdx * 2);
+      this.prevSparkLineIdx = sparkLineIdx;
     }
-    this.sparkLines.geometry.attributes.position.needsUpdate = true;
-    this.sparkLines.geometry.attributes.color.needsUpdate = true;
 
     this.bloodMesh.count = bloodInstIdx;
     if (bloodInstIdx > 0) {
+      this.bloodMesh.instanceMatrix.clearUpdateRanges();
+      this.bloodMesh.instanceMatrix.addUpdateRange(0, bloodInstIdx * 16);
       this.bloodMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // Update clash shockwave rings
+    // Update clash shockwave rings (return materials to pool!)
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       r.age += dt;
       if (r.age >= r.maxAge) {
         this.scene.remove(r.mesh);
-        r.mesh.geometry.dispose();
-        (r.mesh.material as THREE.Material).dispose();
+        const mat = r.mesh.material as THREE.MeshBasicMaterial;
+        if (this.ringMatPool.length < 24) this.ringMatPool.push(mat);
+        else mat.dispose();
         this.rings.splice(i, 1);
         continue;
       }
@@ -493,10 +523,9 @@ export class CombatEffectsManager {
       s.vel.y -= 13.5 * dt;
       s.mesh.position.addScaledVector(s.vel, dt);
 
-      const dq = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(s.angVel.x * dt, s.angVel.y * dt, s.angVel.z * dt)
-      );
-      s.mesh.quaternion.multiply(dq);
+      this.tmpEuler.set(s.angVel.x * dt, s.angVel.y * dt, s.angVel.z * dt);
+      this.tmpQuat.setFromEuler(this.tmpEuler);
+      s.mesh.quaternion.multiply(this.tmpQuat);
 
       const restY = Math.max(0.03, s.radius * 0.92);
       if (s.mesh.position.y <= restY) {
@@ -507,7 +536,7 @@ export class CombatEffectsManager {
           s.vel.x *= 0.6;
           s.vel.z *= 0.6;
           s.angVel.multiplyScalar(0.45);
-          this.spawnSteelSparks(s.mesh.position, new THREE.Vector3(0, 1, 0), 8, 0.55);
+          this.spawnSteelSparks(s.mesh.position, this.tmpUp, 8, 0.55);
           this.onFloorBounce?.(s.mesh.position);
         } else {
           // Lay flat on the flagstones without sinking through them

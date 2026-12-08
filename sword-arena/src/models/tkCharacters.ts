@@ -1262,29 +1262,76 @@ export function buildHeroGeneral(
     pelvis.add(panel);
   }
 
-  // 4-panel overlapping Han lamellar thigh tassets (腿裙)
-  const tassetAngles = [0, Math.PI * 0.52, -Math.PI * 0.52, Math.PI];
-  tassetAngles.forEach((ang, idx) => {
-    const w = idx === 0 ? 0.19 : 0.21;
-    const h = idx === 0 ? 0.38 : 0.36;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.022), tassetMat);
-    const rad = idx === 0 || idx === 3 ? 0.145 : 0.195;
-    plate.position.set(Math.sin(ang) * rad, -0.21, Math.cos(ang) * rad);
-    plate.rotation.y = ang;
-    plate.rotation.x = -0.14;
-    plate.castShadow = true;
-    pelvis.add(plate);
+  // V10.0 Authentic Eastern Han multi-tier telescoping curved lamellar `垂缘` (skirt tassets)
+  // Replaces flat BoxGeometry slabs with 6 curved overlapping cylindrical-arc laced tiers + bronze edging!
+  const chuiyuanAngles = [0, 0.94, -0.94, 1.88, -1.88, Math.PI];
+  chuiyuanAngles.forEach((ang, idx) => {
+    const isCenter = idx === 0 || idx === 5;
+    const span = isCenter ? 0.68 : 0.72;
+    const radScaleZ = isCenter ? 0.78 : 0.88;
+    const tassetGroup = new THREE.Group();
+    tassetGroup.rotation.y = ang;
+    // 3 telescoping horizontal lamellar lacing rows (upper inner -> lower flared outer!)
+    for (let tier = 0; tier < 3; tier++) {
+      const rTop = (isCenter ? 0.172 : 0.186) + tier * 0.018;
+      const rBot = rTop + 0.022;
+      const tierH = 0.128;
+      const tierY = -0.072 - tier * 0.114;
+      const tierGeo = new THREE.CylinderGeometry(rTop, rBot, tierH, 8, 1, true, -span * 0.5, span);
+      const tierMesh = new THREE.Mesh(tierGeo, tassetMat);
+      tierMesh.position.y = tierY;
+      tierMesh.scale.set(1.06, 1, radScaleZ);
+      tierMesh.castShadow = true;
+      tierMesh.receiveShadow = true;
+      tassetGroup.add(tierMesh);
 
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.016, 0.026, 0.028), bronzeMat);
-    trim.position.set(0, -h * 0.48, 0);
-    plate.add(trim);
+      // Horizontal bronze/lacquer lacing cord bead at bottom of each telescoping tier
+      const rimGeo = new THREE.CylinderGeometry(rBot + 0.002, rBot + 0.004, 0.014, 8, 1, true, -span * 0.51, span * 1.02);
+      const rimMesh = new THREE.Mesh(rimGeo, tier === 2 ? bronzeMat : tier === 0 ? goldMat : mats.darkLeather);
+      rimMesh.position.y = tierY - tierH * 0.46;
+      rimMesh.scale.set(1.06, 1, radScaleZ);
+      tassetGroup.add(rimMesh);
+    }
+    pelvis.add(tassetGroup);
   });
 
-  // Braided crimson war sash (勒甲绦) + wide leather belt (蹀躞带) + bronze beast buckle + waist pouch!
+  // Braided crimson war sash (勒甲绦) + wide Han leather belt (蹀躞带) + riveted bronze plaques (带銙) + waist gear!
   const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.186, 0.095, 16), mats.darkLeather);
   belt.scale.set(1.08, 1, 0.75);
   belt.position.y = 0.05;
   pelvis.add(belt);
+
+  // Riveted square bronze Han belt plaques (带銙) around waist belt
+  for (let p = 0; p < 8; p++) {
+    const ba = (p / 8) * Math.PI * 2 + Math.PI * 0.125;
+    if (Math.abs(Math.sin(ba)) < 0.25 && Math.cos(ba) > 0) continue; // leave center buckle open
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.044, 0.014), bronzeMat);
+    plaque.position.set(Math.sin(ba) * 0.194, 0.052, Math.cos(ba) * 0.138);
+    plaque.rotation.y = ba;
+    pelvis.add(plaque);
+  }
+
+  // Authentic Eastern Han sidearm scabbard: lacquered `剑璏` scabbard + ring-pommel `环首刀` hilt on left hip!
+  if (profile.id !== 'zhuge') {
+    const scabbardGrp = new THREE.Group();
+    scabbardGrp.position.set(0.205, -0.02, -0.01);
+    scabbardGrp.rotation.set(0.58, 0.14, 0.18);
+    const scabbardBody = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.46, 0.042), mats.darkLeather);
+    scabbardBody.position.y = -0.18;
+    const chape = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.055, 0.046), bronzeMat); // 珌 (scabbard tip fitting)
+    chape.position.y = -0.40;
+    const throat = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.042, 0.048), bronzeMat); // 璏/口箍
+    throat.position.y = 0.03;
+    const slideZhi = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.068, 0.022), goldMat); // 汉代剑璏 (belt slide)
+    slideZhi.position.set(-0.008, -0.05, 0.016);
+    const sideHilt = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.115, 7), sashMat);
+    sideHilt.position.y = 0.105;
+    const ringPommel = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0055, 6, 12), goldMat); // 环首!
+    ringPommel.position.y = 0.176;
+    ringPommel.rotation.y = Math.PI * 0.5;
+    scabbardGrp.add(scabbardBody, chape, throat, slideZhi, sideHilt, ringPommel);
+    pelvis.add(scabbardGrp);
+  }
 
   const sashTorus = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.032, 8, 20), sashMat);
   sashTorus.rotation.x = Math.PI * 0.5 + 0.09;
@@ -1412,14 +1459,70 @@ export function buildHeroGeneral(
   cuirassMesh.receiveShadow = true;
   cuirassZone.add(cuirassMesh);
 
-  // Raised Han armored collar guard (盆领)
+  // Raised Han armored collar guard (`盆领` — 27-plate standing fluted neck guard, like Ma Chao in 《魏略》!)
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.132, 0.118, 0.075, 14, 1, true, Math.PI * 0.22, Math.PI * 1.56),
+    new THREE.CylinderGeometry(0.136, 0.120, 0.082, 16, 1, true, Math.PI * 0.20, Math.PI * 1.60),
     bronzeMat
   );
   (collar.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-  collar.position.set(0, 0.50, -0.01);
+  collar.position.set(0, 0.502, -0.01);
   cuirassZone.add(collar);
+  // Upper gilded rolled rim + individual vertical lamellar plate ribs around `盆领`
+  const collarTopRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.134, 0.0085, 6, 18, Math.PI * 1.56),
+    goldMat
+  );
+  collarTopRim.rotation.x = Math.PI * 0.5;
+  collarTopRim.rotation.z = -Math.PI * 0.28;
+  collarTopRim.position.set(0, 0.541, -0.01);
+  cuirassZone.add(collarTopRim);
+
+  // V10.0 Hero-specific historical Eastern Han / Three Kingdoms armor archetypes (all inside `cuirassZone` so zero break clipping!)
+  const isLiangDangHero =
+    profile.id === 'lubu' || profile.id === 'zhangliao' || profile.id === 'machao' || profile.id === 'ganning';
+  const isTongXiuHero =
+    profile.id === 'zhaoyun' || profile.id === 'zhangfei' || profile.id === 'taishici';
+
+  if (isLiangDangHero) {
+    // `两当铠` (Cao Zhi 《先帝赐臣铠表》): raised front/back cuirass rims + twin riveted shoulder bridge straps (`肩攀`) + iron clasps!
+    for (const s of [-1, 1]) {
+      const bridgeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.115, 0.43, 0.115),
+        new THREE.Vector3(s * 0.135, 0.508, 0.012),
+        new THREE.Vector3(s * 0.118, 0.43, -0.105),
+      ]);
+      const bridge = new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 12, 0.018, 6, false), bronzeMat);
+      bridge.scale.set(1.45, 0.55, 1.0);
+      cuirassZone.add(bridge);
+      // Front bronze clasp buckle (`铁钩扣`) fastening the `两当` shoulder strap to breastplate
+      const clasp = new THREE.Mesh(new THREE.TorusGeometry(0.017, 0.0048, 6, 10), goldMat);
+      clasp.position.set(s * 0.114, 0.412, 0.128);
+      clasp.rotation.y = s * 0.22;
+      cuirassZone.add(clasp);
+      // Side waist leather tie-buckles joining front & back `两当` plates
+      for (const yOff of [0.16, 0.25]) {
+        const sideBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.022, 0.048), bronzeMat);
+        sideBuckle.position.set(s * 0.188, yOff, 0.0);
+        cuirassZone.add(sideBuckle);
+      }
+    }
+  } else if (profile.id !== 'zhuge') {
+    // `盆领札甲 / 黑光细鳞甲` (Han Liu Sheng / excavated front-opening hook clasps + shoulder plate bridges)
+    for (let k = 0; k < 3; k++) {
+      const studY = 0.12 + k * 0.052;
+      const hookBar = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.011, 0.014), goldMat);
+      hookBar.position.set(0, studY, 0.156 + k * 0.003);
+      cuirassZone.add(hookBar);
+    }
+    // Fluted rear/side standing lamellar plates along `盆领` for Guan Yu / Zhao Yun / Zhang Fei / heavy generals
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI * 0.32 + (i / 6) * Math.PI * 1.36;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.078, 0.012), isTongXiuHero ? mats.forgedSteel : goldMat);
+      rib.position.set(Math.sin(a) * 0.129, 0.504, Math.cos(a) * 0.129 - 0.01);
+      rib.rotation.y = a;
+      cuirassZone.add(rib);
+    }
+  }
 
   // Embossed circular chest protector mirror (护心镜 — bronze taotie medallion!)
   const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.094, 0.024, 16), bronzeMat);
@@ -2238,19 +2341,34 @@ export function buildHeroGeneral(
     visor.position.set(0, 0.052, 0.088);
     visor.rotation.x = 0.25;
     helmZone.add(visor);
-    // Segmented cheek/ear guards (护耳) & rear neck apron (顿项)
+    // V10.0 Curved 3-tier segmented lamellar cheek/ear guards (`护耳`) & flared `顿项` neck apron!
     for (const s of [-1, 1]) {
-      const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.115, 0.072), armorMat);
-      cheek.position.set(s * 0.092, -0.015, -0.004);
-      cheek.rotation.z = s * -0.14;
-      helmZone.add(cheek);
+      for (let tier = 0; tier < 3; tier++) {
+        const rC = 0.094 + tier * 0.008;
+        const cheekArc = new THREE.CylinderGeometry(
+          rC,
+          rC + 0.007,
+          0.044,
+          7,
+          1,
+          true,
+          s > 0 ? Math.PI * 0.30 : -Math.PI * 0.72,
+          Math.PI * 0.42
+        );
+        const cheek = new THREE.Mesh(cheekArc, tier === 2 ? bronzeMat : tassetMat);
+        cheek.position.set(0, 0.018 - tier * 0.039, -0.004);
+        helmZone.add(cheek);
+      }
     }
-    const apron = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.125, 0.12, 10, 1, true, Math.PI * 0.65, Math.PI * 0.7),
-      tassetMat
-    );
-    apron.position.set(0, -0.022, -0.018);
-    helmZone.add(apron);
+    for (let tier = 0; tier < 3; tier++) {
+      const rA = 0.096 + tier * 0.012;
+      const apron = new THREE.Mesh(
+        new THREE.CylinderGeometry(rA, rA + 0.012, 0.046, 12, 1, true, Math.PI * 0.58, Math.PI * 0.84),
+        tier === 2 ? bronzeMat : tassetMat
+      );
+      apron.position.set(0, 0.012 - tier * 0.040, -0.014);
+      helmZone.add(apron);
+    }
     // Finial spike + crimson plume
     const spire = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.085, 8), goldMat);
     spire.position.set(0, 0.165, -0.004);
@@ -2334,6 +2452,35 @@ export function buildHeroGeneral(
   rShoulder.add(rPauldronZone);
   const lPauldronZone = buildLamellarPauldron(1, lPaulArmorMat, bronzeMat, goldMat, true);
   lShoulder.add(lPauldronZone);
+
+  // V10.0 Authentic `筒袖铠` (Tubular lamellar upper-arm sleeves — 《南史》 "诸葛亮筒袖铠") for Zhao Yun, Zhang Fei & Taishi Ci!
+  // Attached inside rPauldronZone/lPauldronZone so they shatter cleanly alongside shoulder armor (zero break clipping!).
+  if (isTongXiuHero) {
+    for (const [zone, pMat] of [
+      [rPauldronZone, rPaulArmorMat],
+      [lPauldronZone, lPaulArmorMat],
+    ] as const) {
+      pMat.side = THREE.DoubleSide;
+      for (let tier = 0; tier < 3; tier++) {
+        const rTop = 0.096 - tier * 0.004;
+        const rBot = rTop + 0.008;
+        const tube = new THREE.Mesh(
+          new THREE.CylinderGeometry(rTop, rBot, 0.056, 12, 1, true),
+          pMat
+        );
+        tube.position.set(0, -0.115 - tier * 0.050, 0);
+        tube.castShadow = true;
+        zone.add(tube);
+        const cord = new THREE.Mesh(
+          new THREE.TorusGeometry(rBot + 0.001, 0.0042, 5, 14),
+          tier === 2 ? bronzeMat : goldMat
+        );
+        cord.rotation.x = Math.PI * 0.5;
+        cord.position.set(0, -0.141 - tier * 0.050, 0);
+        zone.add(cord);
+      }
+    }
+  }
 
   const rPaulBreakReveal = new THREE.Group();
   rPaulBreakReveal.name = 'rPauldron-under-reveal';

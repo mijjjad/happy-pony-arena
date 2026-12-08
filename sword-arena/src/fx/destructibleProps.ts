@@ -336,6 +336,7 @@ export class BattlefieldPhysicsWorld {
       im.frustumCulled = false;
       im.castShadow = false;
       im.receiveShadow = pIdx !== 3;
+      im.userData.skipAO = true;
       this.tmpCol.setHex(pIdx === 0 ? 0x6f4d2e : pIdx === 1 ? 0x9b3624 : pIdx === 2 ? 0x8f887d : 0xff922e);
       for (let i = 0; i < cap; i++) {
         im.setMatrixAt(i, this.dummy.matrix);

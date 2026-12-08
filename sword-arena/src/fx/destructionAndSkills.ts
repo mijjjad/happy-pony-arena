@@ -234,11 +234,29 @@ export class SiegePhysicsAndMusouFX {
   private scene: THREE.Scene;
 
   private telePlaneGeo = new THREE.PlaneGeometry(2, 2);
+  private craterMatCache = new Map<number, THREE.MeshBasicMaterial>();
+  private arrowShaftGeo = (() => {
+    const g = new THREE.CylinderGeometry(0.032, 0.032, 1.45, 5);
+    g.rotateX(Math.PI * 0.5);
+    return g;
+  })();
+  private arrowTipGeo = (() => {
+    const g = new THREE.ConeGeometry(0.11, 0.42, 5);
+    g.rotateX(Math.PI * 0.5);
+    return g;
+  })();
+  private arrowTrailGeo = (() => {
+    const g = new THREE.ConeGeometry(0.24, 2.2, 6);
+    g.rotateX(-Math.PI * 0.5);
+    return g;
+  })();
+  private arrowCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff3cc });
+  private tmpVfxOrigin = new THREE.Vector3();
   private maxFirePatches = 12;
 
   setVfxQuality(tier: 'high' | 'medium' | 'low'): void {
     this.maxFirePatches = tier === 'high' ? 12 : tier === 'medium' ? 8 : 5;
-    this.inkFx.setVfxScale(tier === 'high' ? 1.0 : tier === 'medium' ? 0.68 : 0.38);
+    this.inkFx.setVfxScale(tier === 'high' ? 1.0 : tier === 'medium' ? 0.78 : 0.55);
     while (this.firePatches.length > this.maxFirePatches) {
       const old = this.firePatches.shift()!;
       this.group.remove(old.group);
@@ -584,11 +602,9 @@ export class SiegePhysicsAndMusouFX {
       this.spawnHealingBun(p.x, p.z);
     } else if (p.kind === 'oil_jar') {
       const origin = new THREE.Vector3(p.x, p.y + 0.3, p.z);
-      this.spawnMusouDome(origin, 6.2, 0xff5518);
-      this.spawnSlamRing(origin, 7.6, 0xff9d2e, 0.62);
-      this.spawnCrater(p.x, p.z, 3.8, 0xff4814);
+      this.spawnMusouDome(origin, 6.4, 0xff5518);
       this.spawnFirePatch(p.x, p.z, 4.6, 9.2);
-      this.spawnDebrisBurst(p.x, p.y + 0.7, p.z, 0, 0, 18, 'brazier', 11.2);
+      this.spawnDebrisBurst(p.x, p.y + 0.7, p.z, 0, 0, 14, 'brazier', 11.2);
       this.onOilJarExplode?.(origin);
     }
   }
@@ -623,7 +639,7 @@ export class SiegePhysicsAndMusouFX {
     const flameMat = createWeaponFlameMaterial(0xff4612);
     const flames: THREE.Mesh[] = [];
     const baseScales: Array<{ r: number; h: number }> = [];
-    const count = Math.min(7, Math.max(4, Math.round(radius * 1.35)));
+    const count = Math.min(5, Math.max(3, Math.round(radius * 1.05)));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + (i % 3) * 0.37;
       const dist = i === 0 ? 0 : (0.28 + ((i * 37) % 100) / 145) * radius * 0.72;
@@ -956,23 +972,27 @@ export class SiegePhysicsAndMusouFX {
       const old = this.craters.shift()!;
       this.group.remove(old);
     }
-    let tex = this.craterTexCache.get(accentHex);
-    if (!tex) {
-      tex = createCraterTexture(accentHex);
-      this.craterTexCache.set(accentHex, tex);
-    }
-    const g = new THREE.Group();
-    const y = this.heightAt(x, z);
-    const disc = new THREE.Mesh(
-      new THREE.PlaneGeometry(radius * 2.25, radius * 2.25),
-      new THREE.MeshBasicMaterial({
+    let discMat = this.craterMatCache.get(accentHex);
+    if (!discMat) {
+      let tex = this.craterTexCache.get(accentHex);
+      if (!tex) {
+        tex = createCraterTexture(accentHex);
+        this.craterTexCache.set(accentHex, tex);
+      }
+      discMat = new THREE.MeshBasicMaterial({
         map: tex,
         transparent: true,
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -3,
-      })
-    );
+      });
+      this.craterMatCache.set(accentHex, discMat);
+    }
+    const g = new THREE.Group();
+    g.userData.skipAO = true;
+    const y = this.heightAt(x, z);
+    const disc = new THREE.Mesh(this.telePlaneGeo, discMat);
+    disc.scale.setScalar(radius * 1.125);
     disc.rotation.x = -Math.PI * 0.5;
     disc.rotation.z = Math.random() * Math.PI * 2;
     disc.position.y = 0.06;
@@ -1102,14 +1122,8 @@ export class SiegePhysicsAndMusouFX {
     const dz = opts.dirZ / len;
     const col = opts.colorHex ?? 0xff4a18;
     const g = new THREE.Group();
-    const shaftGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.45, 5);
-    shaftGeo.rotateX(Math.PI * 0.5);
-    const tipGeo = new THREE.ConeGeometry(0.11, 0.42, 5);
-    tipGeo.rotateX(Math.PI * 0.5);
-    const trailGeo = new THREE.ConeGeometry(0.24, 2.2, 6);
-    trailGeo.rotateX(-Math.PI * 0.5);
+    g.userData.skipAO = true;
 
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xfff3cc });
     const glowMat = new THREE.MeshBasicMaterial({
       color: col,
       transparent: true,
@@ -1117,10 +1131,10 @@ export class SiegePhysicsAndMusouFX {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const shaft = new THREE.Mesh(shaftGeo, coreMat);
-    const tip = new THREE.Mesh(tipGeo, coreMat);
+    const shaft = new THREE.Mesh(this.arrowShaftGeo, this.arrowCoreMat);
+    const tip = new THREE.Mesh(this.arrowTipGeo, this.arrowCoreMat);
     tip.position.z = 0.82;
-    const trail = new THREE.Mesh(trailGeo, glowMat);
+    const trail = new THREE.Mesh(this.arrowTrailGeo, glowMat);
     trail.position.z = -0.95;
     g.add(shaft, tip, trail);
 
@@ -1151,7 +1165,6 @@ export class SiegePhysicsAndMusouFX {
       hitHeroIds: new Set<string>(),
       scorchCd: 0,
       alive: true,
-      ownedGeos: [shaftGeo, tipGeo, trailGeo],
       isArrow: true,
     });
   }
@@ -1306,7 +1319,14 @@ export class SiegePhysicsAndMusouFX {
       w.age += dt;
       if (w.age >= w.maxAge || !w.alive) {
         this.group.remove(w.mesh);
-        w.shaderMats?.forEach((m) => m.dispose());
+        if (w.shaderMats) this.inkFx.releaseShaderMaterials(w.shaderMats);
+        if (w.isArrow) {
+          w.mesh.traverse((o) => {
+            if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial && o.material !== this.arrowCoreMat) {
+              o.material.dispose();
+            }
+          });
+        }
         w.ownedGeos?.forEach((g) => g.dispose());
         this.shockwaves.splice(i, 1);
         continue;
@@ -1341,12 +1361,15 @@ export class SiegePhysicsAndMusouFX {
       }
       w.scorchCd -= dt;
       if (w.scorchCd <= 0) {
-        w.scorchCd = w.isArrow ? 0.06 : 0.10;
+        w.scorchCd = w.isArrow ? 0.08 : 0.12;
         if (w.isArrow) {
-          this.inkFx.spawnEmbers(new THREE.Vector3(w.x, w.y + 1.55, w.z), 3, w.colorHex, 2.2, 1.2, 0.15);
+          this.tmpVfxOrigin.set(w.x, w.y + 1.55, w.z);
+          this.inkFx.spawnEmbers(this.tmpVfxOrigin, 2, w.colorHex, 2.2, 1.2, 0.15);
         } else {
           this.spawnDebrisBurst(w.x, w.y + 0.15, w.z, w.dx, w.dz, 2, 'rock', 5.8);
-          this.inkFx.spawnEmbers(new THREE.Vector3(w.x, w.y + 0.65, w.z), 3, w.colorHex, 3.6, 2.5, w.width * 0.28);
+          this.tmpVfxOrigin.set(w.x, w.y + 0.65, w.z);
+          this.inkFx.spawnEmbers(this.tmpVfxOrigin, 3, w.colorHex, 3.6, 2.5, w.width * 0.28);
+          this.inkFx.spawnSparkStreaks(this.tmpVfxOrigin, 2, w.colorHex, 9.5, 3.4, w.width * 0.25, -w.dx, -w.dz, 0.55);
         }
       }
       onWaveCheck(w);

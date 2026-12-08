@@ -565,7 +565,7 @@ export class ThreeKingdomsHUD {
     if (cap) {
       cap.textContent = selCount > 0
         ? `当前：${selProfile.nameZh}（推荐 ${selWep} · ${selCount} 句专属配音）`
-        : `当前：${selProfile.nameZh}（无专属配音 · 保持静默）`;
+        : `当前：${selProfile.nameZh}（${selWep}）`;
     }
     const prevBtn = document.getElementById('btn-title-voice-preview') as HTMLButtonElement | null;
     if (prevBtn) prevBtn.disabled = selCount === 0;
@@ -616,7 +616,7 @@ export class ThreeKingdomsHUD {
         row.tabIndex = 0;
         row.innerHTML = `
           <div class="hv-meta">
-            <span class="hv-name">${zh ? hp.nameZh : hp.nameEn}<em class="hv-badge${isVoiced ? '' : ' silent'}">${isVoiced ? `${cnt}句` : '无配音'}</em></span>
+            <span class="hv-name">${zh ? hp.nameZh : hp.nameEn}${isVoiced ? `<em class="hv-badge">${cnt}句</em>` : ''}</span>
             <span class="hv-sub">${hp.titleZh} · ${wepName}</span>
           </div>
           ${isVoiced ? '<button type="button" class="hv-play">试听</button>' : ''}
@@ -718,7 +718,7 @@ export class ThreeKingdomsHUD {
       ? `${bDef.nameZh} · ${bDef.yearZh}`
       : `${bDef.nameEn} · ${bDef.yearZh}`;
     el('stage-hero-caption').textContent = zh
-      ? `我方出战：${pHero.nameZh}（${pVoCnt > 0 ? `${pVoCnt}句专属配音` : '无配音'}）  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
+      ? `我方出战：${pHero.nameZh}  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
       : `Player: ${pHero.nameEn}  VS  Enemy: ${foeBoss.nameEn}`;
 
     // 4. Role dossier

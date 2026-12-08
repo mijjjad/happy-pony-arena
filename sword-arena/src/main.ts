@@ -40,6 +40,7 @@ import {
   createTKMaterialBank,
   GRASS_INTERACT_UNIFORM,
   resetGrassTrail,
+  setGrassCullDistance,
   stampGrassScorch,
   stampGrassSlashMow,
   stampGrassTrample,
@@ -47,6 +48,17 @@ import {
 } from './scene/tkMaterials.ts';
 import { BattlefieldPhysicsWorld } from './fx/destructibleProps.ts';
 import type { PhysicsImpactEvent } from './fx/destructibleProps.ts';
+import { createWeaponFlameMaterial, deriveElementRamp } from './fx/inkFlameVfx.ts';
+import {
+  BladeGestureRecognizer,
+  HERO_GESTURE_ARTS,
+  NODE_COORDS,
+  buildGesturePatternSVG,
+  computeRiftBeatTransform,
+  getHeroGestureArts,
+} from './combat/gestureArts.ts';
+import type { GestureArtDef } from './combat/gestureArts.ts';
+import type { GuardDir } from './combat/heroDuelAI.ts';
 import { DynamicWeatherSystem } from './fx/dynamicWeather.ts';
 import {
   BATTLE_TRAITS,
@@ -99,6 +111,7 @@ import {
   loadGraphicsSettings,
   presetLabelZh,
   saveGraphicsSettings,
+  computeEffectiveDpr,
   skillLightBudgetForTier,
   type GfxPreset,
   type GraphicsSettings,
@@ -183,8 +196,56 @@ class ThreeKingdomsGame {
   private fpRoot = new THREE.Group();
   private fpPivot = new THREE.Group();
   private fpWeapon: TKWeaponRig | null = null;
+  private fpAuraMesh: THREE.Mesh | null = null;
+  private fpAuraMat: THREE.ShaderMaterial | null = null;
+  private fpAuraColorHex = 0x1eb8ff;
   private fpArmRig: THREE.Group | null = null;
   private fpShield: THREE.Group | null = null;
+
+  // V10.0 Deep Combat Mastery & Footwork State
+  private exhaustTimer = 0;
+  private evadePunishTimer = 0;
+  private wiggleHintCd = 0;
+  private duelTechStats = {
+    trueEdgeHits: 0,
+    flatHits: 0,
+    scrapeHits: 0,
+    openGateHits: 0,
+    sweetSpotHits: 0,
+    evades: 0,
+    gestureCasts: 0,
+  };
+
+  // V10.0 Arcade 9-Dot Blade-Gesture Secret Arts (`划锋搓招 · 绝学轨迹`)
+  private gestureRec = new BladeGestureRecognizer();
+  private gestureCodexOpen = false;
+  private gesturePadVisible = true;
+  private gesturePrimedArt: GestureArtDef | null = null;
+  private gesturePrimedTimer = 0;
+  private gestureCooldowns: [number, number] = [0, 0];
+  private gestureLowBraveryHintCd = 0;
+  private gesturePadCtx: CanvasRenderingContext2D | null = null;
+  private gesturePadEl: HTMLElement | null = null;
+  private gestureReleaseEl: HTMLElement | null = null;
+  private gestureLastPaintKey = '';
+  private gestureDirectDragging = false;
+  private activeGesture: {
+    art: GestureArtDef;
+    elapsed: number;
+    beatsFired: number;
+    detonated: boolean;
+    aimSteerX: number;
+    aimSteerY: number;
+    anchorPos: THREE.Vector3;
+    anchorYaw: number;
+    riftIds: number[];
+    riftTickCd: number;
+  } | null = null;
+  private elLdGdHigh: HTMLElement | null = null;
+  private elLdGdLow: HTMLElement | null = null;
+  private elLdGdLeft: HTMLElement | null = null;
+  private elLdGdRight: HTMLElement | null = null;
+  private prevGuardDirKey = '';
 
   private mode: ScreenMode = 'title';
   private battleStarted = false;
@@ -384,6 +445,34 @@ class ThreeKingdomsGame {
   private planCamPitch = 0.86;
   private raycaster = new THREE.Raycaster();
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  // Pre-allocated zero-GC scratch vectors for stepGameplay hot loop (prevents mobile JS GC jitter)
+  private readonly tmpFwd = new THREE.Vector3();
+  private readonly tmpRight = new THREE.Vector3();
+  private readonly tmpMove = new THREE.Vector3();
+  private readonly tmpHorseFwd = new THREE.Vector3();
+  private readonly tmpCamFwd = new THREE.Vector3();
+  private lastViewportW = 0;
+  private lastViewportH = 0;
+  private lastViewportDpr = 0;
+  private lockWorldValidThisFrame = false;
+  private contextLost = false;
+  private ctxLostEl: HTMLElement | null = null;
+  // Cached lock-on HUD DOM refs + last written text/style strings (avoids per-frame DOM thrash)
+  private lockHudDomReady = false;
+  private elLockDiamond: HTMLElement | null = null;
+  private elStratFBtn: HTMLElement | null = null;
+  private elStratFName: HTMLElement | null = null;
+  private elLdName: HTMLElement | null = null;
+  private elLdDist: HTMLElement | null = null;
+  private elLdHpFill: HTMLElement | null = null;
+  private elLdPosFill: HTMLElement | null = null;
+  private elLdSwitch: HTMLElement | null = null;
+  private prevStratFText = '';
+  private prevLdName = '';
+  private prevLdDist = '';
+  private prevLdHpW = '';
+  private prevLdPosW = '';
+  private prevLdSwitch = '';
 
   private qaCamOverride: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
 
@@ -401,6 +490,8 @@ class ThreeKingdomsGame {
   private tmpFlatDir = new THREE.Vector3();
   private tmpSwordBasis = new THREE.Matrix4();
   private tmpLockProj = new THREE.Vector3();
+  private readonly tmpVecA = new THREE.Vector3();
+  private readonly tmpVecB = new THREE.Vector3();
   private tmpLockWorld = new THREE.Vector3();
   private tmpThirdPersonLook = new THREE.Vector3();
   private hasThirdPersonLook = false;
@@ -422,6 +513,39 @@ class ThreeKingdomsGame {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
+
+    // Graceful WebGL context-loss recovery (prevents silent black screen on mobile WebView backgrounding!)
+    this.canvas.addEventListener(
+      'webglcontextlost',
+      (ev) => {
+        ev.preventDefault();
+        this.contextLost = true;
+        if (!this.ctxLostEl) {
+          const el = document.createElement('div');
+          el.className = 'tk-ctx-lost-banner';
+          el.innerHTML =
+            '<div>图形渲染上下文已暂停（切后台或内存紧张）<br><small style="opacity:.78">正在尝试自动恢复画面…</small></div>' +
+            '<button type="button">重新加载画面</button>';
+          el.querySelector('button')?.addEventListener('click', () => window.location.reload());
+          document.body.appendChild(el);
+          this.ctxLostEl = el;
+        }
+        this.ctxLostEl.style.display = 'flex';
+      },
+      false
+    );
+    this.canvas.addEventListener(
+      'webglcontextrestored',
+      () => {
+        this.contextLost = false;
+        if (this.ctxLostEl) this.ctxLostEl.style.display = 'none';
+        this.lastViewportW = 0;
+        this.syncRendererDpr();
+        this.postfx?.forceShadowRefresh();
+        this.warmUpBattleShaders();
+      },
+      false
+    );
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.06, 860);
@@ -834,6 +958,25 @@ class ThreeKingdomsGame {
       this.syncRendererDpr();
       this.hud.syncGraphicsSettings(this.gfxSettings);
     };
+    // Zero-WebGL-cost GPU-composited radial impact flash for direct MSAA fast path (low/mobile presets!)
+    const directFlashEl = document.createElement('div');
+    directFlashEl.className = 'tk-impact-flash';
+    document.body.appendChild(directFlashEl);
+    let lastFlashHex = -1;
+    this.postfx.onDirectFlash = (amt: number, hex: number) => {
+      if (amt <= 0.001) {
+        directFlashEl.style.opacity = '0';
+        return;
+      }
+      if (hex !== lastFlashHex) {
+        lastFlashHex = hex;
+        const r = (hex >> 16) & 255;
+        const g = (hex >> 8) & 255;
+        const b = hex & 255;
+        directFlashEl.style.background = `radial-gradient(ellipse at center, rgba(${r},${g},${b},0.06) 36%, rgba(${r},${g},${b},0.55) 100%)`;
+      }
+      directFlashEl.style.opacity = (Math.min(1, amt) * 0.42).toFixed(3);
+    };
     this.applyGraphicsSettings(this.gfxSettings, false);
     this.initMobileControls();
 
@@ -869,6 +1012,7 @@ class ThreeKingdomsGame {
       this.audio.unlock();
       this.startStandoffMode('battle_duel');
     });
+    this.initGestureArtsUI();
 
     this.applyRole('vanguard', true);
     this.loadSavedProfile();
@@ -927,8 +1071,20 @@ class ThreeKingdomsGame {
             const clashBoost = this.metaProfile.equippedTrait === 'iron_parry' ? 1.35 : 1.0;
             this.clashStrugglePower = Math.min(1, this.clashStrugglePower + Math.hypot(dx, dy) * 0.0024 * clashBoost);
           }
+          if (this.activeGesture) {
+            const gSens = 0.0040 * this.touchSensitivity * this.feel.mouseSensitivity;
+            this.playerYaw -= dx * gSens;
+            const ySign = this.invertLookY ? 1 : -1;
+            this.playerPitch = THREE.MathUtils.clamp(this.playerPitch + ySign * dy * gSens * 0.72, -0.52, 0.48);
+            if (this.activeGesture.art.controlMode === 'steer_weapon') {
+              this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + dx * 0.0042, -0.65, 0.65);
+              this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - dy * 0.0036, -0.45, 0.45);
+            }
+            return;
+          }
           if (this.blade && !this.isHoldingCrossbow()) {
             feedMouseSwingInput(this.blade, dx * 1.85, dy * 1.85, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+            this.feedBladeGestureDelta(dx * 1.45, dy * 1.45, 1 / 60, this.touchSensitivity, true);
           }
           this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.018);
           this.dismissOnboardPill();
@@ -942,8 +1098,14 @@ class ThreeKingdomsGame {
         const ySign = this.invertLookY ? 1 : -1;
         this.playerPitch = THREE.MathUtils.clamp(this.playerPitch + ySign * dy * sens * 0.72, -0.48, 0.44);
         // Mirror desktop hover mousemove: weapon naturally tracks & cleaves during unlocked sweeps!
-        if (this.blade && !this.isHoldingCrossbow()) {
+        if (this.activeGesture) {
+          if (this.activeGesture.art.controlMode === 'steer_weapon') {
+            this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + dx * 0.0036, -0.65, 0.65);
+            this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - dy * 0.0030, -0.45, 0.45);
+          }
+        } else if (this.blade && !this.isHoldingCrossbow()) {
           feedMouseSwingInput(this.blade, dx * 0.92, dy * 0.92, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+          this.feedBladeGestureDelta(dx * 1.15, dy * 1.15, 1 / 60, this.touchSensitivity, true);
         }
         this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.014);
         this.dismissOnboardPill();
@@ -968,8 +1130,24 @@ class ThreeKingdomsGame {
           const clashBoost = this.metaProfile.equippedTrait === 'iron_parry' ? 1.35 : 1.0;
           this.clashStrugglePower = Math.min(1, this.clashStrugglePower + Math.hypot(dx, dy) * 0.0024 * clashBoost);
         }
+        if (this.activeGesture) {
+          if (isManualSwipe) {
+            const lookSens = 0.0038 * this.touchSensitivity * this.feel.mouseSensitivity;
+            const ySign = this.invertLookY ? 1 : -1;
+            this.playerYaw -= (rawDx ?? 0) * lookSens;
+            this.playerPitch = THREE.MathUtils.clamp(this.playerPitch + ySign * (rawDy ?? 0) * lookSens * 0.55, -0.52, 0.48);
+            if (this.activeGesture.art.controlMode === 'steer_weapon') {
+              this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + (rawDx ?? 0) * 0.0042, -0.65, 0.65);
+              this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - (rawDy ?? 0) * 0.0036, -0.45, 0.45);
+            }
+          }
+          return;
+        }
         const mult = powerGrip ? 1.28 : 1.0;
         feedMouseSwingInput(this.blade, dx * mult, dy * mult, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+        if (isManualSwipe) {
+          this.feedBladeGestureDelta((rawDx ?? dx) * 1.55, (rawDy ?? dy) * 1.55, 1 / 60, this.touchSensitivity, true);
+        }
         // v9.9 Unlocked manual swipe on `斩` also turns the camera smoothly (matching desktop feel!).
         // Once target-locked (`lockTarget !== null`), swiping ONLY swings the blade until user unlocks!
         // Tap auto-combo (`rawDx === undefined`) never turns the camera so taps stay rock-steady.
@@ -1149,6 +1327,7 @@ class ThreeKingdomsGame {
     this.controlMode = mode;
     if (persist) saveControlMode(mode);
     const isMob = mode === 'mobile';
+    this.postfx?.setMobileMode(isMob);
     this.mobileControls?.setEnabled(isMob);
     this.voice.setMobileLazyMode(isMob);
     this.camera.far = isMob ? 520 : this.deviceProfile.gpuTier === 'low' ? 640 : 860;
@@ -1846,6 +2025,15 @@ class ThreeKingdomsGame {
 
   private equipPlayerWeapon(id: WeaponId, customSwordsmithId?: string, announce = false): void {
     if (this.fpWeapon) {
+      if (this.fpAuraMesh) {
+        this.fpAuraMesh.parent?.remove(this.fpAuraMesh);
+        this.fpAuraMesh.geometry.dispose();
+        this.fpAuraMesh = null;
+      }
+      if (this.fpAuraMat) {
+        this.fpAuraMat.dispose();
+        this.fpAuraMat = null;
+      }
       this.fpWeapon.root.parent?.remove(this.fpWeapon.root);
       this.fpWeapon.dispose();
     }
@@ -1859,6 +2047,21 @@ class ThreeKingdomsGame {
     this.fpWeapon.root.scale.setScalar(isPole ? 0.90 : 1.04);
     this.fpWeapon.root.position.set(0, isPole ? -0.30 : 0.04, 0);
     this.fpPivot.add(this.fpWeapon.root);
+    // V10.0 Lightweight elemental blade-infusion sheath (hidden when idle = 0 draw calls; ignites on gesture ready/cast!)
+    const auraLen = Math.max(0.55, this.fpWeapon.spec.bladeLength * (isPole ? 0.56 : 0.88));
+    const auraRad = isPole ? 0.055 : 0.044;
+    const tipY = Math.max(0.75, this.fpWeapon.bladeTipMarker.position.y || this.fpWeapon.spec.bladeLength);
+    const auraGeo = new THREE.CylinderGeometry(auraRad * 0.25, auraRad, auraLen, 8, 2, true);
+    auraGeo.translate(0, -auraLen * 0.5, 0);
+    const arts = getHeroGestureArts(this.avatarHeroId);
+    this.fpAuraColorHex = arts ? arts[0].colorHex : 0x1eb8ff;
+    this.fpAuraMat = createWeaponFlameMaterial(this.fpAuraColorHex);
+    this.fpAuraMesh = new THREE.Mesh(auraGeo, this.fpAuraMat);
+    this.fpAuraMesh.position.set(0, tipY + 0.04, 0);
+    this.fpAuraMesh.visible = false;
+    this.fpAuraMesh.userData.skipAO = true;
+    this.fpAuraMesh.renderOrder = 6;
+    this.fpWeapon.root.add(this.fpAuraMesh);
     const keepHalf = this.blade?.halfSwording ?? false;
     this.blade = createBladeActuatorState(this.fpWeapon.spec);
     this.blade.halfSwording = keepHalf;
@@ -2145,7 +2348,7 @@ class ThreeKingdomsGame {
         this.bravery = Math.min(100, this.bravery + 5);
         this.audio.playBodyImpact(false, true);
         if (this.roleId === 'vanguard') {
-          this.army?.applyMoraleWave('foe', -1.8, p, 10);
+          this.army?.applyMoraleWave('foe', -0.45, p, 9);
         }
         // Grounded adrenaline micro-sustain when drastically outnumbered (no glowing magic — pure battle momentum)
         if (this.army?.outnumberedMode) {
@@ -2723,7 +2926,9 @@ class ThreeKingdomsGame {
             endFov: baseFov,
             gateZ: this.battlefield.gateZ,
             comfortMode: this.comfortMode,
-            onUpdateSun: (x, z, fx, fz) => this.battlefield?.updateSunTarget(x, z, fx, fz),
+            onUpdateSun: (x, z, fx, fz) => {
+              if (this.battlefield?.updateSunTarget(x, z, fx, fz)) this.postfx.forceShadowRefresh();
+            },
             onPlayHorn: () => this.audio.playBattleHorn(136, 1.6),
             onFinish: () => {
               document.body.classList.remove('tk-intro-active');
@@ -2832,7 +3037,9 @@ class ThreeKingdomsGame {
           return this.computeStandoffStageOrigin(nextBattleId);
         },
         onSetKurosawa: (amount) => this.postfx?.setKurosawa(amount),
-        onUpdateSun: (x, z, fx, fz) => this.battlefield?.updateSunTarget(x, z, fx, fz),
+        onUpdateSun: (x, z, fx, fz) => {
+          if (this.battlefield?.updateSunTarget(x, z, fx, fz)) this.postfx.forceShadowRefresh();
+        },
         onRestoreWorld: () => this.restoreWorldFromStandoff(),
         onBattleResult: (outcome, reactionMs) => {
           const foe = this.standoffDuelTarget;
@@ -3097,7 +3304,7 @@ class ThreeKingdomsGame {
       }
       if (ev.moraleDelta > 0) {
         this.army?.applyMoraleWave('ally', ev.moraleDelta);
-        this.army?.applyMoraleWave('foe', -ev.moraleDelta * 1.15);
+        this.army?.applyMoraleWave('foe', -ev.moraleDelta * 0.45);
       }
       if (ev.damage > 0 && this.army) {
         const up = ev.type === 'flood_wave' ? 6.5 : isBig ? 12.2 : 9.4;
@@ -3505,13 +3712,34 @@ class ThreeKingdomsGame {
     const tx = nearestFoeSq ? nearestFoeSq.cx : aimX;
     const tz = nearestFoeSq ? nearestFoeSq.cz : aimZ;
 
+    const pFwdX = -Math.sin(this.playerYaw);
+    const pFwdZ = -Math.cos(this.playerYaw);
     if (sid === 'fire_volley' || sid === 'arrow_storm') {
       this.army.triggerStratagemVolley(tx, tz, sid === 'fire_volley', sid === 'fire_volley' ? 48 : 42);
+      const col = sid === 'fire_volley' ? 0xff6a24 : 0xffd27a;
+      this.siegeFx?.inkFx.spawnParryStarburst(
+        this.playerPos.clone().add(new THREE.Vector3(pFwdX * 1.4, 2.3, pFwdZ * 1.4)),
+        col,
+        1.55,
+        0.34
+      );
+      this.siegeFx?.inkFx.spawnSparkStreaks(
+        this.playerPos.clone().add(new THREE.Vector3(pFwdX * 1.0, 1.8, pFwdZ * 1.0)),
+        18, col, 14.0, 11.5, 0.6, pFwdX, pFwdZ, 0.45
+      );
+      this.postfx.triggerImpactFlash(col, 0.24, 5.2);
+      this.fovPunch = Math.min(this.fovPunch, -2.4);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.16);
       this.audio.playBattleHorn(150, 0.9);
       this.hud.pushCallout(sid === 'fire_volley' ? '奇谋 · 火攻齐射！' : '奇谋 · 落日箭雨！', '#ff9b42', 1.5);
     } else if (sid === 'drum_rally') {
       this.army.applyMoraleWave('ally', 28);
       this.hp = Math.min(this.maxHp, this.hp + 24);
+      this.siegeFx?.spawnSlamRing(this.playerPos, 6.2, 0x4ef0a2, 0.56);
+      this.siegeFx?.inkFx.spawnSparkStreaks(this.playerPos, 24, 0x7effc0, 10.5, 10.2, 1.2);
+      this.postfx.triggerImpactFlash(0x52f2a6, 0.26, 4.6);
+      this.fovPunch = Math.min(this.fovPunch, -2.6);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.18);
       this.audio.playWarDrum(3, 0.55);
       this.hud.pushCallout('奇谋 · 鸣鼓振军！', '#6ef5b0', 1.4);
     } else if (sid === 'war_roar') {
@@ -3519,21 +3747,36 @@ class ThreeKingdomsGame {
       this.audio.playWarDrum(2, 0.6);
       const voiced = this.voice.onPlayerMusou(this.buildVoiceContext());
       if (!voiced) this.audio.playGrunt('attack');
-      this.postfx.triggerImpactFlash(0xffe08a, 0.34, 4.0);
-      this.shakeAmp = 0.28;
+      this.siegeFx?.spawnSlamRing(this.playerPos, 8.2, 0xffcf54, 0.58);
+      this.siegeFx?.inkFx.spawnRoarCone(this.playerPos, pFwdX, pFwdZ, 12.5, 0xffd86b);
+      this.postfx.triggerImpactFlash(0xffe08a, 0.40, 3.8);
+      this.fovPunch = -4.5;
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.042);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.36);
       for (const h of this.foeHeroes) {
         if (h.alive && h.pos.distanceTo(this.playerPos) < 12) {
           h.onParriedByPlayer(true, 12);
+          this.siegeFx?.inkFx.spawnParryStarburst(h.pos.clone().add(new THREE.Vector3(0, 1.35, 0)), 0xffe07a, 1.35);
         }
       }
       this.hud.pushCallout('武艺 · 威震华夏！', '#ffe285', 1.5);
     } else if (sid === 'iron_wall') {
       this.army.ironWallBuffTimer = 10;
+      this.siegeFx?.spawnSlamRing(this.playerPos, 6.4, 0x72c8ff, 0.54);
+      this.siegeFx?.inkFx.spawnSparkStreaks(this.playerPos, 22, 0xa8e0ff, 9.2, 8.8, 1.4);
+      this.postfx.triggerImpactFlash(0x7ccbff, 0.24, 4.8);
+      this.fovPunch = Math.min(this.fovPunch, -2.2);
+      this.shakeAmp = Math.max(this.shakeAmp, 0.18);
       this.audio.playRallyGong();
       this.hud.pushCallout('军阵 · 陷阵铁壁！', '#a5d8ff', 1.4);
     } else if (sid === 'breakthrough') {
       this.army.speedBuffTimer = 8.5;
       this.stamina = 100;
+      this.siegeFx?.inkFx.spawnSpearStarburst(this.playerPos, pFwdX, pFwdZ, 0x7ce4ff, 7);
+      this.siegeFx?.inkFx.spawnAfterimageGhost(this.playerPos, this.playerYaw, 0x62d6ff, 0.42);
+      this.postfx.triggerImpactFlash(0x8ae8ff, 0.26, 5.0);
+      this.fovPunch = 5.2; // exhilarating forward wind-rush kick!
+      this.shakeAmp = Math.max(this.shakeAmp, 0.20);
       this.audio.playBattleHorn(178, 1.1);
       this.hud.pushCallout('奇谋 · 龙胆突阵！', '#9ee6ff', 1.4);
     }
@@ -4357,20 +4600,72 @@ class ThreeKingdomsGame {
   }
 
   private syncRendererDpr(): void {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
     const native = window.devicePixelRatio || 1;
     const cap = this.gfxSettings ? this.gfxSettings.dprCap : 1.5;
-    // Values < 1.0 act as intentional sub-native resolution scaling even on 1x monitors!
-    const dpr = cap < 1.0 ? cap : Math.min(native, cap);
+    // Resolution-aware DPR: lifts compact high-DPI phones from blurry 390p to crisp 600p–820p while keeping PC unchanged!
+    const dpr = computeEffectiveDpr(w, h, native, cap);
+    if (
+      w === this.lastViewportW &&
+      h === this.lastViewportH &&
+      Math.abs(dpr - this.lastViewportDpr) < 0.001
+    ) {
+      return;
+    }
+    this.lastViewportW = w;
+    this.lastViewportH = h;
+    this.lastViewportDpr = dpr;
     if (Math.abs(this.renderer.getPixelRatio() - dpr) > 0.001) {
       this.renderer.setPixelRatio(dpr);
     }
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.postfx.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(w, h);
+    this.postfx.setSize(w, h);
+  }
+
+  /**
+   * Compact high-DPI screens (phones / small tablets) get the FXAA-only composer: it preserves the DPR
+   * raise that buys real detail and removes the downsample sparkle, while skipping the AO/Bloom buffers.
+   * Desktop keeps its existing direct-MSAA / full-chain behaviour byte-for-byte.
+   */
+  private shouldUseLitePipeline(): boolean {
+    const s = this.gfxSettings;
+    if (!s) return false;
+    if (s.ao || s.bloom) return false;
+    const minDim = Math.min(window.innerWidth, window.innerHeight);
+    const native = window.devicePixelRatio || 1;
+    return minDim <= 540 && native > 1.25;
   }
 
   private applySceneGraphicsSettings(): void {
     const s = this.gfxSettings;
     if (!s) return;
+    const isMob = this.controlMode === 'mobile';
+    // Ghost of Tsushima GPU vertex grass horizon fade/cull (zero pop-in, eliminates sub-pixel distant shimmer!)
+    // V10.1 `草` clarity: low/mobile tiers now ALSO retire distant blades & widen far silhouettes instead of
+    // rendering the full-density field into a 400–600p buffer, which produced the crunchy sparkling meadow.
+    if (s.preset === 'mobile' || (isMob && s.preset === 'low')) {
+      setGrassCullDistance(52, 74, 0.92, 0.52);
+    } else if (s.preset === 'low') {
+      setGrassCullDistance(64, 88, 0.78, 0.66);
+    } else if (s.preset === 'medium') {
+      setGrassCullDistance(isMob ? 70 : 88, isMob ? 96 : 118, isMob ? 0.55 : 0.30, isMob ? 0.82 : 0.94);
+    } else if (s.preset === 'ultra') {
+      setGrassCullDistance(125, 165, 0, 1);
+    } else {
+      setGrassCullDistance(108, 145, isMob ? 0.35 : 0, 1);
+    }
+    // Clamp texture anisotropy to tier & hardware cap (stops 16x tile-cache thrashing on mobile GPUs!)
+    const gpuMaxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    const targetAniso = isMob
+      ? Math.min(4, gpuMaxAniso)
+      : s.preset === 'ultra'
+        ? Math.min(16, gpuMaxAniso)
+        : s.preset === 'low'
+          ? Math.min(4, gpuMaxAniso)
+          : Math.min(8, gpuMaxAniso);
+    this.mats?.setAnisotropyCap(targetAniso);
+
     if (this.weather) {
       const wd =
         s.preset === 'mobile'
@@ -4385,11 +4680,18 @@ class ThreeKingdomsGame {
       this.weather.setDensityScale(wd);
     }
     if (this.battlefield) {
-      this.battlefield.setShadowConfig(s.shadowMode !== 'off', s.shadowRes);
+      const tightFrustum = s.shadowMode === 'static_hero' || s.shadowRes <= 1024;
+      // V10.1 Mobile thermal honesty: even if a phone user picks High/Ultra, the dominant cost
+      // (2048² directional shadow with 2000 soldiers casting) is capped so the tiers really perform.
+      const mobShadowRes = isMob ? Math.min(s.shadowRes, 1024) : s.shadowRes;
+      this.battlefield.setShadowConfig(s.shadowMode !== 'off', mobShadowRes, tightFrustum);
       this.battlefield.setFoliageDensity(s.foliageDensity);
       this.battlefield.setWeatherDensity(s.vfxDensity === 'high' ? 1.0 : s.vfxDensity === 'medium' ? 0.62 : 0.32);
       this.battlefield.setBrazierLightBudget(brazierBudgetForTier(s.dynamicLights));
     }
+    this.postfx.setShadowInterval(isMob && s.shadowMode === 'static_hero' ? 2 : 1);
+    this.postfx.setPresetTier(s.preset);
+    this.postfx.forceShadowRefresh();
     if (this.army) {
       this.army.setDynamicShadows(s.shadowMode === 'full');
       this.army.setLodBias(s.lodBias);
@@ -4403,15 +4705,23 @@ class ThreeKingdomsGame {
   private applyGraphicsSettings(next: GraphicsSettings, persist: boolean): void {
     const prevLights = this.gfxSettings?.dynamicLights;
     this.gfxSettings = { ...next, preset: detectPresetMatch(next) };
+    this.postfx.setMobileMode(this.controlMode === 'mobile');
     this.syncRendererDpr();
     this.postfx.setAOEnabled(this.gfxSettings.ao);
-    this.postfx.setBloomEnabled(this.gfxSettings.bloom, this.gfxSettings.preset === 'medium' ? 0.88 : 1.0);
+    this.postfx.setAOQuality(this.gfxSettings.preset === 'ultra');
+    this.postfx.setBloomEnabled(this.gfxSettings.bloom, this.gfxSettings.preset === 'medium' ? 0.84 : 1.0);
+    // Keep autoTune's internal quality tier synced so picking Medium never triggers a bogus High->Medium resize hitch!
+    this.postfx.syncQualityState(this.gfxSettings.ao, this.gfxSettings.bloom);
     this.postfx.setDirectFastPath(
       this.gfxSettings.preset === 'mobile' ||
         this.gfxSettings.preset === 'low' ||
         (!this.gfxSettings.ao && !this.gfxSettings.bloom)
     );
+    // V10.2 「清晰又不锐」: on compact high-DPI screens keep the raised render resolution but resolve it
+    // through an FXAA/CAS pass instead of blitting straight to the canvas (see PostFX.setLitePipeline).
+    this.postfx.setLitePipeline(this.shouldUseLitePipeline());
     this.postfx.setAutoTuneEnabled(this.gfxSettings.autoTune);
+    this.postfx.setUserFeatureIntent(this.gfxSettings.ao, this.gfxSettings.bloom);
     this.applySceneGraphicsSettings();
     this.hud.syncGraphicsSettings(this.gfxSettings);
     if (persist) {
@@ -4433,8 +4743,10 @@ class ThreeKingdomsGame {
     const bLights = brazierBudgetForTier(this.gfxSettings.dynamicLights);
     const sLights = skillLightBudgetForTier(this.gfxSettings.dynamicLights);
     const fps = Math.max(1, Math.round(this.smoothedFps));
+    const aaTag =
+      !this.gfxSettings.ao && !this.gfxSettings.bloom ? '原生MSAA' : this.postfx.aaLabel;
     this.hud.updateGraphicsStats(
-      `${fps} FPS · 画布 ${cw}×${ch} · ${calls} Draw Calls · ${progs} 着色器 · ${bLights + sLights + 1} 光源`
+      `${fps} FPS · ${cw}×${ch} · ${aaTag} · ${calls} DC · ${progs} Shader · ${bLights + sLights + 1} 光源`
     );
   }
 
@@ -4673,10 +4985,19 @@ class ThreeKingdomsGame {
             }
           }
         }
+        if (code === 'KeyI' && !e.repeat) {
+          this.setGestureCodexOpen(!this.gestureCodexOpen);   // [I] V10.0 Blade-Gesture Secret Arts Codex (`绝学谱`)
+        }
+        if (code === 'KeyY' && !e.repeat) {
+          this.tryReleasePrimedGestureArt();                  // [Y] V10.0 Release primed 9-dot gesture art!
+        }
         if (code === 'KeyL') toggleFeelLab();                 // [L] Physical Feel Lab drawer
-        if (code === 'Space' && this.dodgeCooldown <= 0 && this.stamina >= 16) {
+        if (code === 'Space' && this.dodgeCooldown <= 0 && this.stamina >= 16 && this.exhaustTimer <= 0) {
           e.preventDefault();
           this.triggerDodge();                                // [Space] Footwork dash + momentum boost!
+        } else if (code === 'Space' && this.exhaustTimer > 0) {
+          e.preventDefault();
+          this.hud.pushCallout('【力竭喘息】体力恢复后方可垫步！', '#ff8e72', 0.65);
         }
 
         // Three Kingdoms Stratagems, Player [Z] Musou Art & Officer Duel
@@ -4751,11 +5072,16 @@ class ThreeKingdomsGame {
         }
         if (e.button === 0) {
           this.isLmbDown = true; // Power grip (+42% torque, ×1.25 mouse whip!) — NOT thrust!
-          if (this.isHoldingCrossbow()) this.tryFireCrossbow();
+          this.gestureRec.beginStroke(false);
+          if (this.isRmbDown && this.gesturePrimedArt) {
+            this.tryReleasePrimedGestureArt();
+          } else if (this.isHoldingCrossbow()) this.tryFireCrossbow();
           else this.voice.onPlayerAttackEffort(this.buildVoiceContext(), 'swing');
         } else if (e.button === 2) {
           this.isRmbDown = true; // Forward inertial thrust!
-          if (!this.isHoldingCrossbow()) {
+          if (this.isLmbDown && this.gesturePrimedArt) {
+            this.tryReleasePrimedGestureArt();
+          } else if (!this.isHoldingCrossbow()) {
             this.voice.onPlayerAttackEffort(
               this.buildVoiceContext(),
               this.isMounted && this.horseSpeed >= 8.5 ? 'charge' : 'thrust'
@@ -4769,12 +5095,16 @@ class ThreeKingdomsGame {
     });
 
     window.addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.isLmbDown = false;
+      if (e.button === 0) {
+        this.isLmbDown = false;
+        this.gestureRec.endStroke();
+      }
       if (e.button === 2) this.isRmbDown = false;
     });
 
     window.addEventListener('mousemove', (e) => {
-      if (this.mode !== 'playing' || !this.blade || this.hud.armoryOpen || this.hud.gfxOpen) return;
+      if (this.mode !== 'playing' || !this.blade || this.hud.armoryOpen || this.hud.gfxOpen || this.gestureCodexOpen) return;
+      if (this.gestureDirectDragging) return;
       if (this.controlMode === 'mobile') return; // Ignore synthesized/desktop hover moves in touch mode
       const labOpen = !document.getElementById('feel-lab')?.classList.contains('hidden');
       if (labOpen && !this.pointerLocked) return;
@@ -4810,6 +5140,21 @@ class ThreeKingdomsGame {
         return;
       }
 
+      // V10.0 Gesture Art Execution Control Modes:
+      //  • `camera_only` (e.g. Zhao Yun `龙渊断空 · 次元斩`): weapon is auto-choreographed & locked; player freely steers camera!
+      //  • `steer_weapon` (e.g. Zhao Yun `七探盘蛇 · 疾刺`): weapon auto-strikes rapidly while player turns camera & nudges aim!
+      if (this.activeGesture) {
+        const gSens = 0.0024 * this.feel.mouseSensitivity;
+        this.playerYaw -= dx * gSens;
+        this.playerPitch = THREE.MathUtils.clamp(this.playerPitch - dy * gSens * 0.72, -0.58, 0.52);
+        if (this.activeGesture.art.controlMode === 'steer_weapon') {
+          this.activeGesture.aimSteerX = THREE.MathUtils.clamp(this.activeGesture.aimSteerX + dx * 0.0028, -0.65, 0.65);
+          this.activeGesture.aimSteerY = THREE.MathUtils.clamp(this.activeGesture.aimSteerY - dy * 0.0024, -0.45, 0.45);
+        }
+        this.mouseActivityAccum = Math.min(1.5, this.mouseActivityAccum + Math.hypot(dx, dy) * 0.014);
+        return;
+      }
+
       // Direct physical blade feed — LMB power grip multiplies responsiveness ×1.25 just like original IRON VOW!
       if (this.clashStruggleTimer > 0) {
         const clashBoost = this.metaProfile.equippedTrait === 'iron_parry' ? 1.35 : 1.0;
@@ -4817,6 +5162,10 @@ class ThreeKingdomsGame {
       }
       const gripMult = this.isLmbDown ? 1.25 : 0.98;
       feedMouseSwingInput(this.blade, dx * gripMult, dy * gripMult, this.feel, 1 / 60, this.fpWeapon?.spec?.massKg ?? 1.2);
+      // V10.0 Feed 9-dot virtual constellation recognizer (active while LMB held, or brisk deliberate hover strokes!)
+      if (this.isLmbDown || Math.hypot(dx, dy) >= 3.2) {
+        this.feedBladeGestureDelta(dx, dy, 1 / 60, this.feel.mouseSensitivity, this.isLmbDown);
+      }
       if (this.onboardPillTimer > 0 && Math.hypot(dx, dy) > 22) this.dismissOnboardPill();
 
       // Only turn camera manually when NOT target-locked onto an enemy general!
@@ -4874,28 +5223,79 @@ class ThreeKingdomsGame {
 
   private triggerDodge(): void {
     this.stamina = Math.max(0, this.stamina - 16);
-    this.dodgeTimer = 0.22;
+    if (this.stamina <= 2) this.exhaustTimer = 1.15;
+    this.dodgeTimer = 0.24;
     this.dodgeCooldown = this.roleId === 'lancer' ? 0.34 : 0.42;
-    this.dashMomentumTimer = 0.58; // Restored IRON VOW dash momentum bonus (+26% melee dmg!)
+    this.dashMomentumTimer = 0.62; // Restored IRON VOW dash momentum bonus (+24% melee dmg!)
     const fwd = new THREE.Vector3(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
     const right = new THREE.Vector3(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
     const dir = new THREE.Vector3();
+    let latInput = 0;
     if (this.keys.has('KeyW')) dir.add(fwd);
     if (this.keys.has('KeyS')) dir.sub(fwd);
-    if (this.keys.has('KeyD')) dir.add(right);
-    if (this.keys.has('KeyA')) dir.sub(right);
+    if (this.keys.has('KeyD')) { dir.add(right); latInput += 1; }
+    if (this.keys.has('KeyA')) { dir.sub(right); latInput -= 1; }
     if (this.mobileControls?.isEnabled()) {
       if (Math.abs(this.mobileControls.moveY) > 0.08) dir.addScaledVector(fwd, this.mobileControls.moveY);
-      if (Math.abs(this.mobileControls.moveX) > 0.08) dir.addScaledVector(right, this.mobileControls.moveX);
+      if (Math.abs(this.mobileControls.moveX) > 0.08) {
+        dir.addScaledVector(right, this.mobileControls.moveX);
+        latInput += this.mobileControls.moveX;
+      }
     }
+    const lockTgt = this.getActiveLockTarget();
+    let isOrbitalStep = false;
     if (dir.lengthSq() < 0.01) {
-      // Crouched or thrusting with no WASD -> lunge forward! Otherwise crisp backstep!
+      // Crouched or thrusting with no WASD -> lunge forward! Otherwise crisp backstep (`撤步诱空`)!
       dir.copy(fwd).multiplyScalar(this.isCrouched || this.isRmbDown ? 1 : -1);
+    } else if (lockTgt && lockTgt.alive && Math.abs(latInput) > 0.25 && !this.keys.has('KeyS')) {
+      // V10.0 Orbital Sidestep (`绕步抢侧`): arcs smoothly AROUND the locked officer's flank instead of drifting out of range!
+      const toTgtX = lockTgt.pos.x - this.playerPos.x;
+      const toTgtZ = lockTgt.pos.z - this.playerPos.z;
+      const d = Math.hypot(toTgtX, toTgtZ);
+      if (d > 1.8 && d < 7.2) {
+        isOrbitalStep = true;
+        const radX = toTgtX / d;
+        const radZ = toTgtZ / d;
+        const sign = latInput > 0 ? 1 : -1;
+        // Pure tangent + slight inward tuck (`0.34`) so you slip onto the enemy's unguarded shoulder!
+        dir.set(-radZ * sign + radX * 0.34, 0, radX * sign + radZ * 0.34);
+      }
     }
     this.dodgeDir.copy(dir.normalize());
-    const dashPower = this.isCrouched ? 9.8 : 9.0;
+    const dashPower = isOrbitalStep ? 10.6 : this.isCrouched ? 9.8 : 9.2;
     this.playerVel.addScaledVector(this.dodgeDir, dashPower);
     this.audio.playCloseDodgeWhoosh();
+
+    // V10.0 Whiff-Punish Evade (`身法险避 · 露门`): dodging during an enemy general's imminent strike!
+    let evadedHero: HeroController | null = null;
+    for (const fh of this.foeHeroes) {
+      if (!fh.alive || fh.daisHoldY !== null) continue;
+      const dist = fh.pos.distanceTo(this.playerPos);
+      if (dist <= 5.2 && (fh.state === 'strike' || (fh.state === 'windup' && fh.stateTimer <= 0.34) || fh.state === 'skill_active')) {
+        evadedHero = fh;
+        break;
+      }
+    }
+    if (evadedHero) {
+      this.evadePunishTimer = 1.20;
+      this.stamina = Math.min(100, this.stamina + 20);
+      this.bravery = Math.min(100, this.bravery + 14);
+      this.exhaustTimer = 0;
+      this.duelTechStats.evades++;
+      const heroArts = getHeroGestureArts(this.avatarHeroId);
+      const ghostHex = heroArts ? heroArts[0].colorHex : 0x70dcff;
+      this.siegeFx?.inkFx.spawnAfterimageGhost(this.playerPos, this.playerYaw, ghostHex, 0.36, 1.0);
+      this.triggerImpactSlowMo(0.11, 0.42, 0.015);
+      this.fovPunch = Math.max(this.fovPunch, 3.2);
+      this.hud.pushCallout(
+        isOrbitalStep ? '【绕步险避 · 露门！】+20体力 · 破守反斩(×1.36)！' : '【身法闪避 · 诱空！】+20体力 · 破守反斩(×1.36)！',
+        '#7ef0ff',
+        1.1
+      );
+    } else if (isOrbitalStep) {
+      const heroArts = getHeroGestureArts(this.avatarHeroId);
+      this.siegeFx?.inkFx.spawnAfterimageGhost(this.playerPos, this.playerYaw, heroArts ? heroArts[0].colorHex : 0xd0e4ff, 0.22, 0.96);
+    }
   }
 
   private tryFireCrossbow(): void {
@@ -4946,7 +5346,10 @@ class ThreeKingdomsGame {
     const safeDist = Math.max(0.75, rawHorizDist - dollyOffset);
     const canSteerYaw = rawHorizDist > 0.25;
     const wantYaw = canSteerYaw ? Math.atan2(-dxL, -dzL) : this.playerYaw;
-    const wantPitch = THREE.MathUtils.clamp(Math.atan2(lockWorld.y - eyeY, safeDist), -1.02, 1.02);
+    // V10.1 `视角别再顶上天空`: keep a gentle downward bias on the fixated pitch and tighten the band, so an
+    // officer who rears back, crouches or is hit no longer flings the camera up past their head into the sky.
+    const rawWantPitch = Math.atan2(lockWorld.y - eyeY, safeDist);
+    const wantPitch = THREE.MathUtils.clamp(rawWantPitch - 0.045, -0.96, 0.60);
 
     let yawDiff = wantYaw - this.playerYaw;
     while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
@@ -4977,28 +5380,51 @@ class ThreeKingdomsGame {
   private updateDuelTelegraphAndLock(rawDt: number, activeBoss: HeroController | null): void {
     const cue = document.getElementById('hud-parry-cue');
     const cueText = document.getElementById('hud-parry-cue-text');
-    const lockEl = document.getElementById('hud-lock-diamond');
+    if (!this.lockHudDomReady) {
+      this.lockHudDomReady = true;
+      this.elLockDiamond = document.getElementById('hud-lock-diamond');
+      this.elStratFBtn = document.getElementById('strat-f-btn');
+      this.elStratFName = document.getElementById('strat-f-name');
+      this.elLdName = document.getElementById('ld-name');
+      this.elLdDist = document.getElementById('ld-dist');
+      this.elLdHpFill = document.getElementById('ld-hp-fill');
+      this.elLdPosFill = document.getElementById('ld-pos-fill');
+      this.elLdSwitch = document.getElementById('ld-switch');
+      this.elLdGdHigh = document.getElementById('ld-gd-high');
+      this.elLdGdLow = document.getElementById('ld-gd-low');
+      this.elLdGdLeft = document.getElementById('ld-gd-left');
+      this.elLdGdRight = document.getElementById('ld-gd-right');
+    }
+    const lockEl = this.elLockDiamond;
     const lockTarget = this.getActiveLockTarget();
 
     // 1. Named-Officer Target-Lock Reticle + Mini Vitals + Multi-Officer Cycle Counter + HUD Slot Button
     const lockableList = this.getLockableEnemyHeroes(75);
-    const lockBtn = document.getElementById('strat-f-btn');
-    const lockBtnName = document.getElementById('strat-f-name');
+    const lockBtn = this.elStratFBtn;
+    const lockBtnName = this.elStratFName;
     if (lockBtn && lockBtnName) {
       const isLocked = Boolean(lockTarget && lockTarget.alive);
       lockBtn.classList.toggle('locked-active', isLocked);
       lockBtn.classList.toggle('has-targets', lockableList.length > 0);
-      lockBtnName.textContent = isLocked
+      const nextFText = isLocked
         ? `${lockTarget!.profile.nameZh}`
         : lockableList.length > 0
           ? `锁定 (${lockableList.length}将)`
           : '无敌将';
+      if (nextFText !== this.prevStratFText) {
+        this.prevStratFText = nextFText;
+        lockBtnName.textContent = nextFText;
+      }
     }
     if (lockEl) {
       if (lockTarget && lockTarget.alive) {
-        // Anchor subtle tiny lock-on pip directly on the live bone lock point (`head - 0.40 m`, upper chest)
-        // so it rides every crouch/shake in exact lockstep & NEVER covers the enemy officer's face or eyes!
-        this.getHeroLockWorldPos(lockTarget, this.tmpLockProj).project(this.camera);
+        // Reuse exact live bone lock point (`head - 0.40 m`) computed right after `h.update()` this frame
+        // so we skip a redundant 60-bone `updateMatrixWorld(true)` traversal every single frame!
+        if (this.lockWorldValidThisFrame && this.lockTrackHero === lockTarget) {
+          this.tmpLockProj.copy(this.tmpLockWorld).project(this.camera);
+        } else {
+          this.getHeroLockWorldPos(lockTarget, this.tmpLockProj).project(this.camera);
+        }
         if (this.tmpLockProj.z <= 1) {
           const sx = THREE.MathUtils.clamp((this.tmpLockProj.x * 0.5 + 0.5) * window.innerWidth, 48, window.innerWidth - 48);
           const sy = THREE.MathUtils.clamp((-this.tmpLockProj.y * 0.5 + 0.5) * window.innerHeight, 68, window.innerHeight - 68);
@@ -5008,30 +5434,54 @@ class ThreeKingdomsGame {
           const riposte = this.riposteBonusTimer > 0 || lockTarget.state === 'broken' || lockTarget.state === 'staggered';
           lockEl.classList.toggle('riposte-ready', riposte);
           lockEl.classList.toggle('attacking', lockTarget.state === 'strike' || lockTarget.state === 'windup');
+          // V10.0 Visible hairline 4-direction guard pip (shows which side the officer is guarding -> attack the other 3!)
+          const showGuard = lockTarget.state === 'guard_probe' || lockTarget.state === 'recover';
+          const gKey = showGuard ? lockTarget.guardDir : 'none';
+          if (gKey !== this.prevGuardDirKey) {
+            this.prevGuardDirKey = gKey;
+            this.elLdGdHigh?.classList.toggle('active', gKey === 'high');
+            this.elLdGdLow?.classList.toggle('active', gKey === 'low');
+            this.elLdGdLeft?.classList.toggle('active', gKey === 'left');
+            this.elLdGdRight?.classList.toggle('active', gKey === 'right');
+          }
           const distM = Math.round(lockTarget.pos.distanceTo(this.playerPos));
-          const nm = document.getElementById('ld-name');
-          const ds = document.getElementById('ld-dist');
-          const hp = document.getElementById('ld-hp-fill');
-          const po = document.getElementById('ld-pos-fill');
-          const sw = document.getElementById('ld-switch');
-          if (nm) nm.textContent = lockTarget.profile.nameZh;
-          if (ds) ds.textContent = `${distM}m`;
-          if (hp) hp.style.width = `${Math.max(0, Math.min(100, (lockTarget.hp / Math.max(1, lockTarget.maxHp)) * 100)).toFixed(1)}%`;
-          if (po) po.style.width = `${Math.max(0, Math.min(100, (lockTarget.fortitude / Math.max(1, lockTarget.maxFortitude)) * 100)).toFixed(1)}%`;
-          if (sw) {
+          if (this.elLdName && lockTarget.profile.nameZh !== this.prevLdName) {
+            this.prevLdName = lockTarget.profile.nameZh;
+            this.elLdName.textContent = this.prevLdName;
+          }
+          const distStr = `${distM}m`;
+          if (this.elLdDist && distStr !== this.prevLdDist) {
+            this.prevLdDist = distStr;
+            this.elLdDist.textContent = distStr;
+          }
+          const hpW = `${Math.max(0, Math.min(100, (lockTarget.hp / Math.max(1, lockTarget.maxHp)) * 100)).toFixed(1)}%`;
+          if (this.elLdHpFill && hpW !== this.prevLdHpW) {
+            this.prevLdHpW = hpW;
+            this.elLdHpFill.style.width = hpW;
+          }
+          const poW = `${Math.max(0, Math.min(100, (lockTarget.fortitude / Math.max(1, lockTarget.maxFortitude)) * 100)).toFixed(1)}%`;
+          if (this.elLdPosFill && poW !== this.prevLdPosW) {
+            this.prevLdPosW = poW;
+            this.elLdPosFill.style.width = poW;
+          }
+          if (this.elLdSwitch) {
             if (lockableList.length > 1) {
               const sorted = [...lockableList].sort((a, b) =>
                 Math.atan2(a.pos.x - this.playerPos.x, a.pos.z - this.playerPos.z) -
                 Math.atan2(b.pos.x - this.playerPos.x, b.pos.z - this.playerPos.z)
               );
               const idx = Math.max(0, sorted.indexOf(lockTarget)) + 1;
-              sw.textContent =
+              const swText =
                 this.controlMode === 'mobile'
                   ? `点「切」 ${idx}/${sorted.length}`
                   : `滚轮/[N] ${idx}/${sorted.length}`;
-              sw.classList.remove('hidden');
+              if (swText !== this.prevLdSwitch) {
+                this.prevLdSwitch = swText;
+                this.elLdSwitch.textContent = swText;
+              }
+              this.elLdSwitch.classList.remove('hidden');
             } else {
-              sw.classList.add('hidden');
+              this.elLdSwitch.classList.add('hidden');
             }
           }
         } else {
@@ -5190,6 +5640,9 @@ class ThreeKingdomsGame {
     const dt = Math.min(0.05, rawDt * this.currentTimeScale);
     this.battleElapsed += dt;
     this.bravery = Math.min(100, this.bravery + dt * 1.8);
+    // V10.0 划锋搓招 runtime (gesture priming, cooldowns, corner pad, elemental aura, art execution)
+    this.updateGestureRuntime(rawDt, dt);
+    if (this.wiggleHintCd > 0) this.wiggleHintCd = Math.max(0, this.wiggleHintCd - rawDt);
     this.stratCds[0] = Math.max(0, this.stratCds[0] - dt);
     this.stratCds[1] = Math.max(0, this.stratCds[1] - dt);
 
@@ -5232,9 +5685,9 @@ class ThreeKingdomsGame {
     }
 
     const role = ROLE_DEFS[this.roleId];
-    const fwd = new THREE.Vector3(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
-    const right = new THREE.Vector3(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
-    const move = new THREE.Vector3();
+    const fwd = this.tmpFwd.set(-Math.sin(this.playerYaw), 0, -Math.cos(this.playerYaw));
+    const right = this.tmpRight.set(Math.cos(this.playerYaw), 0, -Math.sin(this.playerYaw));
+    const move = this.tmpMove.set(0, 0, 0);
     let isMovingFootwork = false;
     if (this.dodgeTimer > 0) this.dodgeTimer -= rawDt;
 
@@ -5267,7 +5720,7 @@ class ThreeKingdomsGame {
         while (this.horseYaw > Math.PI) this.horseYaw -= Math.PI * 2;
         while (this.horseYaw < -Math.PI) this.horseYaw += Math.PI * 2;
       }
-      const horseFwd = new THREE.Vector3(-Math.sin(this.horseYaw), 0, -Math.cos(this.horseYaw));
+      const horseFwd = this.tmpHorseFwd.set(-Math.sin(this.horseYaw), 0, -Math.cos(this.horseYaw));
       // Avoid auto-trotting straight into an enemy general we are already pressing against
       let blockedAheadByHero = false;
       for (const fh of this.foeHeroes) {
@@ -5576,12 +6029,16 @@ class ThreeKingdomsGame {
     }
 
       // Keep tight forward-biased texel-snapped directional shadow frustum following the player & view!
-      this.battlefield.updateSunTarget(
-        this.playerPos.x,
-        this.playerPos.z,
-        -Math.sin(this.playerYaw),
-        -Math.cos(this.playerYaw)
-      );
+      if (
+        this.battlefield.updateSunTarget(
+          this.playerPos.x,
+          this.playerPos.z,
+          -Math.sin(this.playerYaw),
+          -Math.cos(this.playerYaw)
+        )
+      ) {
+        this.postfx.forceShadowRefresh();
+      }
 
       const comfort = this.comfortMode;
       const baseFov = this.camera.aspect < 0.85 ? 72 : 64;
@@ -5767,15 +6224,27 @@ class ThreeKingdomsGame {
     const tipSpeed = b.tipSpeed;
     const trailThresh = spec.massKg >= 2.2 ? 1.85 : 2.3;
     const trailInt = Math.min(1.0, Math.max(0, (tipSpeed - trailThresh) * (spec.massKg >= 2.2 ? 0.20 : 0.16) + b.swingSurge * 0.18));
+    const gestureTrailHex = this.activeGesture
+      ? this.activeGesture.art.colorHex
+      : this.gesturePrimedArt
+        ? this.gesturePrimedArt.colorHex
+        : 0;
     const trailHex =
-      this.riposteBonusTimer > 0
-        ? 0xff4b3a
-        : b.bloodCoat > 0.35
-          ? 0xd01824
-          : this.isLmbDown
-            ? spec.powerTrailColor
-            : spec.trailColor;
-    this.bladeTrail.pushSample(this.tmpBase, this.tmpTip, trailInt, trailHex);
+      gestureTrailHex !== 0
+        ? gestureTrailHex
+        : this.riposteBonusTimer > 0
+          ? 0xff4b3a
+          : b.bloodCoat > 0.35
+            ? 0xd01824
+            : this.isLmbDown
+              ? spec.powerTrailColor
+              : spec.trailColor;
+    this.bladeTrail.pushSample(
+      this.tmpBase,
+      this.tmpTip,
+      this.activeGesture ? Math.max(trailInt, 0.62) : trailInt,
+      trailHex
+    );
 
     // Automatic high-speed whip blood-fling: ONLY on extreme whip-flicks when thickly coated in FRESH wet blood,
     // so normal combat swings NEVER prematurely strip the glossy crimson liquid off your blade! (Manual [Shift+G] always works!)
@@ -5822,6 +6291,9 @@ class ThreeKingdomsGame {
       }
     }
 
+    // V10.0 Physical 4-direction attack sector derived from the ACTUAL blade arc (feeds deterministic officer guard!)
+    const attackDir: GuardDir =
+      b.thrustPos > 0.32 ? 'high' : b.pos.y < -0.24 ? 'low' : b.vel.x > 0.34 ? 'right' : b.vel.x < -0.34 ? 'left' : 'high';
     const obs = {
       pos: this.playerPos,
       stanceX: b.pos.x,
@@ -5830,11 +6302,15 @@ class ThreeKingdomsGame {
       isThrusting: b.thrustPos > 0.32,
       isMounted: this.isMounted,
       isSwingingHorizontal: Math.abs(b.vel.x) > Math.abs(b.vel.y) * 1.4,
+      attackDir,
+      committedArc: b.committedArc,
+      reversalHeat: b.reversalHeat,
+      isFeintOrEvade: b.feintTimer > 0 || this.evadePunishTimer > 0,
     };
 
     const flankMult = this.roleId === 'lancer' ? 1.38 : 1.0;
     const dashMult = this.dashMomentumTimer > 0 ? 1.24 : 1.0;
-    const riposteMult = this.riposteBonusTimer > 0 ? 1.48 : 1.0;
+    const riposteMult = this.riposteBonusTimer > 0 ? 1.48 : this.evadePunishTimer > 0 ? 1.36 : 1.0;
     const brokenMult = b.isBroken ? 0.45 : 1.0;
     const cavalryKineticMult = this.isMounted ? 1.0 + Math.min(1.12, Math.max(0, this.horseSpeed) / 15.5) : 1.0;
     // Compress raw kineticEnergy (0.5 * m * v^2 can spike >2000J on fast mouse flicks!)
@@ -5879,7 +6355,7 @@ class ThreeKingdomsGame {
 
     // 9A. Physical Mid-Air Arrow Slicing & Reflection (物理劈箭 / 高速弹箭反杀!)
     if (!this.isHoldingCrossbow() && (tipSpeed > 3.2 || this.keys.has('KeyE') || this.bucklerParryWindow > 0)) {
-      const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+      const camFwd = this.tmpCamFwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
       const ar = this.army.sliceArrowsWithBlade(this.tmpBase, this.tmpTip, tipSpeed, camFwd);
       if (ar.sliced > 0 || ar.reflected > 0) {
         if (ar.hitPoint) {
@@ -6008,6 +6484,14 @@ class ThreeKingdomsGame {
     const isThrustStrike = b.thrustPos > 0.34 || b.thrustVel > 1.8;
     // v8.5: Only true wild reverse/sideway slaps count as flat-slap (< 0.38) now that +Z edge aligns crisply!
     const isFlatSlap = !isThrustStrike && b.edgeAlignment < 0.38 && wCat !== 'spear' && wAudioClass !== 'heavy_blunt' && tipSpeed >= 3.2;
+    // V10.0 Anti-wiggle `身法`: a rapid tiny-reversal flail has almost NO committed arc -> it lands as a dull
+    // flat scrape (`0.28×`) and costs posture, instead of lawn-mowing through the enemy line!
+    const isWiggleScrape =
+      !isThrustStrike && !isFlatSlap && b.committedArc < 0.28 && b.reversalHeat > 0.85 && tipSpeed >= 3.6;
+    if (isWiggleScrape && this.wiggleHintCd <= 0) {
+      this.wiggleHintCd = 2.6;
+      this.hud.pushCallout('【乱挥无力】小幅度来回抖刀难破甲 —— 划出完整弧线！', '#ffb27a', 1.15);
+    }
     // Punchy, explosive hitstop (visceral weight without sluggish freeze!)
     const massStopBase = THREE.MathUtils.clamp(0.022 + spec.massKg * 0.012, 0.024, 0.068);
 
@@ -6035,7 +6519,7 @@ class ThreeKingdomsGame {
     }
 
     if (!this.isHoldingCrossbow()) {
-      const effMeleeDmg = isFlatSlap ? meleeDmg * 0.65 : meleeDmg;
+      const effMeleeDmg = isWiggleScrape ? meleeDmg * 0.28 : isFlatSlap ? meleeDmg * 0.65 : meleeDmg;
       const isHeavyWep = spec.massKg >= 2.2 || spec.category === 'polearm' || spec.category === 'axe';
       const kbBase = (spec.cleaveKnockback ?? (4.2 + spec.massKg * 1.45)) * (this.metaProfile.equippedTrait === 'breaker' ? 1.22 : 1.0) * (this.isLmbDown ? 1.18 : 1.0);
       const soldierHits = this.army.testPlayerBladeHit(
@@ -6358,9 +6842,15 @@ class ThreeKingdomsGame {
           // Inspiration #3B: High-ground potential energy bonus when cutting down from solid dais / slope!
           const highGround = this.playerPos.y > h.pos.y + 0.42;
           const hgMult = highGround ? 1.18 : 1.0;
-          const slapMult = isFlatSlap ? 0.62 : 1.0;
+          const slapMult = isWiggleScrape ? 0.30 : isFlatSlap ? 0.62 : 1.0;
           const hitDmg = (isViperPierce ? heroBaseDmg * 1.32 : heroBaseDmg) * hgMult * slapMult;
-          const hitAp = isViperPierce ? 0.96 : isFlatSlap ? apTotal * 0.5 : apTotal + (highGround ? 0.10 : 0);
+          const hitAp = isViperPierce
+            ? 0.96
+            : isWiggleScrape
+              ? apTotal * 0.18
+              : isFlatSlap
+                ? apTotal * 0.5
+                : apTotal + (highGround ? 0.10 : 0);
           const res = h.receiveHit(hitDmg, near, hitAp, obs, false, swingDirW);
           if (res.parriedByHero) {
             this.swingDidHit = true;
@@ -6373,6 +6863,10 @@ class ThreeKingdomsGame {
             this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
             this.shakeAmp = 0.36;
             this.hud.pushCallout(`【识破】${h.profile.nameZh} 识破架开 · 准备反刺！`, '#ff9c6e', 0.95);
+            // V10.0 Spamming into an officer's visible guard now costs real stamina (not AI fortitude!)
+            this.stamina = Math.max(0, this.stamina - 18);
+            if (this.stamina <= 2) this.exhaustTimer = 1.15;
+            this.duelTechStats.scrapeHits++;
             this.voice.onBossGuard(h.profile.id, this.buildVoiceContext());
           } else if (res.appliedDamage > 0) {
             this.swingDidHit = true;
@@ -6386,8 +6880,9 @@ class ThreeKingdomsGame {
             const cutRollSign = b.vel.x !== 0 ? Math.sign(b.vel.x) : 1;
             const heavyCut = res.appliedDamage > 34 || wasRiposte || this.isLmbDown || isViperPierce;
 
-            if (isFlatSlap) {
+            if (isFlatSlap || isWiggleScrape) {
               this.audio.playFlatBladeSlap(spec.massKg > 2.2);
+              if (isWiggleScrape) this.duelTechStats.scrapeHits++;
               this.fx.spawnSteelSparks(near, new THREE.Vector3(0, 0.7, 0), 10, 0.8);
               applyBladeStopOnHit(b, 2.8, 0.14, 0.78);
               this.hitstopTimer = Math.max(this.hitstopTimer, massStopBase * 0.88);
@@ -6401,6 +6896,7 @@ class ThreeKingdomsGame {
                 0.96
               );
               const hitIntH = isViperPierce ? 0.88 : wasRiposte ? 0.82 : heavyCut ? 0.64 : 0.42;
+              this.duelTechStats.trueEdgeHits++;
               const hitOptsH = {
                 hitFrac: hitFracH,
                 edgeSide: b.vel.x !== 0 ? Math.sign(b.vel.x) : 1,
@@ -6484,6 +6980,13 @@ class ThreeKingdomsGame {
               this.cineDolly = 0.48;
               this.fovPunch = -7.0;
               this.hud.pushCallout(`【斩将断首】击破敌将 ${h.profile.nameZh}！三军震骇！`, '#ffe48a', 2.4);
+            } else if (res.openGate) {
+              // V10.0 `破空门`: striking the officer's UNGUARDED quadrant with a truly committed arc
+              this.duelTechStats.openGateHits++;
+              this.stamina = Math.min(100, this.stamina + 8);
+              this.bravery = Math.min(100, this.bravery + 12);
+              this.exhaustTimer = 0;
+              this.hud.pushCallout('【破空门】洞穿无守之隙！+8体力 · +12斗气(×1.22)', '#9bf3ff', 0.95);
             } else if (res.brokeFortitude) {
               this.riposteBonusTimer = 1.75;
               this.triggerImpactSlowMo(0.32, this.feel.clashSlowMoScale, 0.072);
@@ -6852,8 +7355,10 @@ class ThreeKingdomsGame {
     // are tracked in exact lockstep on THIS rendered frame, 40 cm below `headPivot`).
     const liveLock = this.getActiveLockTarget();
     const hasLiveLock = Boolean(liveLock && liveLock.alive);
+    this.lockWorldValidThisFrame = false;
     if (hasLiveLock) {
       this.getHeroLockWorldPos(liveLock!, this.tmpLockWorld);
+      this.lockWorldValidThisFrame = true;
       const lockEyeY = this.thirdPerson
         ? this.playerPos.y + 1.98 + (this.isMounted ? 0.72 + this.horseHeaveOffset * 0.45 : 0)
         : fpCamY;
@@ -7299,36 +7804,47 @@ class ThreeKingdomsGame {
     this.blade.vel.x += 18;
 
     // Massive physical ground crater + shockwaves + debris (offset 3.0m ahead so 1st-person lens stays crystal clear!)
+    // Note: `cyclone` / `dome` call `spawnMusouDome` which already emits a unified shockwave + sonic ring + spark eruption!
     const fxOrigin = this.playerPos.clone().add(new THREE.Vector3(fx * 3.0, 0, fz * 3.0));
-    this.siegeFx.spawnCrater(fxOrigin.x, fxOrigin.z, 3.8, info.colorHex);
-    this.siegeFx.spawnSlamRing(fxOrigin, 7.6, info.colorHex);
-    this.siegeFx.spawnDebrisBurst(fxOrigin.x, fxOrigin.y + 0.25, fxOrigin.z, fx, fz, 18, 'rock', 8.5);
+    this.postfx.triggerImpactFlash(info.colorHex, 0.44, 3.8);
+    this.siegeFx.spawnDebrisBurst(fxOrigin.x, fxOrigin.y + 0.25, fxOrigin.z, fx, fz, 14, 'rock', 9.2);
     this.siegeFx.damagePropsInRadius(origin.x, origin.z, 7.8, 160, 12.5);
     if (this.physWorld) {
       this.consumePhysicsEvents(this.physWorld.applyHit(origin.x, origin.z, 8.4, 180, fx, fz, true));
     }
 
     if (info.style === 'wave') {
+      this.siegeFx.spawnCrater(fxOrigin.x, fxOrigin.z, 3.6, info.colorHex);
+      this.siegeFx.spawnSlamRing(fxOrigin, 7.6, info.colorHex, 0.56);
+      // Offset below eye-line so enemy officer silhouette stays heroically readable inside the jade ink surge!
+      const slashPos = this.playerPos.clone().add(new THREE.Vector3(fx * 2.8, 0.92, fz * 2.8));
+      this.siegeFx.inkFx.spawnSlashBurst(slashPos, fx, fz, 4.3, info.colorHex, 0.16, 0.36);
+      this.siegeFx.inkFx.spawnSlashBurst(slashPos, fx, fz, 3.6, info.colorHex, -0.26, 0.30);
       this.siegeFx.spawnShockwaveArc({
         side: 'ally', sourceHeroId: 'player', origin, dirX: fx, dirZ: fz,
-        speed: 20, width: 4.4, range: 20, damage: 82, fortDamage: 48, colorHex: info.colorHex, unblockable: true,
+        speed: 21, width: 4.4, range: 21, damage: 82, fortDamage: 48, colorHex: info.colorHex, unblockable: true,
       });
     } else if (info.style === 'cyclone') {
-      this.siegeFx.spawnCycloneVFX(this.playerPos, 6.2, info.colorHex);
-      this.siegeFx.spawnMusouDome(this.playerPos, 6.6, info.colorHex);
+      this.siegeFx.spawnCycloneVFX(this.playerPos, 6.4, info.colorHex);
+      this.siegeFx.spawnMusouDome(fxOrigin, 6.2, info.colorHex);
     } else if (info.style === 'dash') {
+      this.siegeFx.spawnCrater(fxOrigin.x, fxOrigin.z, 3.2, info.colorHex);
+      this.siegeFx.spawnSlamRing(fxOrigin, 6.8, info.colorHex, 0.50);
+      this.siegeFx.inkFx.spawnSpearStarburst(origin, fx, fz, info.colorHex, 9);
+      this.siegeFx.inkFx.spawnAfterimageGhost(this.playerPos, this.playerYaw, info.colorHex, 0.44);
       const a0 = Math.atan2(fx, fz);
       for (const off of [-0.22, 0, 0.22]) {
         this.siegeFx.spawnShockwaveArc({
           side: 'ally', sourceHeroId: 'player', origin, dirX: Math.sin(a0 + off), dirZ: Math.cos(a0 + off),
-          speed: 23, width: 2.8, range: 22, damage: 68, fortDamage: 38, colorHex: info.colorHex, unblockable: true,
+          speed: 24, width: 2.9, range: 22, damage: 68, fortDamage: 38, colorHex: info.colorHex, unblockable: true,
         });
       }
     } else {
-      this.siegeFx.spawnMusouDome(origin, 7.4, info.colorHex);
+      this.siegeFx.spawnMusouDome(fxOrigin, 7.0, info.colorHex);
+      this.siegeFx.inkFx.spawnEarthSpikes(fxOrigin, 4.4, info.colorHex, 8, 'ring');
       this.siegeFx.spawnShockwaveArc({
         side: 'ally', sourceHeroId: 'player', origin, dirX: fx, dirZ: fz,
-        speed: 19, width: 3.8, range: 19, damage: 74, fortDamage: 44, colorHex: info.colorHex, unblockable: true,
+        speed: 20, width: 4.0, range: 20, damage: 74, fortDamage: 44, colorHex: info.colorHex, unblockable: true,
       });
     }
 
@@ -7427,9 +7943,9 @@ class ThreeKingdomsGame {
             : [0];
       if (skillId === 'drag_slash') {
         // Guan Yu iconic Jade-Ink vertical/diagonal drag-blade surge!
-        this.siegeFx.inkFx.spawnSlashBurst(origin, baseAng, 0.52, radius * 0.86, colorHex, 0.36);
+        this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, radius * 0.86, colorHex, 0.52, 0.36);
       } else if (skillId === 'lubu_gold_trifan') {
-        this.siegeFx.inkFx.spawnSlashBurst(origin, baseAng, 0.08, 4.8, 0xff4218, 0.38);
+        this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 4.8, 0xff4218, 0.08, 0.38);
         this.postfx.triggerImpactFlash(0xff9a38, 0.38, 4.2);
       }
       for (const off of offsets) {
@@ -7456,12 +7972,10 @@ class ThreeKingdomsGame {
       }
     } else if (skillId === 'thunder_roar' || skillId === 'musou_awaken') {
       this.siegeFx.spawnMusouDome(origin, radius, colorHex);
-      this.siegeFx.spawnSlamRing(origin, radius * 1.15, colorHex);
       if (skillId === 'thunder_roar') {
         // Zhang Fei directional Changban Bridge sonic shockwave cone!
         this.siegeFx.inkFx.spawnRoarCone(origin, dirX, dirZ, radius * 1.15, colorHex);
       } else {
-        this.siegeFx.spawnCrater(origin.x, origin.z, 4.6, colorHex);
         this.siegeFx.inkFx.spawnEarthSpikes(origin, radius * 0.52, colorHex, 10, 'ring');
         this.postfx.triggerImpactFlash(colorHex, 0.54, 2.8);
       }
@@ -7510,9 +8024,8 @@ class ThreeKingdomsGame {
         this.damagePlayer(damage, origin, false, unblockable, hero);
       }
     } else if (skillId === 'sky_breaker') {
-      const baseAng = Math.atan2(dirX, dirZ);
-      this.siegeFx.inkFx.spawnSlashBurst(origin, baseAng, 0.72, 4.2, colorHex, 0.34);
-      this.siegeFx.inkFx.spawnSlashBurst(origin, baseAng, -0.72, 4.2, colorHex, 0.34);
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 4.4, colorHex, 0.72, 0.34);
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 4.4, colorHex, -0.72, 0.34);
       this.siegeFx.spawnShockwaveArc({
         side: hero.side,
         sourceHeroId: hero.profile.id,
@@ -7538,12 +8051,12 @@ class ThreeKingdomsGame {
       const yaw = Math.atan2(dirX, dirZ);
       if (skillId === 'flash_blink' && ev.prevOrigin) {
         // Zhang Liao Xiaoyaojin crackling cyan-silver lightning chain + afterimage ghost!
-        this.siegeFx.inkFx.spawnLightningChain(ev.prevOrigin, origin, colorHex, 7);
+        this.siegeFx.inkFx.spawnLightningChain(ev.prevOrigin, origin, colorHex, 0.30);
         this.siegeFx.inkFx.spawnAfterimageGhost(ev.prevOrigin.clone().setY(hero.pos.y), yaw, colorHex);
-        this.siegeFx.inkFx.spawnSlashBurst(origin, yaw, (ev.stepIndex ?? 0) % 2 === 0 ? 0.35 : -0.35, 3.2, colorHex, 0.24);
+        this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 3.4, colorHex, (ev.stepIndex ?? 0) % 2 === 0 ? 0.35 : -0.35, 0.26);
       } else {
         // Zhao Yun / Ma Chao / Wen Chou piercing dragon spear starburst rays!
-        this.siegeFx.inkFx.spawnSpearStarburst(origin, yaw, colorHex, 1.15);
+        this.siegeFx.inkFx.spawnSpearStarburst(origin, dirX, dirZ, colorHex, 7);
       }
       this.fx.spawnSteelSparks(origin.clone().add(new THREE.Vector3(0, 0.4, 0)), new THREE.Vector3(dirX, 0.2, dirZ), 16, 1.15);
       this.siegeFx.spawnSlamRing(origin, radius * 0.72, colorHex);
@@ -7588,10 +8101,9 @@ class ThreeKingdomsGame {
       });
       if (distP < 42) this.audio.playSteelClash(920, 0.55, false, 0);
     } else if (skillId === 'lubu_halberd_triad') {
-      const yaw = Math.atan2(dirX, dirZ);
       const step = ev.stepIndex ?? 0;
       const roll = step === 0 ? 0.18 : step === 1 ? -0.34 : 1.48;
-      this.siegeFx.inkFx.spawnSlashBurst(origin, yaw, roll, step === 2 ? 4.6 : 3.8, colorHex, step === 2 ? 0.36 : 0.24);
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, step === 2 ? 4.8 : 3.9, colorHex, roll, step === 2 ? 0.36 : 0.26);
       if (step === 2) {
         this.siegeFx.spawnCrater(origin.x, origin.z, 2.8, colorHex);
         this.siegeFx.spawnSlamRing(origin, radius * 1.12, colorHex);
@@ -7606,9 +8118,8 @@ class ThreeKingdomsGame {
         this.damagePlayer(damage, origin, false, false, hero);
       }
     } else if (skillId === 'lubu_flame_impale') {
-      const yaw = Math.atan2(dirX, dirZ);
-      this.siegeFx.inkFx.spawnSpearStarburst(origin, yaw, 0xff3610, 1.85);
-      this.siegeFx.inkFx.spawnFlamePillar(origin, 2.4, 0xff2e10, 0.55);
+      this.siegeFx.inkFx.spawnSpearStarburst(origin, dirX, dirZ, 0xff3610, 9);
+      this.siegeFx.inkFx.spawnFlamePillar(origin, 2.6, 0xff2e10, 0.56);
       this.siegeFx.spawnFirePatch(origin.x, origin.z, 3.2, 7.5);
       this.postfx.triggerImpactFlash(0xff4018, 0.35, 4.5);
       this.hud.pushCallout('【魔神燃戟！】方天画戟烈焰附魔 18s（完美弹反 / [Z] 可熄灭！）', '#ff9058', 2.0);
@@ -7651,12 +8162,12 @@ class ThreeKingdomsGame {
       const yaw = Math.atan2(dirX, dirZ);
       const step = ev.stepIndex ?? 0;
       if (ev.prevOrigin) {
-        this.siegeFx.inkFx.spawnLightningChain(ev.prevOrigin, origin, 0xff3418, 6);
+        this.siegeFx.inkFx.spawnLightningChain(ev.prevOrigin, origin, 0xff3418, 0.30);
         this.siegeFx.inkFx.spawnAfterimageGhost(ev.prevOrigin.clone().setY(hero.pos.y), yaw, 0xff2614);
       }
       if (ev.crossWave) {
-        this.siegeFx.inkFx.spawnSlashBurst(origin, yaw, 0.72, 5.2, 0xff2010, 0.42);
-        this.siegeFx.inkFx.spawnSlashBurst(origin, yaw, -0.72, 5.2, 0xff2010, 0.42);
+        this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 5.4, 0xff2010, 0.72, 0.42);
+        this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 5.4, 0xff2010, -0.72, 0.42);
         this.siegeFx.spawnShockwaveArc({
           side: hero.side,
           sourceHeroId: hero.profile.id,
@@ -7673,7 +8184,7 @@ class ThreeKingdomsGame {
         });
         this.postfx.triggerImpactFlash(0xff2c14, 0.46, 3.8);
       } else {
-        this.siegeFx.inkFx.spawnSlashBurst(origin, yaw, step % 2 === 0 ? 0.62 : -0.62, 3.8, 0xff2e14, 0.25);
+        this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 3.9, 0xff2e14, step % 2 === 0 ? 0.62 : -0.62, 0.26);
         if (hero.side === 'foe' && distP <= radius * 0.9) {
           this.damagePlayer(damage, origin, false, false, hero);
         }
@@ -7701,6 +8212,127 @@ class ThreeKingdomsGame {
         this.audio.playWarDrum(3, 0.6);
         this.shakeAmp = Math.max(this.shakeAmp, 0.44);
       }
+    } else if (skillId === 'lubu_heaven_split') {
+      // 力劈华山：一记自天而降的戟劈，地面留下裂痕 + 岩刺 + 尘土环
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 6.2, 0xff2a12, 0.06, 0.34);
+      this.siegeFx.spawnCrater(origin.x, origin.z, 3.0, colorHex);
+      this.siegeFx.inkFx.spawnEarthSpikes(origin, 3.4, colorHex, 8, 'line', dirX, dirZ);
+      this.siegeFx.inkFx.spawnDustRing(origin, 5.4, 0xffb083, 6, true);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 2.0, 12.8, 7.0, false);
+      if (distP < 40) {
+        this.audio.playSteelClash(360, 1.0, true, 0);
+        this.audio.playArmorShatter();
+        this.shakeAmp = Math.max(this.shakeAmp, 0.4 * (1 - distP / 44));
+      }
+      if (hero.side === 'foe' && distP <= radius * 0.95) this.damagePlayer(damage, origin, false, false, hero);
+    } else if (skillId === 'lubu_soul_rend') {
+      // 鬼神裂魂：三道会拐弯追人的裂波，逐道加宽
+      const step = ev.stepIndex ?? 0;
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 4.4 + step * 0.5, colorHex, step === 1 ? -0.5 : 0.5, 0.3);
+      this.siegeFx.spawnShockwaveArc({
+        side: hero.side,
+        sourceHeroId: hero.profile.id,
+        origin,
+        dirX,
+        dirZ,
+        speed: 21 + step * 2.5,
+        width: 4.2,
+        range: 26,
+        damage,
+        colorHex,
+        unblockable: step === 2,
+      });
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.6, origin.z, dirX, dirZ, 12, 'rock', 8.4);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 1.4, 10.5, 6.0, false);
+      if (distP < 34) {
+        this.audio.playSteelClash(700 + step * 80, 0.9, false, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.2);
+      }
+    } else if (skillId === 'lubu_crimson_eclipse') {
+      // 赤日蚀天：依次向外炸开的五圈焚地，中心一柱黑红炎柱
+      const step = ev.stepIndex ?? 0;
+      this.siegeFx.spawnExpandingHazardRing({
+        side: hero.side,
+        sourceHeroId: hero.profile.id,
+        origin,
+        maxRadius: 6.0 + step * 1.2,
+        speed: 13.5,
+        damage,
+        colorHex,
+      });
+      this.siegeFx.inkFx.spawnFlamePillar(origin, 2.2 + step * 0.35, colorHex, 0.44);
+      this.siegeFx.spawnFirePatch(origin.x, origin.z, 2.8, 6.5);
+      this.siegeFx.inkFx.spawnEmbers(origin, 16, 0xff5a1e, 5.4, 5.2, 1.4);
+      if (step === 2) this.postfx.triggerImpactFlash(0xff3a10, 0.44, 3.2);
+      this.army.launchSoldiersInRadius(hero.side, origin, 4.6 + step, damage * 1.3, 12.5, 6.6, false);
+      if (distP < 44) {
+        this.audio.playWarDrum(2, 0.55);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.3);
+      }
+    } else if (skillId === 'huaxiong_axe_wall') {
+      // 西凉斧墙：三段越劈越宽的横斧，末段碎地
+      const step = ev.stepIndex ?? 0;
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 3.6 + step * 0.9, colorHex, step % 2 === 0 ? -0.4 : 0.4, 0.28);
+      if (step === 2) {
+        this.siegeFx.spawnCrater(origin.x, origin.z, 2.4, colorHex);
+        this.siegeFx.spawnSlamRing(origin, radius * 1.05, colorHex);
+      }
+      this.siegeFx.spawnDebrisBurst(origin.x, origin.y + 0.8, origin.z, dirX, dirZ, 10, 'rock', 7.6);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 1.5, 10.0, 5.4, false);
+      if (distP < 30) {
+        this.audio.playSteelClash(step === 2 ? 420 : 560, 0.92, step === 2, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, step === 2 ? 0.3 : 0.16);
+      }
+      if (hero.side === 'foe' && distP <= radius * 0.92) this.damagePlayer(damage, origin, false, false, hero);
+    } else if (skillId === 'huaxiong_ember_cleave') {
+      // 烈焰横劈：扇形三道火浪铺出焦土
+      const baseAng = Math.atan2(dirX, dirZ);
+      for (const off of [-0.42, 0, 0.42]) {
+        this.siegeFx.spawnShockwaveArc({
+          side: hero.side,
+          sourceHeroId: hero.profile.id,
+          origin,
+          dirX: Math.sin(baseAng + off),
+          dirZ: Math.cos(baseAng + off),
+          speed: 18,
+          width: 3.6,
+          range: 20,
+          damage,
+          colorHex,
+          unblockable: true,
+        });
+      }
+      this.siegeFx.spawnFirePatch(origin.x, origin.z, 3.4, 7.6);
+      this.siegeFx.inkFx.spawnFlamePillar(origin, 2.4, colorHex, 0.5);
+      this.postfx.triggerImpactFlash(0xff5a18, 0.3, 4.0);
+      this.army.launchSoldiersInRadius(hero.side, origin, radius, damage * 1.5, 11.0, 5.8, false);
+      if (distP < 36) {
+        this.audio.playSteelClash(520, 1.0, true, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, 0.28);
+      }
+      if (hero.side === 'foe' && distP <= radius * 0.94) this.damagePlayer(damage, origin, false, true, hero);
+    } else if (skillId === 'huaxiong_tiger_slaughter') {
+      // 熊虎屠阵：环身四刀，末式一记大横扫
+      const step = ev.stepIndex ?? 0;
+      const finisher = step >= 4;
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, finisher ? 5.6 : 3.9, colorHex, finisher ? 0.1 : step * 0.5, finisher ? 0.34 : 0.22);
+      if (finisher) {
+        this.siegeFx.spawnSlamRing(origin, radius * 1.15, colorHex);
+        this.siegeFx.inkFx.spawnDustRing(origin, 5.0, 0xffb083, 5, true);
+        this.postfx.triggerImpactFlash(0xff6a24, 0.26, 4.4);
+      }
+      this.army.launchSoldiersInRadius(hero.side, origin, finisher ? radius * 1.1 : 4.0, damage * 1.4, 11.0, 6.0, false);
+      if (distP < 32) {
+        this.audio.playSteelClash(finisher ? 430 : 660, 0.9, finisher, 0);
+        this.shakeAmp = Math.max(this.shakeAmp, finisher ? 0.3 : 0.14);
+      }
+      if (hero.side === 'foe' && distP <= (finisher ? radius : 4.0) * 0.94) {
+        if (!finisher && this.isCrouched) {
+          this.bravery = Math.min(100, this.bravery + 6);
+        } else {
+          this.damagePlayer(damage, origin, false, finisher, hero);
+        }
+      }
     } else if (skillId === 'xuchu_shoulder_ram') {
       this.siegeFx.spawnSlamRing(origin, radius * 1.15, colorHex);
       this.siegeFx.inkFx.spawnEarthSpikes(origin, 2.8, colorHex, 7, 'line', dirX, dirZ);
@@ -7717,8 +8349,7 @@ class ThreeKingdomsGame {
         this.damagePlayer(damage, origin, false, true, hero);
       }
     } else if (skillId === 'xiahoudun_vengeance') {
-      const yaw = Math.atan2(dirX, dirZ);
-      this.siegeFx.inkFx.spawnSlashBurst(origin, yaw, 0.08, 4.9, 0x4ca2ff, 0.42);
+      this.siegeFx.inkFx.spawnSlashBurst(origin, dirX, dirZ, 5.0, 0x4ca2ff, 0.14, 0.42);
       this.siegeFx.spawnShockwaveArc({
         side: hero.side,
         sourceHeroId: hero.profile.id,
@@ -7819,6 +8450,7 @@ class ThreeKingdomsGame {
 
   private loop = (): void => {
     requestAnimationFrame(this.loop);
+    if (this.contextLost) return;
     const now = performance.now();
     const rawDt = Math.min(0.05, (now - this.lastNow) / 1000);
     const unclampedDt = (now - this.lastNow) / 1000;
@@ -7840,6 +8472,7 @@ class ThreeKingdomsGame {
       this.standoff.update(rawDt);
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.22, true);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, false, true);
+      this.postfx.forceShadowRefresh();
       this.postfx.render(rawDt);
       return;
     }
@@ -7851,6 +8484,7 @@ class ThreeKingdomsGame {
       this.syncMobileHud();
       this.audio.stepAmbientBed(rawDt, curMood, true, 0.15, true);
       this.audio.stepBattleMusic(rawDt, this.siegeAct, this.mode === 'playing', true);
+      this.postfx.forceShadowRefresh();
       this.postfx.render(rawDt);
       return;
     }
@@ -7915,8 +8549,740 @@ class ThreeKingdomsGame {
     }
   };
 
-  /** Clean deterministic QA inspection hook for automated multi-angle screenshot verification */
+  // ═══════════════════════════════════════════════════════════════════════
+  // V10.0 · 划锋搓招 (Arcade 9-Dot Blade-Gesture Secret Arts) RUNTIME WIRING
+  // ═══════════════════════════════════════════════════════════════════════
+  // PC mouse (pointer-lock OR iframe hover) & mobile touch feed the SAME virtual
+  // 3×3 constellation. Deliberate multi-axis strokes prime a hidden martial art;
+  // `[Y]` / bottom-edge pill / LMB+RMB double tap releases it. Every VFX reuses the
+  // pooled sumi-e ink-flame shader bank -> 0 runtime shader recompiles, 0 GC churn.
+
+  private initGestureArtsUI(): void {
+    this.gesturePadEl = document.getElementById('hud-gesture-pad');
+    this.gestureReleaseEl = document.getElementById('hud-gesture-release');
+    const cvs = document.getElementById('gesture-pad-canvas') as HTMLCanvasElement | null;
+    this.gesturePadCtx = cvs ? cvs.getContext('2d') : null;
+
+    document.getElementById('btn-hud-gesture')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.setGestureCodexOpen(!this.gestureCodexOpen);
+    });
+    document.getElementById('btn-gc-close')?.addEventListener('click', () => this.setGestureCodexOpen(false));
+    document.getElementById('gesture-codex')?.addEventListener('pointerdown', (e) => {
+      if (e.target === e.currentTarget) this.setGestureCodexOpen(false);
+    });
+    document.getElementById('btn-gc-mode')?.addEventListener('click', () => {
+      this.gestureRec.autoCastOnMatch = !this.gestureRec.autoCastOnMatch;
+      this.refreshGestureCodexControls();
+      this.hud.pushCallout(
+        this.gestureRec.autoCastOnMatch ? '【绝学】划成即放（轨迹一成势立刻出招）' : '【绝学】成势后 [Y] / 点按释放',
+        '#9be8ff',
+        1.0
+      );
+    });
+    document.getElementById('btn-gc-pad')?.addEventListener('click', () => {
+      this.gesturePadVisible = !this.gesturePadVisible;
+      this.applyGesturePadVisibility();
+      this.refreshGestureCodexControls();
+    });
+    this.gestureReleaseEl?.addEventListener('click', () => this.tryReleasePrimedGestureArt());
+
+    // Direct physical dragging INSIDE the tiny corner pad (mobile-friendly alternative to sweeping the screen!)
+    if (this.gesturePadEl) {
+      const pad = this.gesturePadEl;
+      const toNorm = (ev: PointerEvent): [number, number] => {
+        const r = pad.getBoundingClientRect();
+        const nx = ((ev.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+        const ny = -(((ev.clientY - r.top) / Math.max(1, r.height)) * 2 - 1);
+        return [THREE.MathUtils.clamp(nx, -1.02, 1.02), THREE.MathUtils.clamp(ny, -1.02, 1.02)];
+      };
+      pad.addEventListener('pointerdown', (ev) => {
+        if (this.mode !== 'playing') return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.gestureDirectDragging = true;
+        pad.setPointerCapture?.(ev.pointerId);
+        this.gestureRec.clearTrail();
+        this.gestureRec.beginStroke(false);
+        const [nx, ny] = toNorm(ev);
+        const m = this.gestureRec.feedAbsoluteNodePos(nx, ny, 1 / 60, this.avatarHeroId);
+        if (m) this.primeGestureArt(m);
+      });
+      pad.addEventListener('pointermove', (ev) => {
+        if (!this.gestureDirectDragging) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        const [nx, ny] = toNorm(ev);
+        const m = this.gestureRec.feedAbsoluteNodePos(nx, ny, 1 / 60, this.avatarHeroId);
+        if (m) this.primeGestureArt(m);
+      });
+      const endDrag = (ev: PointerEvent) => {
+        if (!this.gestureDirectDragging) return;
+        this.gestureDirectDragging = false;
+        pad.releasePointerCapture?.(ev.pointerId);
+        this.gestureRec.endStroke();
+      };
+      pad.addEventListener('pointerup', endDrag);
+      pad.addEventListener('pointercancel', endDrag);
+      pad.addEventListener('pointerleave', endDrag);
+    }
+
+    this.refreshGestureHeroChips();
+    this.refreshGestureCodexControls();
+    this.applyGesturePadVisibility();
+    this.accentGestureUiForHero();
+  }
+
+  /** Re-tint every gesture UI accent when the player switches generals. */
+  private accentGestureUiForHero(): void {
+    const arts = getHeroGestureArts(this.avatarHeroId);
+    const hex = arts ? arts[0].colorHex : 0x1eb8ff;
+    this.fpAuraColorHex = hex;
+    const cssHex = `#${hex.toString(16).padStart(6, '0')}`;
+    this.gesturePadEl?.style.setProperty('--gp-accent', cssHex);
+    this.gestureReleaseEl?.style.setProperty('--gr-accent', cssHex);
+    if (this.fpAuraMat) {
+      const ramp = deriveElementRamp(hex);
+      (this.fpAuraMat.uniforms.uMid.value as THREE.Color).copy(ramp.mid);
+      (this.fpAuraMat.uniforms.uHot.value as THREE.Color).copy(ramp.hot);
+      (this.fpAuraMat.uniforms.uCore.value as THREE.Color).copy(ramp.core);
+    }
+  }
+
+  private applyGesturePadVisibility(): void {
+    this.gesturePadEl?.classList.toggle('hidden', !this.gesturePadVisible);
+  }
+
+  private setGestureCodexOpen(open: boolean): void {
+    if (this.gestureCodexOpen === open) return;
+    this.gestureCodexOpen = open;
+    document.getElementById('gesture-codex')?.classList.toggle('hidden', !open);
+    if (open) {
+      this.exitPointerLock();
+      this.gestureRec.clearTrail();
+      this.renderGestureCodex();
+      this.audio.playGestureReady(0);
+    }
+  }
+
+  private refreshGestureCodexControls(): void {
+    const modeBtn = document.getElementById('btn-gc-mode');
+    if (modeBtn) modeBtn.textContent = this.gestureRec.autoCastOnMatch ? '释放方式：划成即放' : '释放方式：成势后 [Y]/点按';
+    const padBtn = document.getElementById('btn-gc-pad');
+    if (padBtn) padBtn.textContent = `角落轨迹盘：${this.gesturePadVisible ? '开启' : '关闭'}`;
+  }
+
+  private refreshGestureHeroChips(): void {
+    const wrap = document.getElementById('gc-hero-chips');
+    if (!wrap) return;
+    const html: string[] = [];
+    for (const heroId of Object.keys(HERO_GESTURE_ARTS)) {
+      const hp = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[heroId];
+      if (!hp) continue;
+      const on = heroId === this.avatarHeroId;
+      html.push(
+        `<button type="button" class="gc-chip${on ? ' active' : ''}" data-gc-hero="${heroId}"` +
+          ` title="${hp.nameZh} · ${hp.titleZh}">${hp.nameZh}</button>`
+      );
+    }
+    wrap.innerHTML = html.join('');
+    wrap.querySelectorAll<HTMLButtonElement>('[data-gc-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => this.applyGestureHeroSwitch(btn.dataset.gcHero ?? ''));
+    });
+  }
+
+  private renderGestureCodex(): void {
+    const title = document.getElementById('gc-title');
+    const cards = document.getElementById('gc-cards');
+    if (!cards) return;
+    const hp = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[this.avatarHeroId];
+    if (title) title.textContent = `划锋绝学谱 · ${hp?.nameZh ?? this.avatarHeroId}`;
+    const arts = getHeroGestureArts(this.avatarHeroId);
+    this.refreshGestureHeroChips();
+    this.refreshGestureCodexControls();
+    if (!arts) {
+      cards.innerHTML = '<div class="gc-empty">此武将暂无划锋绝学（仅全配音 7 将 + 高人气 4 将开放）</div>';
+      return;
+    }
+    let html = '';
+    for (const art of arts) {
+      const cssHex = `#${art.colorHex.toString(16).padStart(6, '0')}`;
+      const cd = this.gestureCooldowns[art.slot];
+      const modeZh = art.controlMode === 'camera_only' ? '锁定兵器 · 自由转视角' : '自动连刺 · 可微调枪口';
+      html += `<div class="gc-card">
+        <div class="gc-svg-wrap">${buildGesturePatternSVG(art.nodes, art.colorHex, 68)}</div>
+        <div class="gc-card-body">
+          <div class="gc-card-title">${art.nameZh}<span style="color:${cssHex};font-size:11px;margin-left:6px">斗气 ${art.braveryCost}</span></div>
+          <div class="gc-card-pattern" style="color:${cssHex}">${art.patternLabelZh}</div>
+          <div class="gc-card-meta">${modeZh} · ${art.durationSec.toFixed(1)}s · 冷却 ${art.cooldownSec}s${cd > 0 ? ` · 剩余 ${cd.toFixed(1)}s` : ''}</div>
+          <div class="gc-card-desc">${art.descZh}</div>
+        </div>
+      </div>`;
+    }
+    cards.innerHTML = html;
+  }
+
+  private applyGestureHeroSwitch(heroId: string): void {
+    const hp = (HERO_PROFILES as Record<string, typeof HERO_PROFILES.guanyu>)[heroId];
+    if (!hp || this.avatarHeroId === heroId) return;
+    this.audio.unlock();
+    this.voice.unlock();
+    this.avatarHeroId = heroId;
+    if (hp.weapon in WEAPON_SPECS) {
+      this.weaponId = hp.weapon;
+      this.customSwordsmithId = undefined;
+      this.customWeaponOverride = false;
+      this.equipPlayerWeapon(this.weaponId, undefined, false);
+    }
+    this.rebuildPlayerArmAndAvatar();
+    this.accentGestureUiForHero();
+    this.hud.renderHeroVoiceSelectors(this.avatarHeroId);
+    this.hud.syncLoadoutState(this.weaponId, this.customSwordsmithId, this.avatarHeroId, this.shieldStyle, this.thirdPerson, this.horseId, this.ougiStylePref);
+    this.clearPrimedGestureArt();
+    this.gestureRec.clearTrail();
+    // Fresh general, fresh 绝学: each hero's two arts come off cooldown immediately on switch
+    this.gestureCooldowns[0] = 0;
+    this.gestureCooldowns[1] = 0;
+    this.renderGestureCodex();
+    this.audio.playWarDrum(1, 0.22);
+    this.hud.pushCallout(`【试招】已切换 ${hp.nameZh} · 划锋绝学就绪（[I] 看轨迹）`, '#9be8ff', 1.2);
+  }
+
+  /** Feeds relative pointer/touch deltas from EVERY input path into the recognizer. */
+  private feedBladeGestureDelta(dx: number, dy: number, dt: number, sens: number, explicitActive: boolean): void {
+    if (this.mode !== 'playing' || this.gestureCodexOpen || this.activeGesture) return;
+    const matched = this.gestureRec.feedDelta(dx, dy, dt, this.avatarHeroId, sens, explicitActive);
+    if (matched) this.primeGestureArt(matched);
+  }
+
+  private primeGestureArt(art: GestureArtDef): void {
+    if (this.activeGesture) return;
+    if (this.gestureCooldowns[art.slot] > 0) {
+      if (this.gestureLowBraveryHintCd <= 0) {
+        this.gestureLowBraveryHintCd = 1.1;
+        this.hud.pushCallout(`【${art.nameZh}】尚在收势 (${this.gestureCooldowns[art.slot].toFixed(1)}s)`, '#c9b48a', 0.75);
+      }
+      return;
+    }
+    if (this.bravery < art.braveryCost) {
+      if (this.gestureLowBraveryHintCd <= 0) {
+        this.gestureLowBraveryHintCd = 1.4;
+        this.hud.pushCallout(
+          `【轨迹已成·斗气不足】${art.nameZh} 需 ${art.braveryCost} 斗气（当前 ${Math.floor(this.bravery)}）`,
+          '#ffb072',
+          1.15
+        );
+      }
+      return;
+    }
+    if (this.gesturePrimedArt?.id === art.id) return;
+    this.gesturePrimedArt = art;
+    this.gesturePrimedTimer = 2.6;
+    this.audio.playGestureReady(art.slot);
+    this.gesturePadEl?.classList.add('primed');
+    if (this.gestureRec.autoCastOnMatch) {
+      this.tryReleasePrimedGestureArt();
+      return;
+    }
+    this.hud.pushCallout(
+      this.controlMode === 'mobile'
+        ? `【绝学成势】${art.nameZh} · 松开手指即出招`
+        : `【绝学成势】${art.nameZh} · 松开鼠标即出招`,
+      `#${art.colorHex.toString(16).padStart(6, '0')}`,
+      1.6
+    );
+  }
+
+  private clearPrimedGestureArt(): void {
+    this.gesturePrimedArt = null;
+    this.gesturePrimedTimer = 0;
+    this.gesturePadEl?.classList.remove('primed');
+    this.gestureReleaseEl?.classList.add('hidden');
+  }
+
+  private tryReleasePrimedGestureArt(): void {
+    if (this.mode !== 'playing') return;
+    const art = this.gesturePrimedArt;
+    if (!art) {
+      if (this.activeGesture) return;
+      const arts = getHeroGestureArts(this.avatarHeroId);
+      if (arts) {
+        this.hud.pushCallout('先在画面或右下轨迹盘挥出绝学轨迹（[I] 查看教程）', '#c9b48a', 0.95);
+      }
+      return;
+    }
+    if (this.activeGesture) return;
+    if (this.gestureCooldowns[art.slot] > 0 || this.bravery < art.braveryCost) {
+      this.hud.pushCallout('斗气不足或绝学未冷却完毕', '#ff9c82', 0.8);
+      return;
+    }
+    this.beginGestureArt(art);
+  }
+
+  private beginGestureArt(art: GestureArtDef): void {
+    this.clearPrimedGestureArt();
+    this.gestureRec.clearTrail();
+    this.gestureCooldowns[art.slot] = art.cooldownSec;
+    this.bravery = Math.max(0, this.bravery - art.braveryCost);
+    this.duelTechStats.gestureCasts++;
+    this.playerCommitTimer = Math.max(this.playerCommitTimer, 0.2);
+    this.activeGesture = {
+      art,
+      elapsed: 0,
+      beatsFired: 0,
+      detonated: false,
+      aimSteerX: 0,
+      aimSteerY: 0,
+      anchorPos: this.playerPos.clone(),
+      anchorYaw: this.playerYaw,
+      riftIds: [],
+      riftTickCd: 0,
+    };
+    if (this.fpAuraMesh) {
+      this.fpAuraMesh.visible = true;
+      (this.fpAuraMesh.material as THREE.ShaderMaterial).uniforms.uIntensity.value = 1.55;
+    }
+    this.audio.playDimensionalRift(false, art.pitchScale);
+    this.triggerImpactSlowMo(0.16, 0.24, 0.02);
+    this.fovPunch = 5.0;
+    this.shakeAmp = Math.max(this.shakeAmp, 0.22);
+    this.siegeFx?.inkFx.spawnAfterimageGhost(this.playerPos, this.playerYaw, art.colorHex, 0.34, 1.1);
+    this.siegeFx?.inkFx.spawnParryStarburst(
+      this.tmpVecB.set(this.playerPos.x, this.playerPos.y + 1.25, this.playerPos.z),
+      art.colorHex,
+      1.15,
+      0.26
+    );
+    this.gestureReleaseEl?.classList.remove('hidden');
+    this.gestureReleaseEl?.classList.add('executing');
+    this.hud.pushCallout(
+      art.controlMode === 'camera_only'
+        ? `【${art.nameZh}】兵器锁定 · 自由转视角！`
+        : `【${art.nameZh}】自动连环突刺中 · 可转视角微调枪口`,
+      `#${art.colorHex.toString(16).padStart(6, '0')}`,
+      1.4
+    );
+  }
+
+  private endGestureArt(): void {
+    const g = this.activeGesture;
+    this.activeGesture = null;
+    if (g && g.art.archetype === 'dimensional_rift' && !g.detonated) {
+      this.siegeFx?.inkFx.detonateAllSuspendedRifts(
+        this.tmpVecB.set(this.playerPos.x, this.playerPos.y + 1.3, this.playerPos.z),
+        g.art.colorHex
+      );
+    }
+    if (this.fpAuraMesh) this.fpAuraMesh.visible = false;
+    this.gestureReleaseEl?.classList.add('hidden');
+    this.gestureReleaseEl?.classList.remove('executing');
+    this.gestureReleaseEl?.style.removeProperty('--p');
+  }
+
+  /** Per-frame gesture state machine: cooldowns, priming window, chibi pad painting & art execution. */
+  private updateGestureRuntime(rawDt: number, dt: number): void {
+    this.gestureRec.tick(rawDt);
+    if (this.gestureLowBraveryHintCd > 0) this.gestureLowBraveryHintCd = Math.max(0, this.gestureLowBraveryHintCd - rawDt);
+    for (let i = 0; i < 2; i++) {
+      if (this.gestureCooldowns[i] > 0) this.gestureCooldowns[i] = Math.max(0, this.gestureCooldowns[i] - rawDt);
+    }
+    if (this.gesturePrimedArt && !this.activeGesture) {
+      this.gesturePrimedTimer -= rawDt;
+      if (this.gesturePrimedTimer <= 0) this.clearPrimedGestureArt();
+    }
+    this.paintGesturePad();
+    this.updateGestureReleasePill();
+    this.updateGestureAura(rawDt);
+    if (this.activeGesture) this.stepActiveGestureArt(rawDt, dt);
+
+    // V10.0 Real stamina exhaustion recovery window (`力竭喘息`)
+    if (this.exhaustTimer > 0) {
+      this.exhaustTimer = Math.max(0, this.exhaustTimer - rawDt);
+      if (this.exhaustTimer <= 0) this.hud.pushCallout('【气息已稳】体力恢复 · 可再垫步！', '#9be8ff', 0.8);
+    }
+    const stamFill = document.getElementById('stam-fill');
+    if (stamFill) {
+      const exhausted = this.exhaustTimer > 0 || this.stamina <= 2;
+      if (stamFill.classList.contains('exhausted') !== exhausted) stamFill.classList.toggle('exhausted', exhausted);
+    }
+    if (this.evadePunishTimer > 0) this.evadePunishTimer = Math.max(0, this.evadePunishTimer - rawDt);
+  }
+
+  private paintGesturePad(): void {
+    const c = this.gesturePadCtx;
+    if (!c) return;
+    const trail = this.gestureRec.getTrailNodes();
+    const art = this.gesturePrimedArt ?? this.activeGesture?.art ?? null;
+    const key = `${trail.join(',')}|${Math.round(this.gestureRec.cursorX * 24)}|${Math.round(this.gestureRec.cursorY * 24)}|${art?.id ?? ''}`;
+    if (key === this.gestureLastPaintKey) return;
+    this.gestureLastPaintKey = key;
+
+    const S = 96;
+    const cx = S * 0.5;
+    const cy = S * 0.5;
+    const R = S * 0.34;
+    c.clearRect(0, 0, S, S);
+    const px = (n: number): [number, number] => {
+      const co = NODE_COORDS[n];
+      return [cx + co[0] * R, cy - co[1] * R];
+    };
+
+    // Hairline 3×3 lattice
+    c.strokeStyle = 'rgba(226, 226, 226, 0.14)';
+    c.lineWidth = 1;
+    for (let n = 1; n <= 9; n++) {
+      const [x, y] = px(n);
+      const blocked = this.gestureCooldowns[0] > 0 && this.gestureCooldowns[1] > 0;
+      c.fillStyle = blocked ? 'rgba(255, 160, 120, 0.30)' : 'rgba(236, 236, 236, 0.34)';
+      c.beginPath();
+      c.arc(x, y, 2.1, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    const accent = art ? `#${art.colorHex.toString(16).padStart(6, '0')}` : '#7fdcff';
+
+    // Ghost preview of the primed pattern (so the player sees what to sweep next!)
+    if (art) {
+      c.strokeStyle = accent;
+      c.globalAlpha = 0.42;
+      c.lineWidth = 1.4;
+      c.setLineDash([3, 3]);
+      c.beginPath();
+      for (let i = 0; i < art.nodes.length; i++) {
+        const [x, y] = px(art.nodes[i]);
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.stroke();
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+    }
+
+    // Live drawn trail
+    if (trail.length > 0) {
+      c.strokeStyle = accent;
+      c.lineWidth = 2.6;
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.beginPath();
+      for (let i = 0; i < trail.length; i++) {
+        const [x, y] = px(trail[i]);
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.stroke();
+      for (const n of trail) {
+        const [x, y] = px(n);
+        c.fillStyle = accent;
+        c.beginPath();
+        c.arc(x, y, 2.8, 0, Math.PI * 2);
+        c.fill();
+      }
+      // Cursor nib
+      const curX = cx + this.gestureRec.cursorX * R;
+      const curY = cy - this.gestureRec.cursorY * R;
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(curX, curY, 2.2, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+
+  private updateGestureReleasePill(): void {
+    const el = this.gestureReleaseEl;
+    if (!el) return;
+    const nameEl = document.getElementById('gr-name');
+    const hintEl = document.getElementById('gr-hint');
+    const barEl = document.getElementById('gr-bar');
+    const dotEl = document.getElementById('gr-dot');
+    if (this.activeGesture) {
+      const g = this.activeGesture;
+      const p = THREE.MathUtils.clamp(g.elapsed / Math.max(0.2, g.art.durationSec), 0, 1);
+      if (barEl) barEl.style.width = `${(100 - p * 100).toFixed(1)}%`;
+      if (nameEl) nameEl.textContent = g.art.nameZh;
+      if (hintEl) hintEl.textContent = g.art.controlMode === 'camera_only' ? '次元斩 · 仅可转视角' : '疾刺中 · 可微调枪口';
+      if (dotEl) dotEl.style.background = `#${g.art.colorHex.toString(16).padStart(6, '0')}`;
+      return;
+    }
+    const art = this.gesturePrimedArt;
+    if (!art) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden', 'executing');
+    const p = THREE.MathUtils.clamp(this.gesturePrimedTimer / 2.6, 0, 1);
+    if (barEl) barEl.style.width = `${(p * 100).toFixed(1)}%`;
+    if (nameEl) nameEl.textContent = art.nameZh;
+    if (hintEl) hintEl.textContent = this.controlMode === 'mobile' ? '点按释放 · 斗气 ' + art.braveryCost : '[Y] 或点按释放 · 斗气 ' + art.braveryCost;
+    if (dotEl) dotEl.style.background = `#${art.colorHex.toString(16).padStart(6, '0')}`;
+  }
+
+  private updateGestureAura(rawDt: number): void {
+    const mesh = this.fpAuraMesh;
+    const mat = this.fpAuraMat;
+    if (!mesh || !mat) return;
+    const active = Boolean(this.activeGesture);
+    const primed = Boolean(this.gesturePrimedArt);
+    const wantVisible = active || primed;
+    if (mesh.visible !== wantVisible) mesh.visible = wantVisible;
+    if (!wantVisible) return;
+    const lean = this.gfxSettings.preset === 'mobile' || this.gfxSettings.preset === 'low';
+    const target = (active ? 1.05 : 0.62) * (lean ? 0.6 : 1.0);
+    const cur = mat.uniforms.uIntensity.value as number;
+    mat.uniforms.uIntensity.value = THREE.MathUtils.lerp(cur, target, Math.min(1, rawDt * 9));
+    mat.uniforms.uTime.value += rawDt * (active ? 2.4 : 1.1);
+  }
+
+  /** Deterministic damage application of a gesture art beat against named enemy officers. */
+  private applyGestureHeroDamage(art: GestureArtDef, origin: THREE.Vector3, radius: number, scale: number, isThrust: boolean): number {
+    let hitCount = 0;
+    for (const h of this.foeHeroes) {
+      if (!h.alive || h.daisHoldY !== null) continue;
+      if (h.pos.distanceTo(origin) > radius + 1.7) continue;
+      h.clearHitCooldown();
+      const obs = {
+        pos: this.playerPos,
+        stanceX: 0,
+        stanceY: 0,
+        speed: 13.5,
+        isThrusting: isThrust,
+        isSwingingHorizontal: !isThrust,
+        isMounted: this.isMounted,
+        attackDir: this.pickOpenGuardDir(h),
+        committedArc: 1.05,
+        reversalHeat: 0,
+        isFeintOrEvade: true,
+      };
+      const hitP = new THREE.Vector3(h.pos.x, h.pos.y + (isThrust ? 1.15 : 1.32), h.pos.z);
+      const dirTo = hitP.clone().sub(origin).normalize();
+      const res = h.receiveHit(
+        art.beatHeroDmg * scale,
+        hitP,
+        0.92,
+        obs,
+        false,
+        dirTo
+      );
+      if (res.appliedDamage > 0 || res.parriedByHero) {
+        hitCount++;
+        this.blood.spawnSpray(hitP, dirTo, 14, 4.6);
+        this.siegeFx?.inkFx.spawnSlashBurst(hitP, dirTo.x, dirTo.z, 1.35, art.colorHex, 0.4, 0.26);
+        if (res.brokeFortitude) {
+          this.hud.pushCallout(`【绝学破防】${h.profile.nameZh} 外功崩碎 · 处决良机！`, '#6ef5b0', 1.2);
+          this.riposteBonusTimer = Math.max(this.riposteBonusTimer, 1.3);
+        }
+        if (res.killed) {
+          this.audio.playBoneCleave(true);
+          this.siegeFx?.spawnDismemberBurst(hitP.x, hitP.y, hitP.z, dirTo.x, dirTo.z, 'decap');
+          this.dismemberCount++;
+          this.hud.pushCallout(`【绝学斩将】${h.profile.nameZh} 陨落！`, '#ffe48a', 2.2);
+        }
+        h.applyPostureDamage(art.beatFortDmg * scale * 0.55);
+      }
+    }
+    return hitCount;
+  }
+
+  private pickOpenGuardDir(h: HeroController): GuardDir {
+    const dirs: GuardDir[] = ['high', 'low', 'left', 'right'];
+    const open = dirs.filter((d) => d !== h.guardDir);
+    return open[Math.floor(Math.random() * open.length)] ?? 'high';
+  }
+
+  private gestureCorridorDir(): { fx: number; fz: number; fwd: THREE.Vector3 } {
+    const g = this.activeGesture;
+    const yaw = this.playerYaw + (g ? g.aimSteerX * 0.5 : 0);
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    return { fx, fz, fwd: this.tmpFwd.set(fx, 0, fz) };
+  }
+
+  private stepActiveGestureArt(rawDt: number, _dt: number): void {
+    const g = this.activeGesture;
+    if (!g) return;
+    const art = g.art;
+    g.elapsed += rawDt;
+    const dur = Math.max(0.3, art.durationSec);
+    const detWindow = Math.max(0, dur - art.detonateDelaySec);
+    const totalBeats = Math.max(1, art.beatCount);
+    const frac = THREE.MathUtils.clamp(g.elapsed / (art.archetype === 'dimensional_rift' ? detWindow : dur), 0, 1);
+    const wantBeats = Math.min(totalBeats, Math.floor(frac * totalBeats + 0.0001));
+    let fired = 0;
+    while (g.beatsFired < wantBeats && fired < 3) {
+      this.fireGestureBeat(g, g.beatsFired);
+      g.beatsFired++;
+      fired++;
+    }
+
+    // Vergil-style suspended rift ticking damage while the slashes hang in mid-air
+    if (art.archetype === 'dimensional_rift') {
+      g.riftTickCd = Math.max(0, g.riftTickCd - rawDt);
+      if (!g.detonated && g.riftTickCd <= 0 && g.riftIds.length > 0) {
+        g.riftTickCd = 0.16;
+        const center = this.tmpVecB.set(this.playerPos.x, this.playerPos.y + 1.1, this.playerPos.z);
+        this.army?.applyHeroCleave('ally', center, art.radiusM + 1.2, art.beatSoldierDmg * 0.55);
+        this.applyGestureHeroDamage(art, center, art.radiusM, 0.6, false);
+        this.gestureCorridorDir();
+        this.blood.spawnSpray(
+          center,
+          new THREE.Vector3((Math.random() - 0.5) * 0.7, 0.55, (Math.random() - 0.5) * 0.7),
+          6,
+          4.2
+        );
+      }
+      // Pre-detonation tension: kick the camera + audio, then shatter EVERY rift at once.
+      if (!g.detonated && g.elapsed >= detWindow) {
+        g.detonated = true;
+        this.audio.playDimensionalRift(true, art.pitchScale);
+        this.triggerImpactSlowMo(0.42, 0.075, 0.03);
+        this.fovPunch = 8.5;
+        this.shakeAmp = Math.max(this.shakeAmp, 0.62);
+        const center = this.tmpVecB.set(this.playerPos.x, this.playerPos.y + 1.15, this.playerPos.z);
+        const n = this.siegeFx?.inkFx.detonateAllSuspendedRifts(center, art.colorHex) ?? 0;
+        this.army?.applyHeroCleave('ally', center, art.radiusM + 2.0, art.finaleSoldierDmg);
+        this.army?.launchSoldiersInRadius('foe', center, art.radiusM + 2.4, art.finaleSoldierDmg * 0.5, 0, 9.5, true);
+        this.applyGestureHeroDamage(art, center, art.radiusM + 1.4, 3.4, false);
+        this.blood.spawnSpray(center, new THREE.Vector3(0, 0.8, 0), 42, 6.2);
+        this.fx.spawnSteelSparks(center, new THREE.Vector3(0, 1, 0), 26, 1.3);
+        // V10.1 readability: one clean ground wave + starburst instead of stacking a full slam per rift
+        this.siegeFx?.inkFx.spawnSlamShockwave(center, Math.min(6.4, art.radiusM + 1.0), art.colorHex, 0.5);
+        this.siegeFx?.inkFx.spawnParryStarburst(center, art.colorHex, 1.5, 0.3);
+        this.hud.pushCallout(`【${art.nameZh}】${n} 道次元斩齐爆！`, `#${art.colorHex.toString(16).padStart(6, '0')}`, 1.8);
+      }
+    }
+
+    if (g.elapsed >= dur) {
+      // Finale for the auto-combo archetypes
+      if (art.archetype !== 'dimensional_rift') {
+        const { fx, fz } = this.gestureCorridorDir();
+        const center = this.tmpVecB.set(this.playerPos.x + fx * 2.4, this.playerPos.y + 1.0, this.playerPos.z + fz * 2.4);
+        this.audio.playDimensionalRift(true, art.pitchScale);
+        this.triggerImpactSlowMo(0.3, 0.12, 0.028);
+        this.fovPunch = 7.0;
+        this.shakeAmp = Math.max(this.shakeAmp, 0.5);
+        this.army?.applyHeroCleave('ally', center, art.radiusM + 1.5, art.finaleSoldierDmg);
+        this.army?.launchSoldiersInRadius('foe', center, art.radiusM + 2.0, art.finaleSoldierDmg * 0.6, 0, 8.5, true);
+        this.applyGestureHeroDamage(art, center, art.radiusM + 1.0, 3.0, art.archetype === 'rapid_thrust');
+        this.siegeFx?.spawnSlamRing(center, art.radiusM + 1.2, art.colorHex);
+        this.siegeFx?.inkFx.spawnSlashBurst(center, fx, fz, 3.2, art.colorHex, 0.6, 0.4);
+        this.blood.spawnSpray(center, new THREE.Vector3(fx, 0.55, fz), 34, 5.8);
+      }
+      this.endGestureArt();
+    }
+  }
+
+  private fireGestureBeat(g: NonNullable<ThreeKingdomsGame['activeGesture']>, beatIdx: number): void {
+    const art = g.art;
+    const { fx, fz } = this.gestureCorridorDir();
+    const pitchLift = (this.playerPitch + g.aimSteerY) * 0.55;
+    const eyeY = this.playerPos.y + 1.28;
+
+    if (art.archetype === 'rapid_thrust') {
+      const origin = this.tmpVecA.set(
+        this.playerPos.x + fx * 0.55,
+        eyeY + pitchLift * 0.35,
+        this.playerPos.z + fz * 0.55
+      );
+      const withCollar = beatIdx % 5 === 1;
+      // V10.1 Readability: additive cones stack additively, so 34 overlapping pulses blew the frame out to
+      // pure white. Damage still lands on EVERY beat; the visible lance pulse fires on alternate beats.
+      // V10.3 Readability: on phone the first-person lance pulse sat half a metre from the camera and, at
+      // ~20 spawns per second, filled the whole frame with additive white. It now fires on every 3rd beat
+      // at 55% reach there (damage still lands on EVERY beat), so the flurry reads as blue spear strikes
+      // instead of a wall of glare.
+      const leanFx = this.gfxSettings.preset === 'mobile' || this.gfxSettings.preset === 'low';
+      if (leanFx ? beatIdx % 3 === 0 : beatIdx % 2 === 0) {
+        this.siegeFx?.inkFx.spawnRapidThrustPulse(
+          origin,
+          fx,
+          pitchLift * 0.45,
+          fz,
+          art.colorHex,
+          art.reachM * (leanFx ? 0.55 : 0.72),
+          withCollar
+        );
+      }
+      const res = this.army?.strikeSoldiersInCorridor(
+        origin,
+        fx,
+        fz,
+        art.reachM,
+        0.92,
+        art.beatSoldierDmg,
+        art.bloodMult,
+        2.2,
+        3
+      );
+      if (res && (res.hits > 0 || res.kills > 0)) {
+        this.fpWeapon?.registerBloodHit(0.3, { hitFrac: 0.86, isThrust: true, isKill: res.kills > 0 });
+        this.playerAvatarRig?.weapon.registerBloodHit(0.3, { hitFrac: 0.86, isThrust: true, isKill: res.kills > 0 });
+        if (this.blade) this.blade.bloodCoat = this.fpWeapon?.bloodCtrl.getCoatingLevel() ?? 0.4;
+        if (res.kills > 0) this.registerComboAndMerit(res.kills, res.kills * 9);
+      }
+      const gOrigin = this.tmpVecB.set(origin.x + fx * art.reachM * 0.65, origin.y, origin.z + fz * art.reachM * 0.65);
+      this.applyGestureHeroDamage(art, gOrigin, 1.9, 1.0, true);
+      this.audio.playRapidThrustTick(art.pitchScale, beatIdx);
+      // Slight forward lunge & camera micro-kick for machine-gun impact
+      this.playerVel.addScaledVector(this.tmpFwd, art.lungeSpeed * 0.42);
+      this.fovPunch = Math.max(this.fovPunch, 2.6);
+      if (beatIdx % 7 === 0) {
+        this.shakeAmp = Math.max(this.shakeAmp, 0.16);
+        this.blood.spawnSpray(gOrigin, new THREE.Vector3(fx, 0.35, fz), 12, 5.4);
+        this.fx.spawnSteelSparks(gOrigin, new THREE.Vector3(0, 0.6, 0), 6, 0.75);
+      }
+    } else {
+      // `flurry_cleave` & `dimensional_rift` — sweeping arc choreography
+      const spin = (beatIdx / Math.max(1, art.beatCount)) * Math.PI * 2 * (art.archetype === 'dimensional_rift' ? 1.0 : 1.25);
+      const side = Math.cos(spin);
+      const reach = art.reachM * (0.86 + Math.abs(side) * 0.2);
+      const swingAng = this.playerYaw + Math.PI * 0.5 + Math.sin(spin) * 0.85;
+      const sx = -Math.sin(swingAng);
+      const sz = -Math.cos(swingAng);
+      const center = this.tmpVecA.set(
+        this.playerPos.x + sx * reach * 0.55,
+        this.playerPos.y + 1.05 + Math.sin(spin * 1.7) * 0.34,
+        this.playerPos.z + sz * reach * 0.55
+      );
+
+      if (art.archetype === 'dimensional_rift') {
+        const layout = art.riftLayout ?? 'vergil_sphere';
+        const tr = computeRiftBeatTransform(layout, beatIdx, art.beatCount, this.playerYaw, center.x, center.y, center.z);
+        const id = this.siegeFx?.inkFx.spawnSuspendedRiftSlash(
+          this.tmpVecB.set(tr.x, tr.y, tr.z),
+          tr.yaw,
+          tr.pitch,
+          tr.roll,
+          tr.radius,
+          art.colorHex,
+          Math.max(0.5, art.durationSec - g.elapsed + 0.15)
+        );
+        if (typeof id === 'number') g.riftIds.push(id);
+        // Each stroke also cuts along the slash plane it just carved
+        this.army?.strikeSoldiersInCorridor(center, sx, sz, reach, 1.35, art.beatSoldierDmg, art.bloodMult, 1.6, 2);
+        this.applyGestureHeroDamage(art, center, reach * 0.85, 0.85, false);
+        this.audio.playRapidThrustTick(art.pitchScale * 1.12, beatIdx);
+        this.fovPunch = Math.max(this.fovPunch, 1.8);
+      } else {
+        this.siegeFx?.inkFx.spawnSlashBurst(center, sx, sz, 2.1, art.colorHex, side * 0.9, 0.3);
+        this.army?.applyHeroCleave('ally', center, art.radiusM + 0.6, art.beatSoldierDmg);
+        this.applyGestureHeroDamage(art, center, art.radiusM, 1.0, false);
+        this.audio.playRapidThrustTick(art.pitchScale * 0.92, beatIdx);
+        if (beatIdx % 2 === 0) {
+          this.blood.spawnSpray(center, new THREE.Vector3(sx, 0.4, sz), 12, 4.8);
+          this.shakeAmp = Math.max(this.shakeAmp, 0.14);
+          this.fovPunch = Math.max(this.fovPunch, 2.2);
+        }
+      }
+      stampGrassSlashMow(center.x, center.z, art.radiusM * 0.85, 0.8, sx, sz);
+    }
+  }
+
+  /** Clean deterministic QA inspection hook (enabled only in dev builds or with explicit ?qa=1 URL flag) */
   private exposeQAHook(): void {
+    const allowQa =
+      import.meta.env.DEV ||
+      (typeof window !== 'undefined' && /[?&]qa=1(?:&|$)/.test(window.location.search));
+    if (!allowQa) return;
     (window as unknown as Record<string, unknown>).__TK_QA__ = {
       setBattle: (id: BattleId) => {
         this.battleId = id;
@@ -8913,6 +10279,129 @@ class ThreeKingdomsGame {
           ),
           weatherStyle: this.weather?.getStyle() ?? null,
           musicEnabled: this.audio.isMusicEnabled(),
+        };
+      },
+      // ═══ V10.0 划锋搓招 · 绝学轨迹 Quest-Assurance (QA) Hooks ═══
+      getGestureInfo: () => {
+        const arts = getHeroGestureArts(this.avatarHeroId);
+        return {
+          avatarHeroId: this.avatarHeroId,
+          arts: arts
+            ? arts.map((a) => ({
+                id: a.id,
+                slot: a.slot,
+                nameZh: a.nameZh,
+                nodes: [...a.nodes],
+                patternLabelZh: a.patternLabelZh,
+                controlMode: a.controlMode,
+                archetype: a.archetype,
+                braveryCost: a.braveryCost,
+                cooldownSec: a.cooldownSec,
+                colorHex: a.colorHex,
+              }))
+            : [],
+          primed: this.gesturePrimedArt?.id ?? null,
+          active: this.activeGesture?.art.id ?? null,
+          cooldowns: [...this.gestureCooldowns],
+          trail: this.gestureRec.getTrailNodes(),
+          cursor: [Number(this.gestureRec.cursorX.toFixed(3)), Number(this.gestureRec.cursorY.toFixed(3))],
+          padVisible: this.gesturePadVisible,
+          codexOpen: this.gestureCodexOpen,
+          autoCast: this.gestureRec.autoCastOnMatch,
+          bravery: this.bravery,
+          activatedRifts: this.activeGesture?.riftIds.length ?? 0,
+        };
+      },
+      injectGestureNodes: (nodes: number[]) => {
+        this.gestureRec.clearTrail();
+        let matched: string | null = null;
+        for (const n of nodes) {
+          const m = this.gestureRec.injectNode(n, this.avatarHeroId);
+          if (m) {
+            matched = m.id;
+            this.primeGestureArt(m);
+          }
+        }
+        const art = this.gesturePrimedArt;
+        return {
+          ok: Boolean(matched),
+          matched,
+          primed: art?.id ?? null,
+          primedName: art?.nameZh ?? null,
+          needsRelease: Boolean(art) && !this.gestureRec.autoCastOnMatch,
+          bravery: Math.round(this.bravery),
+        };
+      },
+      injectGestureFeed: (dx: number, dy: number, steps = 6) => {
+        this.gestureRec.clearTrail();
+        let matched: string | null = null;
+        for (let i = 0; i < steps; i++) {
+          const m = this.gestureRec.feedDelta(dx, dy, 1 / 60, this.avatarHeroId, 1.0, true);
+          if (m) {
+            matched = m.id;
+            this.primeGestureArt(m);
+          }
+        }
+        return { ok: Boolean(matched), matched, primed: this.gesturePrimedArt?.id ?? null };
+      },
+      releaseGesture: () => {
+        this.tryReleasePrimedGestureArt();
+        return { active: this.activeGesture?.art.id ?? null, primed: this.gesturePrimedArt?.id ?? null };
+      },
+      castGestureDirect: (slot: 0 | 1) => {
+        const arts = getHeroGestureArts(this.avatarHeroId);
+        if (!arts) return { ok: false, reason: 'hero_has_no_arts' };
+        this.bravery = Math.max(this.bravery, arts[slot].braveryCost);
+        this.gestureCooldowns[slot] = 0;
+        this.beginGestureArt(arts[slot]);
+        return { ok: true, art: arts[slot].id, controlMode: arts[slot].controlMode };
+      },
+      stepGesture: (seconds: number, step = 1 / 60) => {
+        const n = Math.max(1, Math.ceil(seconds / step));
+        for (let i = 0; i < n; i++) {
+          if (this.activeGesture) this.stepActiveGestureArt(step, step);
+        }
+        return {
+          active: this.activeGesture?.art.id ?? null,
+          elapsed: Number((this.activeGesture?.elapsed ?? 0).toFixed(2)),
+          beats: this.activeGesture?.beatsFired ?? 0,
+          rifts: this.activeGesture?.riftIds.length ?? 0,
+          detonated: this.activeGesture?.detonated ?? null,
+        };
+      },
+      setGestureCodex: (open: boolean) => {
+        this.setGestureCodexOpen(open);
+        return { open: this.gestureCodexOpen, cards: document.querySelectorAll('#gc-cards .gc-card').length };
+      },
+      switchGestureHero: (heroId: string) => {
+        this.applyGestureHeroSwitch(heroId);
+        return { avatarHeroId: this.avatarHeroId, arts: getHeroGestureArts(this.avatarHeroId)?.map((a) => a.id) ?? [] };
+      },
+      getDuelTechStats: () => ({
+        ...this.duelTechStats,
+        stamina: Math.round(this.stamina),
+        exhaustTimer: Number(this.exhaustTimer.toFixed(2)),
+        evadePunish: Number(this.evadePunishTimer.toFixed(2)),
+        committedArc: Number((this.blade?.committedArc ?? 0).toFixed(3)),
+        reversalHeat: Number((this.blade?.reversalHeat ?? 0).toFixed(3)),
+        edgeAlignment: Number((this.blade?.edgeAlignment ?? 0).toFixed(3)),
+        gestureCastsIncludingTest: this.duelTechStats.gestureCasts,
+      }),
+      getGuardState: () => {
+        const t = this.getActiveLockTarget();
+        return t
+          ? { id: t.profile.id, state: t.state, guardDir: t.guardDir, fortitude: Math.round(t.fortitude), hp: Math.round(t.hp) }
+          : null;
+      },
+      getArmyMorale: () => {
+        const a = this.army;
+        if (!a) return null;
+        const list = a.getAllySquads();
+        const c = a.getCounts();
+        return {
+          counts: c,
+          squads: list.map((s) => ({ index: s.indexInSide, morale: Math.round(s.morale), order: s.order, formation: s.formation, type: s.type })),
+          foeRatio: c.foeInit > 0 ? Number((c.foeAlive / c.foeInit).toFixed(3)) : 0,
         };
       },
       getMetaProfile: () => ({
