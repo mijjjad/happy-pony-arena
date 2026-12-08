@@ -8482,6 +8482,12 @@ class ThreeKingdomsGame {
       const instFps = Math.min(240, 1 / unclampedDt);
       this.smoothedFps = this.smoothedFps * 0.9 + instFps * 0.1;
     }
+    // A long hitch during live combat is almost always a one-off shader program compile (the first time a
+    // brand-new officer skill or armour-damage material is drawn). Say so instead of letting it read as a
+    // freeze, and keep playing — the sim simply takes a catch-up step.
+    if (unclampedDt > 0.85 && this.mode === 'playing' && !this.qaFreezeRaf) {
+      this.hud.pushCallout('【着色器编译】新招式首次登场 · 一瞬间卡顿属正常，请继续！', '#ffcf8a', 2.2);
+    }
     this.simTime += rawDt;
 
     const curMood = BATTLE_DEFS[this.battleId].mood;

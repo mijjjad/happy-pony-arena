@@ -964,7 +964,10 @@ export class ArmySystem {
       const effBlockChance = Math.max(0.05, rawBlockChance * (1 - shieldCrush));
       const blocked = def.hasShield && !flank.isFlank && Math.random() < effBlockChance;
       const effArmor = def.armor * (1 - armorPiercing * 0.74);
-      let dmg = baseDamage * (1 - effArmor) * flank.dmgMult * (flank.isFlank ? flankBonusMult : 1.0);
+      // V10.4 「打小兵像打棉花」: rank-and-file infantry must actually die to a committed cleave.
+      // A 1.45x cut multiplier means light troops fall to one solid swing, braced shieldwall troops to two,
+      // and the heavy vanguard to three — decisive without inflating the per-soldier HP pool.
+      let dmg = baseDamage * 1.45 * (1 - effArmor) * flank.dmgMult * (flank.isFlank ? flankBonusMult : 1.0);
       if (sq.formation === 'shieldwall' && !flank.isFlank) dmg *= Math.min(0.95, 0.66 + shieldCrush * 0.28);
       if (blocked) dmg *= 0.32;
       if (sq.markedTimer > 0) dmg *= 1.30;
