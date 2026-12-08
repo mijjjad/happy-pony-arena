@@ -6488,10 +6488,12 @@ class ThreeKingdomsGame {
     const isThrustStrike = b.thrustPos > 0.34 || b.thrustVel > 1.8;
     // v8.5: Only true wild reverse/sideway slaps count as flat-slap (< 0.38) now that +Z edge aligns crisply!
     const isFlatSlap = !isThrustStrike && b.edgeAlignment < 0.38 && wCat !== 'spear' && wAudioClass !== 'heavy_blunt' && tipSpeed >= 3.2;
-    // V10.0 Anti-wiggle `身法`: a rapid tiny-reversal flail has almost NO committed arc -> it lands as a dull
-    // flat scrape (`0.28×`) and costs posture, instead of lawn-mowing through the enemy line!
+    // V10.0 Anti-wiggle `身法`, V10.4 retuned: the penalty is now reserved for *genuinely* micro strokes.
+    // Real alternating left/right cleaves also reverse direction, and the old thresholds (0.28 arc / 0.85 heat)
+    // classified those legitimate combos as "抖刀" — every hit landed for 0.28× and felt like no damage at all.
+    const isMicroStroke = b.committedArc < 0.17;
     const isWiggleScrape =
-      !isThrustStrike && !isFlatSlap && b.committedArc < 0.28 && b.reversalHeat > 0.85 && tipSpeed >= 3.6;
+      !isThrustStrike && !isFlatSlap && isMicroStroke && b.reversalHeat > 1.6 && tipSpeed >= 3.6;
     if (isWiggleScrape && this.wiggleHintCd <= 0) {
       this.wiggleHintCd = 2.6;
       this.hud.pushCallout('【乱挥无力】小幅度来回抖刀难破甲 —— 划出完整弧线！', '#ffb27a', 1.15);

@@ -1394,8 +1394,15 @@ export class HeroController {
         return { appliedDamage: 0, parriedByHero: true, brokeZone: null, killed: false, brokeFortitude: false, parryReason: 'wiggle' };
       }
 
-      // 2) Striking straight into the officer's visible guarded quadrant is deterministically parried!
-      if (hitGuardedSide && (!isMusouCasual || Math.random() < 0.52)) {
+      // 2) Striking into the officer's visible guarded quadrant is parried — but no longer for free forever:
+      //    a fully committed heavy blow (long committed arc) smashes through the brace, and even a normal
+      //    guard only deflects part of the time, so the fight can actually be pushed forward.
+      const smashThrough = committedArc >= 0.85 && (playerObs?.speed ?? 0) >= 11.5;
+      const guardRoll = smashThrough ? Math.random() < 0.30 : Math.random() < 0.62;
+      if (hitGuardedSide && !isMusouCasual && !guardRoll) {
+        // partially braced: eat a share of the damage instead of a clean parry
+        isOpenGateHit = true;
+      } else if (hitGuardedSide && (!isMusouCasual || Math.random() < 0.52)) {
         this.hitCooldown = 0.25;
         this.state = 'parry_riposte';
         this.stateTimer = 0.38;
