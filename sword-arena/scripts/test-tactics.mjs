@@ -209,20 +209,20 @@ for (const cid of gyClipIds) {
   assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1200, `Missing/empty guanyu clip: ${fp}`);
 }
 const nhSrc = fs.readFileSync(path.resolve('src/audio/newHeroVoicePacks.ts'), 'utf8');
-const nhMatches = [...nhSrc.matchAll(/\bmk\('([a-z0-9_]+)',\s*'[^']+',\s*'(lubu|zhangfei|zhangliao)'/g)];
-const nhCounts = { lubu: 0, zhangfei: 0, zhangliao: 0 };
+const nhMatches = [...nhSrc.matchAll(/\bmk\('([a-z0-9_]+)',\s*'[^']+',\s*'(lubu|zhangfei|zhangliao|machao)'/g)];
+const nhCounts = { lubu: 0, zhangfei: 0, zhangliao: 0, machao: 0 };
 for (const m of nhMatches) {
   const [, cid, pack] = m;
   nhCounts[pack]++;
   const fp = path.resolve('public/voice', pack, `${cid}.mp3`);
   assert.ok(fs.existsSync(fp) && fs.statSync(fp).size > 1200, `Missing/empty ${pack} clip: ${fp}`);
 }
-assert.ok(nhCounts.lubu >= 70 && nhCounts.zhangfei >= 50 && nhCounts.zhangliao >= 70, `Unexpected new pack counts: ${JSON.stringify(nhCounts)}`);
-const grandTotal = cbClipIds.size + gyClipIds.size + nhCounts.lubu + nhCounts.zhangfei + nhCounts.zhangliao;
+assert.ok(nhCounts.lubu >= 70 && nhCounts.zhangfei >= 50 && nhCounts.zhangliao >= 70 && nhCounts.machao >= 40, `Unexpected new pack counts: ${JSON.stringify(nhCounts)}`);
+const grandTotal = cbClipIds.size + gyClipIds.size + nhCounts.lubu + nhCounts.zhangfei + nhCounts.zhangliao + nhCounts.machao;
 console.log(
   `✓ All ${cbClipIds.size} Changban (赵云/夏侯惇/许褚) + ${gyClipIds.size} Guan Yu (关羽) + ` +
-    `${nhCounts.lubu} Lu Bu (吕布) + ${nhCounts.zhangfei} Zhang Fei (张飞) + ${nhCounts.zhangliao} Zhang Liao (张辽) = ` +
-    `${grandTotal} spatial voice clips verified!`
+    `${nhCounts.lubu} Lu Bu (吕布) + ${nhCounts.zhangfei} Zhang Fei (张飞) + ${nhCounts.zhangliao} Zhang Liao (张辽) + ` +
+    `${nhCounts.machao} Ma Chao (马超) = ${grandTotal} spatial voice clips verified!`
 );
 
 console.log('\nPASS: All Three Kingdoms tactical, AI, and catalog integrity checks succeeded!');

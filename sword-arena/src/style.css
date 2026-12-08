@@ -2345,6 +2345,7 @@ body.has-boss-bar #hud-obj-compass { display: none !important; }
 .voice-subtitle.spk-lubu .vs-spk { color: #ff6b4a; text-shadow: 0 0 10px rgba(255, 62, 34, 0.68); }
 .voice-subtitle.spk-zhangfei .vs-spk { color: #ffc15e; text-shadow: 0 0 9px rgba(228, 138, 32, 0.58); }
 .voice-subtitle.spk-zhangliao .vs-spk { color: #7ecbff; text-shadow: 0 0 9px rgba(68, 152, 232, 0.58); }
+.voice-subtitle.spk-machao .vs-spk { color: #d7e9ff; text-shadow: 0 0 9px rgba(170, 210, 255, 0.65); }
 
 /* v8.5 C1/D1/D2 Meta Hub (Tempering Forge, Endless/Duel Arena, War Chronicle) & Grade Badge */
 .mode-wave-badge {

@@ -9136,7 +9136,7 @@ class ThreeKingdomsGame {
       ).join('');
       const heroIds = Object.keys(HERO_PROFILES) as HeroId[];
       const voicedTag = (id: string) =>
-        ['zhaoyun', 'guanyu', 'xiahoudun', 'xuchu', 'lubu', 'zhangfei', 'zhangliao'].includes(id) ? ' [有声]' : '';
+        ['zhaoyun', 'guanyu', 'xiahoudun', 'xuchu', 'lubu', 'zhangfei', 'zhangliao', 'machao'].includes(id) ? ' [有声]' : '';
       const heroOpts = heroIds
         .map(
           (id) =>

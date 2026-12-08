@@ -549,6 +549,7 @@ export class ThreeKingdomsHUD {
       'lubu',
       'zhangfei',
       'zhangliao',
+      'machao',
       'xiahoudun',
       'xuchu',
     ];
@@ -1232,6 +1233,7 @@ export class ThreeKingdomsHUD {
     box.classList.toggle('spk-lubu', speaker === '吕布' || opts?.speakerHeroId === 'lubu');
     box.classList.toggle('spk-zhangfei', speaker === '张飞' || opts?.speakerHeroId === 'zhangfei');
     box.classList.toggle('spk-zhangliao', speaker === '张辽' || opts?.speakerHeroId === 'zhangliao');
+    box.classList.toggle('spk-machao', speaker === '马超' || opts?.speakerHeroId === 'machao');
     box.textContent = '';
     const roleTag = document.createElement('span');
     roleTag.className = `vs-role ${isPlayer ? 'role-self' : isFoe ? 'role-foe' : 'role-ally'}`;
