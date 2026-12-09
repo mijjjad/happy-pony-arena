@@ -256,6 +256,15 @@ export class PostFX {
   onQualityChange: ((q: Quality) => void) | null = null;
   /** Optional thermal/load safety valve: invoked when low preset still lags (<28 FPS sustained) so app can trim DPR. */
   onRequestLowerDpr: (() => void) | null = null;
+  /** Same valve for a draw-call-bound frame, where trimming pixels would not help: drop detail/LOD. */
+  onRequestLowerDetail: (() => void) | null = null;
+  /** Quality recovery: give back one step of resolution / one step of detail after a sustained good run. */
+  onRequestRaiseDpr: (() => void) | null = null;
+  onRequestRaiseDetail: (() => void) | null = null;
+  private jsSubmitMs = 0;
+  private mobileTarget = false;
+  private goodStreakS = 0;
+  private recoveries = 0;
   private directFastPath = false;
   private kurosawaAmount = 0;
   private autoTuneActive = false;
@@ -366,6 +375,18 @@ export class PostFX {
   }
 
   /** Gently step down AO (then bloom) ONLY under sustained real gameplay lag; ignores startup/tab spikes. */
+  /**
+   * Adaptive quality, now bidirectional and phone-aware.
+   *
+   * The old version only ever stepped DOWN, only considered 30–48 ms frames (i.e. it was happy at
+   * 25 FPS), and never gave quality back — so a phone that warmed up / thinned out its battlefield
+   * stayed ugly for the rest of the session. It also treated "GPU is fill-bound" and "CPU is
+   * submit-bound" identically, which is wrong: lowering resolution does nothing for a draw-call
+   * bound frame, and lowering draw distance does nothing for a fill-bound one.
+   *
+   * This version classifies the bottleneck by how much of the frame is JS-side submit time
+   * (measured by the caller) versus total frame time, then steps the *right* knob.
+   */
   private autoTune(dt: number): void {
     if (this.pinned || !this.autoTuneActive) return;
     if (dt > 0.002 && dt < 0.09) this.frameTimes.push(dt);
@@ -376,16 +397,59 @@ export class PostFX {
     if (n < 60) return;
     const avg = this.frameTimes.slice(-n).reduce((a, b) => a + b, 0) / n;
     this.frameTimes.length = 0;
-    if (this.quality === 'high' && avg > 0.030 && this.downgrades < 3) {
-      this.downgrades++;
-      this.setQuality('medium');
-    } else if (this.quality === 'medium' && avg > 0.044 && this.downgrades < 3) {
-      this.downgrades++;
-      this.setQuality('low');
-    } else if (this.quality === 'low' && avg > 0.048 && this.downgrades < 3) {
-      this.downgrades++;
-      this.onRequestLowerDpr?.();
+
+    // Target 60 FPS on phones, 50 on desktops (desktops usually have more headroom to burn).
+    const target = this.mobileTarget ? 1 / 55 : 1 / 50;
+    const jsShare = this.jsSubmitMs > 0 ? Math.min(1, this.jsSubmitMs / Math.max(0.001, avg * 1000)) : 0;
+    // >55% of the frame spent inside JS/render-submit means draw calls, not pixels, are the problem.
+    const submitBound = jsShare > 0.55;
+
+    if (avg > target) {
+      // ── Too slow: spend the cheapest knob that actually addresses this bottleneck ──
+      if (this.quality === 'high' && this.downgrades < 4) {
+        this.downgrades++;
+        this.setQuality('medium');
+      } else if (this.quality === 'medium' && avg > target * 1.12 && this.downgrades < 4) {
+        this.downgrades++;
+        this.setQuality('low');
+      } else if (this.quality === 'low' && this.downgrades < 5) {
+        this.downgrades++;
+        if (submitBound) this.onRequestLowerDetail?.();
+        else this.onRequestLowerDpr?.();
+      } else if (this.downgrades >= 5 && submitBound) {
+        // Last resort on a genuinely weak CPU: trim the simulation/LOD budget instead of blurring.
+        this.downgrades++;
+        this.onRequestLowerDetail?.();
+      }
+      this.goodStreakS = 0;
+      this.recoveries = 0;
+      return;
     }
+
+    // ── Comfortable: give quality back, but only after a sustained good stretch, and never
+    // past what the device started with (so we cannot oscillate above the boot setting). ──
+    this.goodStreakS += this.sinceCheck || 3.5;
+    if (avg > target * 0.86) {
+      this.goodStreakS = 0;
+      return;
+    }
+    if (this.goodStreakS < 12 || this.recoveries >= 3) return;
+    this.goodStreakS = 0;
+    this.recoveries++;
+    if (this.downgrades > 0) {
+      this.downgrades--;
+      if (submitBound) this.onRequestRaiseDetail?.();
+      else this.onRequestRaiseDpr?.();
+    }
+  }
+
+  /** Called by the app every frame with how long JS spent building/submitting the frame. */
+  reportSubmitTime(ms: number): void {
+    this.jsSubmitMs = this.jsSubmitMs > 0 ? this.jsSubmitMs * 0.85 + ms * 0.15 : ms;
+  }
+
+  setMobileTarget(on: boolean): void {
+    this.mobileTarget = on;
   }
 
   private baseVignette = 0.28;

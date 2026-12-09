@@ -13,9 +13,9 @@
 import { NEW_HERO_PACKS, isNewVoicedHero } from './newHeroVoicePacks.ts';
 import type { HeroPackBuckets, NewHeroClipEntry } from './newHeroVoicePacks.ts';
 
-export type VoiceSpeaker = '赵云' | '关羽' | '夏侯惇' | '许褚' | '吕布' | '张飞' | '张辽';
-export type VoicedHeroId = 'zhaoyun' | 'guanyu' | 'xiahoudun' | 'xuchu' | 'lubu' | 'zhangfei' | 'zhangliao';
-export type VoicePackFolder = 'changban' | 'guanyu' | 'lubu' | 'zhangfei' | 'zhangliao';
+export type VoiceSpeaker = '赵云' | '关羽' | '夏侯惇' | '许褚' | '吕布' | '张飞' | '张辽' | '马超';
+export type VoicedHeroId = 'zhaoyun' | 'guanyu' | 'xiahoudun' | 'xuchu' | 'lubu' | 'zhangfei' | 'zhangliao' | 'machao';
+export type VoicePackFolder = 'changban' | 'guanyu' | 'lubu' | 'zhangfei' | 'zhangliao' | 'machao';
 
 export const VOICED_HERO_IDS: ReadonlySet<string> = new Set<VoicedHeroId>([
   'zhaoyun',
@@ -25,9 +25,10 @@ export const VOICED_HERO_IDS: ReadonlySet<string> = new Set<VoicedHeroId>([
   'lubu',
   'zhangfei',
   'zhangliao',
+  'machao',
 ]);
 
-/** Exact active curated MP3 clip count per voiced general (sum = 425). */
+/** Exact active curated MP3 clip count per voiced general (sum = 475). */
 export const VOICED_HERO_CLIP_COUNTS: Readonly<Record<VoicedHeroId, number>> = {
   guanyu: 68,
   zhaoyun: 58,
@@ -36,6 +37,7 @@ export const VOICED_HERO_CLIP_COUNTS: Readonly<Record<VoicedHeroId, number>> = {
   zhangliao: 79,
   xiahoudun: 47,
   xuchu: 36,
+  machao: 50,
 };
 
 export interface VoiceClipDef {
@@ -538,9 +540,9 @@ export class VoiceDirector {
   }
 
   /** Resolves player's voiced hero identity strictly from their selected character (NEVER from map!). */
-  /** Filters curated Lu Bu / Zhang Fei / Zhang Liao clip pools strictly by battle & hero presence! */
+  /** Filters curated Lu Bu / Zhang Fei / Zhang Liao / Ma Chao clip pools strictly by battle & hero presence! */
   private pickNewHeroClip(
-    hid: 'lubu' | 'zhangfei' | 'zhangliao',
+    hid: 'lubu' | 'zhangfei' | 'zhangliao' | 'machao',
     bucket: keyof HeroPackBuckets,
     ctx: VoiceContext,
     focusHeroId?: string | null
@@ -771,7 +773,7 @@ export class VoiceDirector {
           this.preloadClip(clip, clip.dur < 0.7);
         }
       }
-      for (const hid of ['lubu', 'zhangfei', 'zhangliao'] as const) {
+      for (const hid of ['lubu', 'zhangfei', 'zhangliao', 'machao'] as const) {
         if (present.has(hid)) {
           for (const clip of NEW_HERO_PACKS[hid].intro.slice(0, 2)) {
             this.preloadClip(clip, false);
@@ -1148,7 +1150,7 @@ export class VoiceDirector {
         let introSpeaker: VoicedHeroId | null = pVid;
         if (!introSpeaker) {
           let bestD = 40;
-          for (const hid of ['guanyu', 'zhaoyun', 'zhangfei', 'zhangliao', 'lubu'] as VoicedHeroId[]) {
+          for (const hid of ['guanyu', 'zhaoyun', 'zhangfei', 'zhangliao', 'lubu', 'machao'] as VoicedHeroId[]) {
             if (!ctx.isHeroAlive(hid)) continue;
             const d = ctx.getHeroDist(hid);
             if (d < bestD) {
@@ -1341,7 +1343,7 @@ export class VoiceDirector {
     this.pairDialogueTimer -= dt;
     if (!this.playerOnlyMode && this.pairDialogueTimer <= 0 && this.simTime > 5.5) {
       this.pairDialogueTimer = 7.5 + Math.random() * 4.5;
-      const presentHeroes = (['guanyu', 'zhangfei', 'zhaoyun', 'lubu', 'zhangliao', 'xiahoudun', 'xuchu'] as VoicedHeroId[]).filter(
+      const presentHeroes = (['guanyu', 'zhangfei', 'zhaoyun', 'lubu', 'zhangliao', 'xiahoudun', 'xuchu', 'machao'] as VoicedHeroId[]).filter(
         (hid) => this.isAudible(ctx, hid) && ctx.getHeroDist(hid) < 36
       );
       if (presentHeroes.length >= 2 && this.canFireCategory('pair_dialogue', 1.8, VoicePriority.DIALOGUE)) {
@@ -1389,7 +1391,7 @@ export class VoiceDirector {
 
     // 3d. Proximity first-encounter greeting — STRICTLY requires physical line/side-of-gate presence!
     if (!this.playerOnlyMode && this.simTime > 3.5) {
-      for (const hid of ['lubu', 'zhangliao', 'zhangfei'] as const) {
+      for (const hid of ['lubu', 'zhangliao', 'zhangfei', 'machao'] as const) {
         if (hid === ctx.playerHeroId || !this.isAudible(ctx, hid)) continue;
         const onceKey = `enc_intro_${hid}`;
         if (this.onceFired.has(onceKey)) continue;
@@ -1439,7 +1441,7 @@ export class VoiceDirector {
     if (!this.playerOnlyMode && this.npcAmbientTimer <= 0 && this.simTime > 4.2) {
       this.npcAmbientTimer = 4.0 + Math.random() * 2.8;
       const candidates: Array<{ id: VoicedHeroId; dist: number; lastAt: number }> = [];
-      for (const hid of ['lubu', 'zhangliao', 'guanyu', 'zhaoyun', 'zhangfei', 'xiahoudun', 'xuchu'] as VoicedHeroId[]) {
+      for (const hid of ['lubu', 'zhangliao', 'guanyu', 'zhaoyun', 'zhangfei', 'xiahoudun', 'xuchu', 'machao'] as VoicedHeroId[]) {
         if (hid === ctx.playerHeroId) continue;
         if (!this.isAudible(ctx, hid)) continue;
         const d = ctx.getHeroDist(hid);

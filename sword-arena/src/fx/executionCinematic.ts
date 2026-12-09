@@ -633,14 +633,7 @@ export class ExecutionCinematicDirector {
     const wParent = oldW.root.parent;
     if (wParent) wParent.remove(oldW.root);
     oldW.dispose();
-    const useWeaponId: WeaponId =
-      params.attackerCustomSw
-        ? params.attackerWeaponId
-        : params.style === 'dragon' && params.attackerWeaponId === 'crossbow'
-          ? 'guandao'
-          : params.style === 'spear' && params.attackerWeaponId === 'crossbow'
-            ? 'silver_spear'
-            : params.attackerWeaponId;
+    const useWeaponId: WeaponId = params.attackerWeaponId;
     const nextW: TKWeaponRig = createTKWeaponRig(useWeaponId, this.mats, {
       swordsmithOverrideId: params.attackerCustomSw,
       shieldColor: attProf.robeColor,

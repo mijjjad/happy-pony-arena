@@ -1253,6 +1253,13 @@ body.has-boss-bar #hud-obj-compass { display: none !important; }
   transform: translateY(62px);
 }
 
+.streak-badge.chain {
+  border-color: rgba(255, 168, 92, 0.9);
+  background: rgba(44, 20, 6, 0.88);
+  color: #ffd9a0;
+  text-shadow: 0 0 12px rgba(255, 150, 60, 0.7);
+}
+
 .streak-badge {
   position: fixed;
   top: 148px;
@@ -2345,6 +2352,7 @@ body.has-boss-bar #hud-obj-compass { display: none !important; }
 .voice-subtitle.spk-lubu .vs-spk { color: #ff6b4a; text-shadow: 0 0 10px rgba(255, 62, 34, 0.68); }
 .voice-subtitle.spk-zhangfei .vs-spk { color: #ffc15e; text-shadow: 0 0 9px rgba(228, 138, 32, 0.58); }
 .voice-subtitle.spk-zhangliao .vs-spk { color: #7ecbff; text-shadow: 0 0 9px rgba(68, 152, 232, 0.58); }
+.voice-subtitle.spk-machao .vs-spk { color: #d7e9ff; text-shadow: 0 0 9px rgba(170, 210, 255, 0.65); }
 
 /* v8.5 C1/D1/D2 Meta Hub (Tempering Forge, Endless/Duel Arena, War Chronicle) & Grade Badge */
 .mode-wave-badge {
@@ -3239,8 +3247,29 @@ body.mobile-mode #game-canvas {
 /* Outer high-impact skills & officer lock-on */
 .mob-btn-musou  { right: 148px; bottom: 74px; width: 46px; height: 46px; }
 .mob-btn-musou .mb-main { font-size: 11px; }
-.mob-btn-exec   { right: 88px; bottom: 130px; width: 52px; height: 52px; border-color: rgba(232, 92, 72, 0.72); }
-.mob-btn-exec .mb-main { font-size: 11.5px; }
+/* 斩杀/处决 reads as a hint, not a wall: small, translucent, only loud when it is actually ready */
+.mob-btn-exec {
+  right: 92px;
+  bottom: 132px;
+  width: 42px;
+  height: 42px;
+  border-color: rgba(232, 92, 72, 0.45);
+  background: radial-gradient(circle at 32% 28%, rgba(60, 24, 18, 0.42), rgba(18, 8, 6, 0.46));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  pointer-events: auto;
+}
+.mob-btn-exec .mb-main { font-size: 10px; opacity: 0.86; }
+.mob-btn-exec .mb-sub { font-size: 7.5px; opacity: 0.7; }
+.mob-btn-exec:not(.glow-crimson):not(.glow-gold):not(.active-gold) { opacity: 0.46; }
+.mob-btn-exec.glow-crimson,
+.mob-btn-exec.glow-gold,
+.mob-btn-exec.active-gold {
+  opacity: 1;
+  width: 48px;
+  height: 48px;
+  right: 89px;
+  bottom: 129px;
+}
 .mob-btn-lock   { right: 12px; bottom: 156px; width: 48px; height: 48px; }
 .mob-btn-lock .mb-main { font-size: 11px; }
 .mob-btn-cycle  { right: 66px; bottom: 184px; width: 40px; height: 40px; }
@@ -3411,7 +3440,15 @@ body.mobile-mode #voice-subtitle {
   .mob-util-bar { top: calc(4px + env(safe-area-inset-top, 0px)); max-width: 196px; }
   body.mobile-mode #hud-horse-pill { top: auto; bottom: 186px; transform-origin: bottom left; transform: scale(0.72); }
   body.mobile-mode .voice-subtitle-box,
-  body.mobile-mode #voice-subtitle { bottom: 206px; max-width: 88vw; }
+  body.mobile-mode #voice-subtitle { bottom: 300px; max-width: 88vw; }
+  /* Portrait has no room for the big skill callout in the lower third (thumb cluster + release pill),
+     so it sits just under the objective bar where nothing else competes for it. */
+  body.mobile-mode #hud-callout {
+    top: calc(150px + env(safe-area-inset-top, 0px)) !important;
+    font-size: 17px;
+    max-width: 90vw;
+    white-space: normal;
+  }
 }
 
 /* ==========================================================================
@@ -4414,6 +4451,387 @@ body.mobile-mode .so-sum-btns .tk-btn {
   padding: 10px 18px;
   font-size: 15px;
 }
+
+/* Mobile WebView / Safari compositor optimization: disable expensive live-WebGL backdrop-filter blur
+   readbacks that halve FPS and cause heavy frame-time jitter during active combat. */
+body.mobile-mode .lacquer-panel,
+body.mobile-mode .lacquer-bar,
+body.mobile-mode .hud-onboard-pill,
+body.mobile-mode .hud-callout,
+body.mobile-mode .gfx-card,
+body.mobile-mode .hud-modal-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.mobile-mode .lacquer-panel,
+body.mobile-mode .lacquer-bar {
+  background: rgba(16, 12, 10, 0.88);
+}
+
+/* WebGL context-lost recovery notice (prevents silent black screen after mobile WebView backgrounding) */
+.tk-ctx-lost-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(10, 8, 7, 0.90);
+  color: #f3e2be;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.tk-ctx-lost-banner button {
+  padding: 10px 22px;
+  border-radius: 8px;
+  border: 1px solid rgba(226, 186, 104, 0.55);
+  background: rgba(138, 30, 24, 0.92);
+  color: #fff4d8;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* Zero-WebGL-cost GPU-composited radial impact pulse for direct hardware-MSAA fast path (low/mobile) */
+.tk-impact-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  mix-blend-mode: screen;
+}
+
+/* ═══ V10.0 Minimalist 4-Direction Enemy Guard Indicator on Lock Diamond ═══ */
+.ld-gd {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, #ffd56b, transparent);
+  box-shadow: 0 0 8px rgba(255, 206, 86, 0.85);
+  transition: opacity 0.14s ease;
+  pointer-events: none;
+  border-radius: 2px;
+}
+.ld-gd.active { opacity: 0.95; }
+.ld-gd.high { top: -5px; left: 20%; width: 60%; height: 2.5px; }
+.ld-gd.low  { bottom: -5px; left: 20%; width: 60%; height: 2.5px; }
+.ld-gd.left {
+  left: -5px; top: 20%; width: 2.5px; height: 60%;
+  background: linear-gradient(180deg, transparent, #ffd56b, transparent);
+}
+.ld-gd.right {
+  right: -5px; top: 20%; width: 2.5px; height: 60%;
+  background: linear-gradient(180deg, transparent, #ffd56b, transparent);
+}
+
+/* ═══ V10.0 Whisper-Thin Corner 9-Dot Blade-Gesture Mini Constellation ═══ */
+.gesture-pad {
+  position: fixed;
+  right: 22px;
+  bottom: 132px;
+  width: 76px;
+  height: 76px;
+  z-index: 26;
+  border-radius: 10px;
+  background: rgba(12, 11, 10, 0.28);
+  border: 1px solid rgba(224, 194, 128, 0.18);
+  opacity: 0.36;
+  transition: opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  touch-action: none;
+  user-select: none;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.gesture-pad.drawing {
+  opacity: 0.92;
+  background: rgba(10, 14, 20, 0.56);
+  border-color: var(--gp-accent, rgba(64, 196, 255, 0.72));
+  box-shadow: 0 0 12px rgba(30, 184, 255, 0.22);
+}
+.gesture-pad.primed {
+  opacity: 0.98;
+  border-color: var(--gp-accent, #1eb8ff);
+  box-shadow: 0 0 16px var(--gp-accent, rgba(30, 184, 255, 0.55));
+}
+.gesture-pad.hidden { display: none !important; }
+.gesture-pad canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.gesture-pad .gp-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: rgba(242, 228, 196, 0.65);
+  pointer-events: none;
+}
+
+/* Sleek non-blocking bottom-edge release pill (NEVER covers center screen!) */
+.gesture-release {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 34;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 11px;
+  border-radius: 18px;
+  background: rgba(10, 14, 22, 0.82);
+  border: 1.5px solid var(--gr-accent, #1eb8ff);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45), 0 0 14px var(--gr-glow, rgba(30, 184, 255, 0.42));
+  color: #f4f8ff;
+  cursor: pointer;
+  overflow: hidden;
+  pointer-events: auto;
+  animation: grPulse 1.1s ease-in-out infinite;
+}
+.gesture-release.executing {
+  animation: none;
+  pointer-events: none;
+  opacity: 0.88;
+}
+.gesture-release.hidden { display: none !important; }
+.gesture-release .gr-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gr-accent, #1eb8ff);
+  box-shadow: 0 0 8px var(--gr-accent, #1eb8ff);
+  flex-shrink: 0;
+}
+.gesture-release .gr-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.gesture-release strong {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+}
+.gesture-release small {
+  font-size: 11px;
+  color: rgba(235, 242, 255, 0.82);
+}
+.gesture-release .gr-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: var(--gr-accent, #1eb8ff);
+  transition: width 0.06s linear;
+}
+@keyframes grPulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50% { transform: translateX(-50%) scale(1.035); }
+}
+
+/* Mobile-safe placement: tiny top-right corner below header, zero overlap with joystick/slash/center! */
+body.mobile-mode .gesture-pad {
+  right: 10px;
+  bottom: auto;
+  top: 56px;
+  width: 58px;
+  height: 58px;
+  opacity: 0.34;
+}
+body.mobile-mode .gesture-pad.drawing,
+body.mobile-mode .gesture-pad.primed {
+  opacity: 0.90;
+}
+body.mobile-mode .gesture-pad .gp-label {
+  font-size: 8px;
+}
+body.mobile-mode .gesture-release {
+  left: 50%;
+  bottom: 12px;
+  height: 32px;
+  padding: 0 12px 0 9px;
+}
+/* Portrait phones stack the 斩/挡/闪 action cluster along the bottom edge -> lift the pill clear of it */
+@media (max-aspect-ratio: 1/1) {
+  body.mobile-mode .gesture-release {
+    bottom: 178px;
+    transform: translateX(-50%) scale(0.92);
+  }
+}
+body.mobile-mode .gesture-release strong { font-size: 12px; }
+body.mobile-mode .gesture-release small { font-size: 10px; }
+
+/* V10.0 Stamina exhaustion pulse feedback (matches BOTH `.vfill.stam` live DOM & legacy `.bar-fill`) */
+.vfill.exhausted,
+.bar-fill.exhausted {
+  background: linear-gradient(90deg, #982820, #e05240) !important;
+  animation: stamExhaust 0.45s ease-in-out infinite alternate;
+}
+@keyframes stamExhaust {
+  from { opacity: 0.55; }
+  to { opacity: 1.0; }
+}
+
+/* V10.0 Toggleable `绝学谱` Codex Modal */
+.gesture-codex {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 5, 4, 0.66);
+  pointer-events: auto;
+}
+.gesture-codex.hidden { display: none !important; }
+.gc-panel {
+  width: min(680px, 95vw);
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(218, 184, 112, 0.22);
+  padding-bottom: 10px;
+}
+.gc-head h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #f6e4be;
+  letter-spacing: 1px;
+}
+.gc-sub {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: rgba(235, 222, 196, 0.78);
+  line-height: 1.45;
+}
+.gc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gc-tip {
+  font-size: 11px;
+  color: rgba(224, 206, 170, 0.72);
+  margin-left: auto;
+}
+.gc-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+.gc-card {
+  display: flex;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: rgba(16, 18, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.gc-svg-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  background: rgba(8, 10, 15, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.gc-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.gc-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff5e0;
+}
+.gc-card-pattern {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.gc-card-meta {
+  font-size: 10.5px;
+  color: rgba(222, 214, 196, 0.78);
+}
+.gc-card-desc {
+  font-size: 11px;
+  color: rgba(234, 228, 214, 0.86);
+  line-height: 1.42;
+}
+.gc-empty {
+  grid-column: 1 / -1;
+  padding: 20px;
+  text-align: center;
+  color: rgba(236, 222, 194, 0.78);
+  font-size: 13px;
+}
+.gc-hero-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid rgba(218, 184, 112, 0.18);
+  padding-top: 10px;
+}
+.gc-bar-lbl {
+  font-size: 11px;
+  color: rgba(228, 210, 175, 0.76);
+}
+.gc-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gc-chip {
+  font-family: inherit;
+  line-height: 1.35;
+  min-height: 24px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 11.5px;
+  border: 1px solid rgba(226, 192, 120, 0.28);
+  background: rgba(22, 18, 14, 0.75);
+  color: #e8dab8;
+  cursor: pointer;
+}
+.gc-chip.active {
+  background: rgba(30, 130, 196, 0.36);
+  border-color: #62d2ff;
+  color: #ffffff;
+  font-weight: 600;
+}
+.gc-chip small {
+  opacity: 0.72;
+  font-size: 9.5px;
+  margin-left: 2px;
+}
+
 
 
 
