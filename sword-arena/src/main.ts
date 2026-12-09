@@ -537,9 +537,14 @@ class ThreeKingdomsGame {
 
   constructor() {
     this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+    // MSAA is the single most expensive thing a mobile GPU can be asked to do at native resolution:
+    // a 4× multisampled backbuffer costs ~4× the colour/depth bandwidth and the resolve pass on top.
+    // On the phone profile we render without MSAA and lean on the adaptive-resolution floor instead;
+    // desktop keeps it. Edge quality is preserved by keeping pixel ratio >= 1.25 (see deviceProfile).
+    const mobileFormFactor = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: !mobileFormFactor,
       powerPreference: 'high-performance',
       preserveDrawingBuffer: false,
     });
@@ -11131,6 +11136,87 @@ class ThreeKingdomsGame {
         return { metalness: PROXY_MATERIAL.metalness, roughness: PROXY_MATERIAL.roughness, envMapIntensity: PROXY_MATERIAL.envMapIntensity, color: PROXY_MATERIAL.color.getHexString() };
       },
       // QA: what does one general's draw-call budget actually look like while visible?
+      // QA: what a scene-level group is made of (materials, triangle sizes, duplicate buckets).
+      groupAudit: (index: number) => {
+        const root = this.scene.children[index];
+        if (!root) return null;
+        const byMat = new Map<string, { n: number; tris: number; sample: string }>();
+        let total = 0;
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          let vis = true;
+          for (let cur: THREE.Object3D | null = o; cur; cur = cur.parent) if (!cur.visible) { vis = false; break; }
+          if (!vis) return;
+          total++;
+          const mat = m.material as THREE.Material;
+          const key = `${mat.type}#${mat.id}`;
+          const tris = Math.round((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3);
+          const e = byMat.get(key) ?? { n: 0, tris: 0, sample: m.name || o.parent?.name || '' };
+          e.n++;
+          e.tris += tris;
+          byMat.set(key, e);
+        });
+        return {
+          name: root.name || root.type,
+          total,
+          buckets: [...byMat.entries()].map(([k, v]) => ({ mat: k, ...v })).sort((a, b) => b.n - a.n).slice(0, 24),
+        };
+      },
+      // QA: name + material + size of every visible mesh under a scene root.
+      groupMeshes: (index: number) => {
+        const root = this.scene.children[index];
+        if (!root) return [];
+        const rows: any[] = [];
+        root.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          let vis = true;
+          for (let cur: THREE.Object3D | null = o; cur; cur = cur.parent) if (!cur.visible) { vis = false; break; }
+          if (!vis) return;
+          const mat = m.material as THREE.Material;
+          const tris = Math.round((m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3);
+          let path = '';
+          for (let cur: THREE.Object3D | null = m; cur && cur !== root; cur = cur.parent) path = (cur.name || cur.type) + (path ? '/' + path : '');
+          rows.push({ path, mat: `${mat.type}#${mat.id}`, tris, prog: (mat as THREE.ShaderMaterial).isShaderMaterial ? 'shader' : '' });
+        });
+        return rows;
+      },
+      // QA: where does a frame go? js (CPU submit) vs full (CPU+GPU via readPixels sync), and how much
+      // of the GPU side is the sky, the shadow cascades, or the scene itself.
+      frameBudget: (frames = 8) => {
+        const gl = this.renderer.getContext();
+        const px = new Uint8Array(4);
+        const time = (fn: () => void): number => {
+          const a = performance.now();
+          fn();
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          return performance.now() - a;
+        };
+        const pick = (arr: number[]): number => {
+          const s = arr.slice().sort((x, y) => x - y);
+          return +(s[Math.floor(s.length / 2)] ?? 0).toFixed(2);
+        };
+        for (let i = 0; i < 2; i++) this.postfx.render(1 / 60);
+        const js: number[] = [];
+        for (let i = 0; i < frames; i++) {
+          const a = performance.now();
+          this.postfx.render(1 / 60);
+          js.push(performance.now() - a);
+        }
+        const full: number[] = [];
+        for (let i = 0; i < frames; i++) full.push(time(() => this.postfx.render(1 / 60)));
+        return {
+          jsMed: pick(js),
+          fullMed: pick(full),
+          calls: this.renderer.info.render.calls,
+          tris: this.renderer.info.render.triangles,
+          dpr: this.renderer.getPixelRatio(),
+          canvas: `${this.canvas.width}x${this.canvas.height}`,
+          shadow: this.gfxSettings.shadowMode,
+          shadowMapSize: this.renderer.shadowMap.enabled ? 2048 : 0,
+        };
+      },
       heroMeshAudit: (id: string) => {
         const h = [...this.allyHeroes, ...this.foeHeroes].find((x) => x.profile.id === id);
         if (!h) return null;

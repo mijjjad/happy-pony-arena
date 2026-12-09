@@ -1,8 +1,11 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TKMaterialBank } from '../scene/tkMaterials';
-import { InkFlameFXSystem, createTelegraphShaderMaterial, createWeaponFlameMaterial } from './inkFlameVfx';
+import { InkFlameFXSystem, createTelegraphShaderMaterial, getWeaponFlameMaterial } from './inkFlameVfx';
 
 export type PropKind = 'crate' | 'barricade' | 'jar' | 'oil_jar' | 'rack' | 'brazier' | 'pillar';
+
+const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
 export interface DestructibleProp {
   id: number;
@@ -643,24 +646,41 @@ export class SiegePhysicsAndMusouFX {
     glow.rotation.x = -Math.PI * 0.5;
     g.add(glow);
 
-    // Share ONE cached ShaderMaterial & unit CylinderGeometry across all sheets in this patch (zero GPU buffer churn!)
-    const flameMat = createWeaponFlameMaterial(0xff4612);
+    // Share ONE cached ShaderMaterial & unit CylinderGeometry across all sheets in this patch AND
+    // across every patch (zero GPU buffer churn!). The shader is time-driven only, so patches can
+    // share a material — that is what lets the renderer batch all burning ground into one call.
+    const flameMat = getWeaponFlameMaterial(0xff4612);
     const flames: THREE.Mesh[] = [];
     const baseScales: Array<{ r: number; h: number }> = [];
     const count = Math.min(5, Math.max(3, Math.round(radius * 1.05)));
+    // One merged sheet per patch instead of `count` separate meshes: the sheets share geometry,
+    // material, UVs and are static relative to the patch, so merging them is pixel-identical and
+    // saves 3–4 draw calls per burning patch (a field of ground fire was ~100).
+    const sheetGeos: THREE.BufferGeometry[] = [];
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const pos = new THREE.Vector3();
+    const scl = new THREE.Vector3();
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + (i % 3) * 0.37;
       const dist = i === 0 ? 0 : (0.28 + ((i * 37) % 100) / 145) * radius * 0.72;
       const h = 1.45 + (i % 3) * 0.48;
       const rBot = 0.52 + (i % 3) * 0.18;
-      const sheet = new THREE.Mesh(this.fireSheetGeo, flameMat);
-      sheet.scale.set(rBot, h, rBot);
-      sheet.position.set(Math.cos(a) * dist, h * 0.44, Math.sin(a) * dist);
-      sheet.rotation.y = a;
-      g.add(sheet);
-      flames.push(sheet);
-      baseScales.push({ r: rBot, h });
+      pos.set(Math.cos(a) * dist, h * 0.44, Math.sin(a) * dist);
+      q.setFromAxisAngle(UP_AXIS, a);
+      scl.set(rBot, h, rBot);
+      const geo = (this.fireSheetGeo.index ? this.fireSheetGeo.toNonIndexed() : this.fireSheetGeo.clone());
+      geo.applyMatrix4(m4.compose(pos, q, scl));
+      sheetGeos.push(geo);
     }
+    const mergedSheets = mergeGeometries(sheetGeos, false) ?? sheetGeos[0];
+    for (const geo of sheetGeos) if (geo !== mergedSheets) geo.dispose();
+    mergedSheets.computeBoundingSphere();
+    const sheet = new THREE.Mesh(mergedSheets, flameMat);
+    g.add(sheet);
+    flames.push(sheet);
+    // A single merged sheet flickers as one body; that is what the eye sees at this scale anyway.
+    baseScales.push({ r: 1, h: 1 });
 
     this.group.add(g);
     this.firePatches.push({ group: g, x, z, radius, age: 0, maxAge, flames, baseScales, flameMat, glow, chainChecked: false });

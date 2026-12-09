@@ -693,6 +693,26 @@ function createDustPuffMaterial(colorHex: number, darkInk: boolean): THREE.Shade
 }
 
 /** Custom GLSL Blade Weapon Flame & Fire-Sea Aura (1 texture tap — ~14× faster than fbm3!) */
+/**
+ * Cached weapon-flame material, keyed by colour.
+ *
+ * The shader only reads the shared clock (`uTime`) plus static ramp colours, so two meshes using the
+ * same colour are pixel-identical and can share one material — which lets the renderer batch them.
+ * Before this cache every ground-fire sheet allocated its own ShaderMaterial, so a burning
+ * battlefield cost one draw call per flame.
+ */
+const flameMaterialCache = new Map<number, THREE.ShaderMaterial>();
+
+export function getWeaponFlameMaterial(colorHex = 0xff3214): THREE.ShaderMaterial {
+  const key = colorHex >>> 0;
+  let mat = flameMaterialCache.get(key);
+  if (!mat) {
+    mat = createWeaponFlameMaterial(colorHex);
+    flameMaterialCache.set(key, mat);
+  }
+  return mat;
+}
+
 export function createWeaponFlameMaterial(colorHex = 0xff3214): THREE.ShaderMaterial {
   const ramp = deriveElementRamp(colorHex);
   return new THREE.ShaderMaterial({
