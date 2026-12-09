@@ -699,24 +699,46 @@ def fence_segment(rng, length=2.4, height=1.1, posts=3):
 
 
 def camera_trap(rng):
+    """Trail camera strapped to a trunk: body, lens, antenna, status LED.
+
+    The strap is a band around the (imaginary) trunk *behind* the body, and the
+    body sits on a small bracket — a ring drawn around the camera itself just
+    reads as a white collar wrapping the lens.
+    """
     mb = MeshBuilder()
-    P, N, U, F = _box((0, 0.28, 0), (0.13, 0.18, 0.10), "cam_body")
+    body_z = -0.065
+    P, N, U, F = _box((0, 0.30, body_z), (0.13, 0.18, 0.10), "cam_body")
     _place(mb, "cam_body", P, N, U, F)
-    P, N, U, F = _box((0, 0.28, -0.055), (0.075, 0.075, 0.02), "lens")
+    # lens barrel poking out of the front face
+    P, N, U, F = Loft([(0, 0.30, body_z - 0.055), (0, 0.30, body_z - 0.095)],
+                      [(0.0, 0.038, 0.038), (1.0, 0.034, 0.034)], 16, 4).build()
     _place(mb, "lens", P, N, U, F)
-    P, N, U, F = _box((0.0, 0.40, 0.02), (0.018, 0.09, 0.018), "metal_dark")
+    P, N, U, F = _box((0, 0.30, body_z - 0.098), (0.052, 0.052, 0.008), "metal_dark")
+    _place(mb, "lens", P, N, U, F)
+    # antenna + status LED
+    P, N, U, F = _box((0.055, 0.44, body_z + 0.02), (0.014, 0.10, 0.014), "metal_dark")
     _place(mb, "metal_dark", P, N, U, F)
-    P, N, U, F = _box((0.042, 0.33, 0.0), (0.016, 0.026, 0.016), "led")
+    P, N, U, F = _box((-0.045, 0.345, body_z - 0.058), (0.014, 0.020, 0.010), "led")
     _place(mb, "led", P, N, U, F)
-    # strap around the trunk: a flat ring built from a closed strip
+    # bracket between body and trunk
+    P, N, U, F = _box((0, 0.30, 0.02), (0.05, 0.05, 0.13), "metal_dark")
+    _place(mb, "metal_dark", P, N, U, F)
+    # stake: the camera is strapped to a short post (that is what the strap
+    # squashes against; a ring floating in air reads as nothing at all)
+    P, N, U, F = _box((0, 0.28, 0.135), (0.075, 0.56, 0.075), "timber")
+    _place(mb, "timber", P, N, U, F)
+    P, N, U, F = Loft([(0, 0.56, 0.135), (0, 0.60, 0.135)],
+                      [(0.0, 0.055, 0.055), (1.0, 0.012, 0.012)], 8, 3).build()
+    _place(mb, "timber", P, N, U, F)
+    # strap: a band around the post
     P, N, U, F = [], [], [], []
-    R, w, h = 0.075, 0.03, 0.28
-    segs = 20
+    R, tz = 0.075, 0.115
+    segs = 22
     for i in range(segs + 1):
         a = i / segs * TAU
         ca, sa = math.cos(a), math.sin(a)
         for dy in (-0.5, 0.5):
-            P.append((ca * R, h + dy * 0.05, sa * R))
+            P.append((ca * R, 0.30 + dy * 0.05, tz + sa * R))
             N.append((ca, 0.0, sa))
             U.append((i / segs, 0.5 + dy * 0.5))
     for i in range(segs):

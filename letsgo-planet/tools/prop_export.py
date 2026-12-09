@@ -36,7 +36,7 @@ MAT_TEX = {
     "grip": "metal_dark",
     "panel": "plank",
     "screen": "led",
-    "strap": "sack",
+    "strap": "roof",        # heavy dark webbing, not pale canvas
     "glyph": "bark",
     "salt": "concrete",
     "dark": "metal_dark",
