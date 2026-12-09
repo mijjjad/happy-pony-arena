@@ -71,13 +71,16 @@ def build_state(state, seed=5, tex=None):
         drop(P.hide_shelter(rng), -12, 8)
         for k in range(3):
             drop(P.fence_segment(rng), -2 + k * 2.4, 9.5)
-    else:  # anomaly
+    else:  # anomaly — the four broken frames: a dead ring of trees, glyph
+        # planks turned to face the middle, everything grey and ash-dusted
         for (x, y, z) in bmap.scatter(rng, 6, avoid_center=5):
             drop(P.dead_tree(rng, rng.uniform(5, 9), 0.22, 7, 0.8), x, z)
         for (x, y, z) in bmap.scatter(rng, 22, avoid_center=2):
             drop(P.dead_bush(rng, rng.uniform(0.6, 1.4), 26), x, z)
-        for (x, y, z) in bmap.scatter(rng, 7, avoid_center=3):
-            drop(P.glyph_plank(rng), x, z)
+        # planks ring the middle and face it (a circle you walk into)
+        for k in range(7):
+            a = k / 7 * math.tau + 0.3
+            drop(P.glyph_plank(rng), math.cos(a) * 11.0, math.sin(a) * 11.0)
         drop(P.observe_post(rng), 12, -4)
     return mb, bmap
 
@@ -101,10 +104,10 @@ def main(argv=None):
             tex[key] = np.asarray(Image.open(p).convert("RGBA"), np.float32) / 255.0
     mb, bmap = build_state(args.state)
     ground = {"dry": (0.40, 0.34, 0.22), "restored": (0.26, 0.34, 0.16),
-              "anomaly": (0.15, 0.15, 0.14)}.get(args.state, (0.34, 0.36, 0.20))
+              "anomaly": (0.20, 0.20, 0.19)}.get(args.state, (0.34, 0.36, 0.20))
     flat = {"terrain": ground,
             "bark": (0.26, 0.20, 0.14), "timber": (0.30, 0.22, 0.13),
-            "plank": (0.36, 0.27, 0.16), "rock": (0.36, 0.35, 0.32),
+            "plank": (0.36, 0.27, 0.16), "rock": (0.30, 0.29, 0.27),
             "moss": (0.16, 0.26, 0.12), "wood": (0.42, 0.33, 0.22),
             "metal": (0.45, 0.47, 0.45), "metal_dark": (0.20, 0.22, 0.22),
             "trough": (0.24, 0.32, 0.28), "water": (0.24, 0.38, 0.42),
@@ -122,7 +125,8 @@ def main(argv=None):
     path = os.path.join(args.out, f"scene_{args.state}.png")
     render(mb, path, size=(args.size, int(args.size * 0.56)), yaw=args.yaw,
            pitch=args.pitch, ss=2, tex=tex, ptex=True, flat=flat,
-           center=(0, 0.4, 0), span=34, exposure=0.95,
+           center=(0, 0.4, 0), span=34,
+           exposure={"dry": 1.0, "restored": 0.95, "anomaly": 1.25}[args.state],
            bg=(0.06, 0.07, 0.09))
     print(path)
     return path

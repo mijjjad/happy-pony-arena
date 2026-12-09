@@ -748,12 +748,13 @@ def photo_camera(rng):
 def glyph_plank(rng):
     """A warped plank with carved eye glyphs — the four-frame anomaly prop."""
     mb = MeshBuilder()
-    P, N, U, F = _box((0, 0.9, 0), (0.9, 1.8, 0.05), "plank")
+    # bigger than a person: these are meant to loom
+    P, N, U, F = _box((0, 1.15, 0), (1.15, 2.3, 0.06), "plank")
     _place(mb, "plank", P, N, U, F)
     for i in range(9):
-        c = (rng.uniform(-0.35, 0.35), rng.uniform(0.3, 1.6), -0.028)
-        P, N, U, F = ellipsoid(10, 6, c, (0.05, 0.025, 0.006))
+        c = (rng.uniform(-0.42, 0.42), rng.uniform(0.35, 2.0), -0.034)
+        P, N, U, F = ellipsoid(10, 6, c, (0.07, 0.034, 0.008))
         _place(mb, "glyph", P, N, U, F)
-        P, N, U, F = ellipsoid(8, 5, (c[0], c[1], -0.032), (0.018, 0.018, 0.006))
+        P, N, U, F = ellipsoid(8, 5, (c[0], c[1], -0.040), (0.026, 0.026, 0.008))
         _place(mb, "glyph_pupil", P, N, U, F)
     return mb
