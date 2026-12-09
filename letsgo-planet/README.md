@@ -101,7 +101,11 @@ anomaly  glyph_plank
 | `anomaly` | 灰烬 | 扭曲的枯树（放大、扭转） | 刻着眼睛的木板 |
 
 `thumbs/scene_dry.png`、`scene_restored.png`、`scene_anomaly.png` 是同一盆地在
-三种状态下的布置预览。
+三种状态下的布置预览（默认俯角 26°、span 34 m，地面颜色按状态区分）。
+
+要给策划看「真」效果，用 `python3 -m tools.serve` 打开 `preview/`：那边的光、
+阴影和贴图都是 PBR 的。软件光栅器只用来判断密度、比例与构图——它把
+alpha 卡片按几何法线打光，所以草簇在评审图里会偏暗，实际引擎里不会。
 
 ## 5. 浏览器预览
 

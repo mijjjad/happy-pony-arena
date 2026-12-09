@@ -862,14 +862,15 @@ def plant_atlas(out_dir, size=1024):
 
     # 4 columns x 3 rows. Row 0 = top of the image.
     cells = [
-        (0, 0, tuft_cell(3, (0.55, 0.60, 0.28), (0.20, 0.30, 0.12))),      # dry grass
+        # dry grass has to read as straw in the dead world, not as olive turf
+        (0, 0, tuft_cell(3, (0.72, 0.62, 0.34), (0.34, 0.27, 0.15))),      # dry grass
         (1, 0, tuft_cell(5, (0.72, 0.66, 0.34), (0.30, 0.28, 0.14))),      # straw
         (2, 0, frond_cell(7, (0.16, 0.30, 0.12), (0.30, 0.46, 0.18))),     # fern
         (3, 0, frond_cell(9, (0.20, 0.26, 0.10), (0.36, 0.40, 0.16))),     # dry fern
         (0, 1, sprig_cell(13, (0.14, 0.30, 0.12), (0.28, 0.44, 0.16))),    # shrub sprig
         (1, 1, sprig_cell(15, (0.18, 0.34, 0.14), (0.34, 0.48, 0.18))),    # young sprig
         (2, 1, tuft_cell(17, (0.34, 0.42, 0.22), (0.14, 0.22, 0.10))),     # reed
-        (3, 1, tuft_cell(19, (0.30, 0.26, 0.18), (0.12, 0.11, 0.07))),     # dead straw
+        (3, 1, tuft_cell(19, (0.40, 0.34, 0.22), (0.16, 0.13, 0.09))),     # dead straw
         # restored-world row: saturated greens, softer blades
         (0, 2, tuft_cell(23, (0.36, 0.56, 0.20), (0.09, 0.22, 0.07))),     # lush grass
         (1, 2, tuft_cell(29, (0.46, 0.62, 0.22), (0.12, 0.26, 0.09))),     # tall meadow

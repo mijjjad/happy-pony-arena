@@ -43,10 +43,12 @@ def build_state(state, seed=5, tex=None):
     if state == "dry":
         for (x, y, z) in bmap.scatter(rng, 10, avoid_center=4):
             drop(P.dead_tree(rng, rng.uniform(3.5, 7.0), 0.15, 5), x, z)
-        for (x, y, z) in bmap.scatter(rng, 26, avoid_center=3):
-            drop(P.dead_bush(rng, rng.uniform(0.6, 1.2), 20), x, z)
-        for (x, y, z) in bmap.scatter(rng, 90, avoid_center=1.5, max_slope=0.8):
-            drop(P.grass_tuft(rng, 8, 0.32, cell="dry_grass"), x, z)
+        for (x, y, z) in bmap.scatter(rng, 44, avoid_center=3):
+            drop(P.dead_bush(rng, rng.uniform(0.6, 1.3), 20), x, z)
+        # dry grass is the only thing alive in this state: it has to read as
+        # stubble across the whole basin, not as a handful of black specks
+        for (x, y, z) in bmap.scatter(rng, 700, avoid_center=1.5, max_slope=0.8):
+            drop(P.grass_tuft(rng, 12, rng.uniform(0.55, 0.85), cell="dry_grass"), x, z)
         for (x, y, z) in bmap.scatter(rng, 3):
             drop(P.stump(rng, 0.3, 0.4), x, z)
         # player: a feed pile over a hide
@@ -59,8 +61,8 @@ def build_state(state, seed=5, tex=None):
                                rng.randint(2600, 3600), 2.2), x, z)
         for (x, y, z) in bmap.scatter(rng, 26, avoid_center=2):
             drop(P.shrub(rng, rng.uniform(0.5, 1.1), rng.randint(250, 420)), x, z)
-        for (x, y, z) in bmap.scatter(rng, 150, avoid_center=1.5, max_slope=0.8):
-            drop(P.grass_tuft(rng, 9, rng.uniform(0.32, 0.55), cell="lush_grass"), x, z)
+        for (x, y, z) in bmap.scatter(rng, 700, avoid_center=1.5, max_slope=0.8):
+            drop(P.grass_tuft(rng, 12, rng.uniform(0.45, 0.75), cell="lush_grass"), x, z)
         for (x, y, z) in bmap.scatter(rng, 22, avoid_center=2):
             drop(P.fern(rng, rng.uniform(0.5, 0.9), 11), x, z)
         for (x, y, z) in bmap.scatter(rng, 5):
@@ -75,7 +77,7 @@ def build_state(state, seed=5, tex=None):
         # planks turned to face the middle, everything grey and ash-dusted
         for (x, y, z) in bmap.scatter(rng, 6, avoid_center=5):
             drop(P.dead_tree(rng, rng.uniform(5, 9), 0.22, 7, 0.8), x, z)
-        for (x, y, z) in bmap.scatter(rng, 22, avoid_center=2):
+        for (x, y, z) in bmap.scatter(rng, 40, avoid_center=2):
             drop(P.dead_bush(rng, rng.uniform(0.6, 1.4), 26), x, z)
         # planks ring the middle and face it (a circle you walk into)
         for k in range(7):
