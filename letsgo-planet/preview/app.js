@@ -482,7 +482,11 @@ async function boot() {
     const idle = clips.find((c) => /idle/i.test(c.name)) || clips[0];
     const action = idle ? mixer.clipAction(idle) : null;
     action?.play();
-    animals.set(meta.id, { root, mixer, clips, action, clipNames: clips.map((c) => c.name), meta });
+    animals.set(meta.id, {
+      root, mixer, clips, action, clipNames: clips.map((c) => c.name), meta,
+      gaitSpeeds: parseGaitSpeeds(g.scene),
+      wander: null,
+    });
   });
 
   // the family list was rendered before the GLBs arrived; refill it now
@@ -493,9 +497,77 @@ async function boot() {
   toast('拖动查看 · 点地面放道具 · 1–6 选动物');
 }
 
+// name:speed pairs the exporter writes so travel matches footfalls
+function parseGaitSpeeds(scene) {
+  const out = {};
+  scene.traverse((o) => {
+    const raw = o.userData?.lgp_gait_speed;
+    if (typeof raw !== 'string') return;
+    for (const pair of raw.split(',')) {
+      const [k, v] = pair.split(':');
+      if (k && v) out[k.trim()] = Number(v);
+    }
+  });
+  return out;
+}
+
+// Wander: pick a gait, travel at the *authored* speed of that gait and let the
+// clip play at 1x — that is exactly the no-skate contract, and it is visible
+// here because the feet are on screen while the body moves.
+let wandering = false;
+document.getElementById('walk-btn').onclick = (e) => {
+  wandering = !wandering;
+  e.target.classList.toggle('on', wandering);
+  e.target.textContent = wandering ? '停止散步' : '动物散步';
+  if (!wandering) for (const a of animals.values()) stopWander(a);
+};
+
+function startWander(a) {
+  const gaits = ['Walk', 'Trot'].filter((g) => a.gaitSpeeds[g]);
+  const gait = gaits[(Math.random() * gaits.length) | 0];
+  if (!gait) return;
+  const clip = a.clips.find((c) => c.name === gait);
+  if (!clip) return;
+  a.mixer.stopAllAction();
+  const act = a.mixer.clipAction(clip);
+  act.setLoop(THREE.LoopRepeat, Infinity);
+  act.play();
+  a.action = act;
+  const speed = a.gaitSpeeds[gait];
+  const heading = Math.random() * Math.PI * 2;
+  a.wander = { speed, heading, left: 3 + Math.random() * 6, gait };
+}
+
+function stopWander(a) {
+  if (!a.wander) return;
+  a.wander = null;
+  const idle = a.clips.find((c) => /^idle$/i.test(c.name)) || a.clips[0];
+  a.mixer.stopAllAction();
+  if (idle) { a.action = a.mixer.clipAction(idle).play(); }
+}
+
 function tick() {
-  const dt = clock.getDelta();
+  const dt = Math.min(clock.getDelta(), 0.05);
   if (playing) for (const m of mixers) m.update(dt);
+  if (wandering && playing) {
+    for (const a of animals.values()) {
+      if (!a.wander) { if (Math.random() < dt * 0.35) startWander(a); continue; }
+      const w = a.wander;
+      const step = w.speed * dt;
+      const nx = a.root.position.x + Math.sin(w.heading) * step;
+      const nz = a.root.position.z + Math.cos(w.heading) * step;
+      if (Math.hypot(nx, nz) > 24) {
+        w.heading += Math.PI * (0.6 + Math.random() * 0.8);
+      } else {
+        a.root.position.set(nx, basinHeight(nx, nz), nz);
+        // the models face -Z, so the yaw that faces the travel direction is
+        // heading + PI (otherwise they moonwalk)
+        a.root.rotation.y = w.heading + Math.PI;
+        w.left -= step;
+      }
+      if (w.left <= 0) stopWander(a);
+    }
+  }
   controls.update();
   renderer.render(scene, camera);
 }

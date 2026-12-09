@@ -120,6 +120,8 @@ python3 -m tools.serve            # → http://localhost:8080/preview/
 - 布局刻意和 `tools/render_scene.py` 对齐，所以浏览器里看到的和评审图是一回事。
 - 道具是族 GLB 里节点的 `clone(true)`，共享几何体；切换世界状态只销毁克隆，
   不要 `geometry.dispose()`（会把缓存一起弄没，之后放的全是空的）。
+- 「动物散步」按钮让六只动物随机选 Walk / Trot：**按 GLB 里作者速度移动、
+  动画 1 倍速播放**，用来肉眼确认没有滑步。
 - `preview/vendor/` 里是 three.js r169 的 `three.module.min.js`、
   `GLTFLoader.js`、`OrbitControls.js`、`BufferGeometryUtils.js`（MIT），
   用 importmap 直接引用，不需要 npm。
