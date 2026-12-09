@@ -27,12 +27,12 @@ letsgo-planet/
 
 | id | 中文 | 拉丁名 | 三角面 | 关节 | 动画 | 文件 |
 |---|---|---|---|---|---|---|
-| `wolf` | 灰狼 | *Canis lupus* | 38.7k | 29 | 20 | 4.7 MB |
-| `deer` | 赤鹿（母） | *Cervus elaphus* | 30.2k | 29 | 20 | 4.1 MB |
-| `fox` | 赤狐 | *Vulpes vulpes* | 27.0k | 29 | 20 | 3.8 MB |
-| `bear` | 棕熊 | *Ursus arctos* | 34.9k | 29 | 20 | 4.3 MB |
-| `hare` | 野兔 | *Lepus europaeus* | 23.0k | 29 | 20 | 3.4 MB |
-| `boar` | 野猪 | *Sus scrofa* | 29.7k | 29 | 20 | 3.8 MB |
+| `wolf` | 灰狼 | *Canis lupus* | 39.4k | 29 | 20 | 4.8 MB |
+| `deer` | 赤鹿（母） | *Cervus elaphus* | 30.9k | 29 | 20 | 4.1 MB |
+| `fox` | 赤狐 | *Vulpes vulpes* | 27.7k | 29 | 20 | 3.9 MB |
+| `bear` | 棕熊 | *Ursus arctos* | 35.5k | 29 | 20 | 4.3 MB |
+| `hare` | 野兔 | *Lepus europaeus* | 23.6k | 29 | 20 | 3.5 MB |
+| `boar` | 野猪 | *Sus scrofa* | 30.4k | 29 | 20 | 3.8 MB |
 
 每个 GLB 内含：蒙皮网格（体表 / 壳层毛卡 / 耳 / 眼 / 爪 / 鼻 / 须）、
 骨骼、20 条动画、4~5 张内嵌贴图、blend shapes（`fat` / `thin` / `pant`）。
