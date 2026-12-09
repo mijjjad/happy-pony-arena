@@ -408,8 +408,23 @@ class Planet:
             "lgp_height_mean": float(H.mean()),
             "lgp_center_dir": [float(v) for v in c]}))
         glb.write(path)
+        # Matching 16-bit heightmap in the *same local frame*. Unity's Terrain
+        # builder needs this: resampling the equirectangular planet map into a
+        # 64 m tile would squash the whole world into the play area.
+        splat_path = os.path.join(os.path.dirname(path), "basin_splat.png")
+        from PIL import Image as _Img
+        bio = (np.clip(biome.reshape(res, res, 4), 0, 1) * 255).astype(np.uint8)
+        _Img.fromarray(bio, "RGBA").save(splat_path)
+        hm_path = os.path.join(os.path.dirname(path), "basin_heightmap_r16.png")
+        hl = Vloc[..., 1]
+        hn = (hl - hl.min()) / max(1e-6, (hl.max() - hl.min()))
+        from PIL import Image as _Img
+        # uint16 arrays go to disk as genuine 16-bit PNGs (PIL keeps the dtype)
+        _Img.fromarray((hn * 65535.0).astype(np.uint16)).save(hm_path)
         return dict(path=path, size_m=float(2 * half), res=res,
-                    hmin=float(H.min()), hmax=float(H.max()))
+                    hmin=float(hl.min()), hmax=float(hl.max()),
+                    heightmap=os.path.basename(hm_path),
+                    splat=os.path.basename(splat_path))
 
     def equirect_uv(self, D):
         u = (np.arctan2(D[:, 2], D[:, 0]) / (2 * math.pi)) % 1.0

@@ -30,19 +30,25 @@ namespace LetsGo.EditorTools
             float hmax = meta.GetFloat("height_max_m", 50f);
             var basin = meta.GetNode("basin");
             float size = basin != null ? basin.GetFloat("size_m", 64f) : 64f;
-            float bhmin = basin != null ? basin.GetFloat("height_min_m", hmin) : hmin;
-            float bhmax = basin != null ? basin.GetFloat("height_max_m", hmax) : hmax;
+            // the basin block writes hmin / hmax (metres, local frame)
+            float bhmin = basin != null ? basin.GetFloat("hmin", hmin) : hmin;
+            float bhmax = basin != null ? basin.GetFloat("hmax", hmax) : hmax;
 
             var data = new TerrainData();
             data.heightmapResolution = 513;
             data.size = new Vector3(size, bhmax - bhmin, size);
 
+            // The tile has its own heightmap in its own local frame. Using
+            // heightmap_r16.png (the whole planet, equirectangular) here would
+            // squash every continent into 64 metres.
+            string hmName = basin != null ? basin.GetString("heightmap", "basin_heightmap_r16.png")
+                                          : "basin_heightmap_r16.png";
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(
-                Path.Combine(root, "heightmap_r16.png").Replace("\\", "/"));
-            if (tex != null)
+                Path.Combine(root, hmName).Replace("\\", "/"));
+            // the PNG must be imported as a single-channel, non-sRGB, no-compression
+            // texture or the heights come back gamma-encoded and quantised
+            if (tex != null && tex.isReadable)
             {
-                // the raw PNG is equirectangular planet height; for the playable
-                // tile we resample it in the editor rather than trusting a decode
                 var cols = tex.GetPixels();
                 int n = Mathf.Min(513, tex.width);
                 var h = new float[n, n];
@@ -50,6 +56,11 @@ namespace LetsGo.EditorTools
                     for (int x = 0; x < n; x++)
                         h[y, x] = cols[(y * tex.width / n) * tex.width + (x * tex.width / n)].r;
                 data.SetHeights(0, 0, h);
+            }
+            else
+            {
+                Debug.LogWarning("[LET GO] basin heightmap missing or not readable — " +
+                                 "set Read/Write and format R16 in its import settings.");
             }
 
             // terrain layers (in the order of biomes_raw channels)
@@ -70,6 +81,31 @@ namespace LetsGo.EditorTools
                 layers[i] = l;
             }
             data.terrainLayers = layers;
+            data.alphamapResolution = 512;
+
+            // splat: biomes_raw.png channels are R rock, G dry grass, B lush,
+            // A mud. Unity Terrain wants an alphamap in exactly that order.
+            // only the tile's own splat is in the right frame; biomes_raw.png is
+            // the whole planet and would paint a continent onto 64 metres
+            string splatName = basin != null ? basin.GetString("splat", "basin_splat.png")
+                                             : "basin_splat.png";
+            var splat = AssetDatabase.LoadAssetAtPath<Texture2D>(
+                Path.Combine(root, splatName).Replace("\\", "/"));
+            if (splat != null && splat.isReadable)
+            {
+                int res = data.alphamapResolution;
+                int src = splat.width;
+                var px = splat.GetPixels();
+                var alpha = new float[res, res, layerNames.Length];
+                for (int y = 0; y < res; y++)
+                    for (int x = 0; x < res; x++)
+                    {
+                        var c = px[(y * src / res) * src + (x * src / res)];
+                        alpha[y, x, 0] = c.r; alpha[y, x, 1] = c.g;
+                        alpha[y, x, 2] = c.b; alpha[y, x, 3] = c.a;
+                    }
+                data.SetAlphamaps(0, 0, alpha);
+            }
 
             var go = new GameObject("LGP_PlayableBasin");
             var terrain = go.AddComponent<Terrain>();
@@ -113,6 +149,18 @@ namespace LetsGo.EditorTools
                                   System.Globalization.NumberStyles.Float,
                                   System.Globalization.CultureInfo.InvariantCulture, out var v)
                 ? v : fallback;
+        }
+
+        /// <summary>String value of a key, e.g. a file name. Falls back on a miss.</summary>
+        public string GetString(string key, string fallback)
+        {
+            i = 0;
+            if (!Find(key)) return fallback;
+            int q1 = s.IndexOf('"', i + 1);
+            if (q1 < 0) return fallback;
+            int q2 = s.IndexOf('"', q1 + 1);
+            if (q2 < 0) return fallback;
+            return s.Substring(q1 + 1, q2 - q1 - 1);
         }
 
         bool Find(string key)

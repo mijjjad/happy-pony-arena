@@ -31,7 +31,13 @@
      标签、S/M/L 尺级、跨状态变体），并按 footprint 生成 BoxCollider。
    - **LET GO → Build playable terrain**
      用 `planet_meta.json` + 贴图生成 `Assets/LetsGo/terrain/BasinTerrain.asset`
-     （64 m 见方，4 层地形材质）。
+     （64 m 见方，4 层地形材质 + 同帧的 splat）。
+     高度来自 `basin_heightmap_r16.png`、刷层权重来自 `basin_splat.png`，
+     **两者都是盆地瓦片自己的 193×193**，和 `basin_playable.glb` 完全同帧；
+     `heightmap_r16.png` / `biomes_raw.png` 是整颗星球的等距圆柱投影，
+     只用来做天际线，别拿来铺这块地。
+     这两个 PNG 的导入设置要改成：**Read/Write 开、sRGB 关、压缩 None、
+     格式 R8 / RGBA32**，否则地形会被 gamma 和压缩搞出台阶。
 
 5. 走路不要滑步：`LGPAnimal.PlayGait("Trot", speed)` 会按
    `speed / 作者速度` 给 Animator 设 `speed`。作者速度来自 GLB extras，例如灰狼

@@ -87,7 +87,9 @@ anomaly  glyph_plank
   —— 7.5 万顶点 / 14.8 万三角面，逐顶点上色，另含 LOD1。
 - `basin_playable.glb`：可玩盆地的方形瓦片（约 64 m 见方），逐顶点上色。
 - `heightmap_r16.png`（1024²，16 位）：整颗星球的等高线（等距圆柱投影）。
-- `biomes_raw.png`：RGBA = 岩石 / 枯草 / 草甸 / 淤泥 权重，给 Unity Terrain 刷层用。
+- `biomes_raw.png`：RGBA = 岩石 / 枯草 / 草甸 / 淤泥 权重（整颗星球）。
+- `basin_heightmap_r16.png`、`basin_splat.png`（193²）：**盆地瓦片自己那帧**的
+  高度与刷层权重，和 `basin_playable.glb` 逐顶点对应，Unity Terrain 用这两个。
 - `planet_meta.json`：半径、高程范围、生境注记、盆地尺寸。
 
 地貌包含：干涸湖盆、环形山群、两道山脉带、一条蜿蜒峡谷、玩家开局的有遮蔽盆地。
