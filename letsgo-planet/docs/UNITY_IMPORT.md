@@ -25,12 +25,21 @@
      修材质：毛卡与植物卡开 alpha cutout（0.42）、双面、`_IsCard=1`；
      动物体表 `_Smoothness=0.18`、`_IsCard=0`；眼睛 `0.92`。
    - **LET GO → Build prefabs from imported GLBs**
-     每个 GLB 生成 `Assets/LetsGo/prefabs/LGP_<name>.prefab`，挂 `LGPAnimal`。
+     动物 → `prefabs/LGP_<species>.prefab`，挂 `LGPAnimal`（物种、20 条 clip 名、
+     每条步态的**原始地面速度** `lgp_gait_speed` 一起写进去）。
+     道具 → `prefabs/LGP_<prop>.prefab`，挂 `LGPProp`（族、占地、高度、可用状态、
+     标签、S/M/L 尺级、跨状态变体），并按 footprint 生成 BoxCollider。
    - **LET GO → Build playable terrain**
      用 `planet_meta.json` + 贴图生成 `Assets/LetsGo/terrain/BasinTerrain.asset`
      （64 m 见方，4 层地形材质）。
 
-5. 可选：把 `unity/Runtime/Shaders/LGPFur.shader` 换给动物材质。
+5. 走路不要滑步：`LGPAnimal.PlayGait("Trot", speed)` 会按
+   `speed / 作者速度` 给 Animator 设 `speed`。作者速度来自 GLB extras，例如灰狼
+   `Walk 0.34 / Trot 1.35 / Canter 3.56 / Gallop 8.33 / Stalk 0.11` m/s
+   （其余物种数值略有不同，都写在各自的 GLB 里）。要么按这个速度移动，要么
+   让动画时间缩放去配合它 —— 两者只取其一。
+
+6. 可选：把 `unity/Runtime/Shaders/LGPFur.shader` 换给动物材质。
    它比 URP Lit 多了三件事：毛卡的冷色边缘光（狼的蓝调来自这里）、
    风动（`_WindStrength`）、湿身（`_Wetness`）。材质贴图槽一一对应，切换不丢贴图。
 

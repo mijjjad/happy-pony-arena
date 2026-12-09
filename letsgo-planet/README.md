@@ -40,7 +40,13 @@ letsgo-planet/
 **动画清单**（全部 20 条，命名在 GLB 的 extras `lgp_clips` 里也有）：
 `Idle` `Alert` `Stare` `Graze` `Sniff` `Feed` `WaitFeed` `Walk` `Trot` `Canter`
 `Gallop` `Stalk` `Circle` `Lunge` `Bite` `Howl` `Threat` `Pant` `Rest` `Death` `Drag`
-（`Graze` / `Feed` 只对草食种有意义，播放在游戏逻辑里判断即可）
+（`Graze` / `Feed` / `WaitFeed` 只对草食种有意义，播放在游戏逻辑里判断即可）
+
+**步态速度**：每条步态动画都写了它对应的地面速度（`lgp_gait_speed`，
+例如灰狼 Walk 0.34 / Trot 1.35 / Canter 3.56 / Gallop 8.33 m/s），
+由「一个循环里脚掌撑地期间走过的距离 = stride」反算。Unity 里
+`LGPAnimal.PlayGait()` 用它自动给 Animator 设时间缩放；预览页也用同一份数据，
+所以两者都不会滑步。
 
 **狼是按需求做的冷色调**：底毛 `#59616d` 石板灰，背鞍 `#272e3a` 蓝黑，
 腹侧与口鼻 `#c2c4c2` 冷白，配冷色边缘光。其余物种取自真实参考图的配色。

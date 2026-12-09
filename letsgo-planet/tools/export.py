@@ -14,7 +14,8 @@ import random
 from . import glb as G
 from .glb import GLB, Material, Mesh, Node
 from .mathx import lerp, vlerp
-from .clips import Clips, build_all, DEER_CLIPS
+from .clips import Clips, build_all, DEER_CLIPS, CLIP_TABLE
+from .anim import GAITS
 
 
 def make_materials(glb: GLB, tex, palette, coat_name, shell=True, mr_tex=None,
@@ -190,12 +191,24 @@ def export_animal(path, builder, spec, clips: Clips, texture_dir, palette,
             channels.append(glb.anim_channel(node_of[bname], "translation", times, vals, "VEC3"))
         glb.add_animation(a["name"], channels)
     # ----------------------------------------------------------------- extras
+    # Ground speed each gait clip is authored for, in m/s. A foot travels one
+    # stride per cycle while it is planted, so the travel per second is
+    # stride / (duty * duration). The runtime moves the animal at exactly this
+    # speed (or time-scales the clip by speed / value) and the feet stop
+    # skating — this is the number that was missing.
+    gait_speed = {}
+    for a in anim_list:
+        key = a["name"].lower()
+        if key in GAITS and a.get("duration"):
+            g = GAITS[key]
+            gait_speed[a["name"]] = round(g["stride"] / (g["duty"] * a["duration"]), 3)
     meta = {
         "lgp_species": spec["id"],
         "lgp_name_cn": spec.get("cn", spec["id"]),
         "lgp_latin": spec.get("latin", ""),
         "lgp_scale_note": spec.get("scale_note", ""),
         "lgp_clips": ",".join(a["name"] for a in anim_list),
+        "lgp_gait_speed": ",".join(f"{k}:{v}" for k, v in gait_speed.items()),
         "lgp_morphs": [t[0] for t in builder.morphs.get("fur", [])],
         "lgp_materials": sorted(set(builder.mb.order)),
         "lgp_shell_fur": True,

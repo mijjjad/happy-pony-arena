@@ -140,6 +140,7 @@ namespace LetsGo.EditorTools
                 var clipList = ReadExtra(inst, "lgp_clips", "");
                 comp.clips = clipList.Split(',').Select(x => x.Trim())
                                      .Where(x => x.Length > 0).ToArray();
+                comp.gaitSpeeds = SplitCsv(ReadExtra(inst, "lgp_gait_speed", ""));
                 var dir = Path.Combine(Root, "prefabs");
                 Directory.CreateDirectory(dir);
                 PrefabUtility.SaveAsPrefabAsset(root, Path.Combine(dir, root.name + ".prefab"));
@@ -195,18 +196,24 @@ namespace LetsGo.EditorTools
                     prop.family = Path.GetFileNameWithoutExtension(path);
                     prop.footprint = fp;
                     prop.height = h;
-                    prop.states = statesCsv.Split(',');
-                    prop.tags = ReadExtra(child.gameObject, "lgp_tags", "").Split(
-                        new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    prop.states = SplitCsv(statesCsv);
+                    prop.tags = SplitCsv(ReadExtra(child.gameObject, "lgp_tags", ""));
                     prop.sizeClass = ReadExtra(child.gameObject, "lgp_size", "M");
-                    prop.variants = ReadExtra(child.gameObject, "lgp_variants", "").Split(
-                        new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    prop.variants = SplitCsv(ReadExtra(child.gameObject, "lgp_variants", ""));
                     PrefabUtility.SaveAsPrefabAsset(root, Path.Combine(dir, root.name + ".prefab"));
                     Object.DestroyImmediate(root);
                     made++;
                 }
             }
             return made;
+        }
+
+        static readonly string[] NoStrings = new string[0];
+
+        static string[] SplitCsv(string csv)
+        {
+            if (string.IsNullOrEmpty(csv)) return NoStrings;
+            return csv.Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
         }
 
         static string ReadExtra(GameObject go, string key, string fallback)
