@@ -11217,6 +11217,8 @@ class ThreeKingdomsGame {
           shadowMapSize: this.renderer.shadowMap.enabled ? 2048 : 0,
         };
       },
+      // QA: how much vertex work did the static geometry LOD remove, and does the silhouette hold?
+
       heroMeshAudit: (id: string) => {
         const h = [...this.allyHeroes, ...this.foeHeroes].find((x) => x.profile.id === id);
         if (!h) return null;
