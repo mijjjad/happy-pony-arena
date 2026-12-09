@@ -70,7 +70,7 @@ def registry():
         ["dry", "restored"], ["interactive", "storage"])
     add("auto_feeder", lambda r: P.auto_feeder(r), "feeding", 0.6, 1.8,
         ["dry", "restored"], ["interactive", "powered", "attracts:wolf,deer,fox,boar,hare"])
-    add("water_trough", lambda r: P.water_trough(r), "water", 1.1, 0.6,
+    add("water_trough", lambda r: P.water_trough(r), "water", 0.95, 0.82,
         ["dry", "restored"], ["interactive", "water_source"])
     add("well_pump", lambda r: P.well_pump(r), "water", 0.6, 1.15,
         ["dry", "restored"], ["interactive", "water_source", "buildable"])
@@ -82,12 +82,12 @@ def registry():
         ["dry", "restored"], ["buildable", "barrier"], collider="box")
     add("observe_post", lambda r: P.observe_post(r), "shelter", 1.9, 1.9,
         ["dry", "restored"], ["buildable", "player_base", "photograph_spot"])
-    add("camera_trap", lambda r: P.camera_trap(r), "camera", 0.2, 0.5,
+    add("camera_trap", lambda r: P.camera_trap(r), "camera", 0.22, 0.62,
         ["dry", "restored"], ["interactive", "records", "buildable"])
-    add("photo_camera", lambda r: P.photo_camera(r), "camera", 0.15, 0.2,
+    add("photo_camera", lambda r: P.photo_camera(r), "camera", 0.09, 0.16,
         ["dry", "restored"], ["handheld", "player_tool"])
 
     # -------------------------------------------------------------- anomaly
-    add("glyph_plank", lambda r: P.glyph_plank(r), "anomaly", 0.5, 1.8,
+    add("glyph_plank", lambda r: P.glyph_plank(r), "anomaly", 0.6, 2.3,
         ["anomaly"], ["horror", "watched"])
     return R
