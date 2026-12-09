@@ -88,7 +88,7 @@ def main(argv=None):
     ap.add_argument("--size", type=int, default=900)
     ap.add_argument("--out", default=os.path.join(ROOT, "thumbs"))
     ap.add_argument("--yaw", type=float, default=205.0)
-    ap.add_argument("--pitch", type=float, default=8.0)
+    ap.add_argument("--pitch", type=float, default=26.0)
     args = ap.parse_args(argv)
     os.makedirs(args.out, exist_ok=True)
     tex = {}
@@ -100,7 +100,9 @@ def main(argv=None):
         if os.path.exists(p):
             tex[key] = np.asarray(Image.open(p).convert("RGBA"), np.float32) / 255.0
     mb, bmap = build_state(args.state)
-    flat = {"terrain": (0.34, 0.36, 0.20),
+    ground = {"dry": (0.40, 0.34, 0.22), "restored": (0.26, 0.34, 0.16),
+              "anomaly": (0.15, 0.15, 0.14)}.get(args.state, (0.34, 0.36, 0.20))
+    flat = {"terrain": ground,
             "bark": (0.26, 0.20, 0.14), "timber": (0.30, 0.22, 0.13),
             "plank": (0.36, 0.27, 0.16), "rock": (0.36, 0.35, 0.32),
             "moss": (0.16, 0.26, 0.12), "wood": (0.42, 0.33, 0.22),
@@ -115,12 +117,12 @@ def main(argv=None):
             "strap": (0.20, 0.18, 0.16), "grip": (0.08, 0.08, 0.08),
             "screen": (0.16, 0.24, 0.28), "mush_cap": (0.50, 0.14, 0.10),
             "mush_stem": (0.72, 0.70, 0.62), "reed_head": (0.30, 0.20, 0.12),
-            "glyph": (0.82, 0.80, 0.72), "glyph_pupil": (0.04, 0.04, 0.04),
+            "glyph": (0.16, 0.12, 0.09), "glyph_pupil": (0.04, 0.04, 0.04),
             "stem": (0.22, 0.26, 0.12)}
     path = os.path.join(args.out, f"scene_{args.state}.png")
     render(mb, path, size=(args.size, int(args.size * 0.56)), yaw=args.yaw,
            pitch=args.pitch, ss=2, tex=tex, ptex=True, flat=flat,
-           center=(0, 0.4, 0), span=38, exposure=0.95,
+           center=(0, 0.4, 0), span=34, exposure=0.95,
            bg=(0.06, 0.07, 0.09))
     print(path)
     return path
