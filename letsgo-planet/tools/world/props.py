@@ -776,18 +776,37 @@ def observe_post(rng):
 
 
 def photo_camera(rng):
-    """The observation camera body with a top handle and lens hood."""
+    """Handheld camera: body, lens barrel with a hood, top handle, screen.
+
+    Shipped at 0.2 m tall with a 0.1 m body, i.e. toy sized, which made the
+    lens look like a pipe sticking out of a toaster. Real mirrorless body is
+    ~0.11 m tall and the lens is the *big* part.
+    """
     mb = MeshBuilder()
-    P, N, U, F = _box((0, 0.0, 0), (0.16, 0.11, 0.09), "cam_body")
+    # body: 0.10 x 0.07 x 0.045 (h x w x d)
+    P, N, U, F = _box((0, 0.058, 0.0), (0.11, 0.078, 0.048), "cam_body")
     _place(mb, "cam_body", P, N, U, F)
-    P, N, U, F = Loft([(0, 0.0, -0.045), (0, 0.0, -0.115)],
-                      [(0.0, 0.034, 0.034), (1.0, 0.030, 0.030)], 16, 4).build()
+    # lens barrel along -Z, with a hood ring at the front
+    P, N, U, F = Loft([(0, 0.055, -0.020), (0, 0.055, -0.055), (0, 0.055, -0.075)],
+                      [(0.0, 0.030, 0.030), (0.65, 0.031, 0.031), (1.0, 0.034, 0.034)],
+                      18, 5).build()
     _place(mb, "lens", P, N, U, F)
-    P, N, U, F = _box((0, 0.08, 0.0), (0.10, 0.03, 0.06), "cam_body")
+    P, N, U, F = Loft([(0, 0.055, -0.075), (0, 0.055, -0.080)],
+                      [(0.0, 0.025, 0.025), (1.0, 0.023, 0.023)], 18, 3).build()
+    _place(mb, "lens", P, N, U, F)
+    # top handle + shutter button
+    P, N, U, F = _box((0, 0.100, 0.004), (0.052, 0.012, 0.030), "cam_body")
     _place(mb, "cam_body", P, N, U, F)
-    P, N, U, F = _box((0.055, 0.02, 0.02), (0.03, 0.05, 0.07), "grip")
+    for sx in (-1, 1):
+        P, N, U, F = _box((sx * 0.022, 0.094, 0.004), (0.010, 0.014, 0.028), "cam_body")
+        _place(mb, "cam_body", P, N, U, F)
+    P, N, U, F = Loft([(0.036, 0.092, -0.010), (0.036, 0.100, -0.010)],
+                      [(0.0, 0.008, 0.008), (1.0, 0.007, 0.007)], 10, 3).build()
+    _place(mb, "metal_dark", P, N, U, F)
+    # grip and rear screen
+    P, N, U, F = _box((0.040, 0.052, 0.028), (0.024, 0.062, 0.030), "grip")
     _place(mb, "grip", P, N, U, F)
-    P, N, U, F = _box((0, 0.0, 0.048), (0.10, 0.07, 0.006), "screen")
+    P, N, U, F = _box((0, 0.058, 0.024), (0.072, 0.048, 0.004), "screen")
     _place(mb, "screen", P, N, U, F)
     return mb
 
