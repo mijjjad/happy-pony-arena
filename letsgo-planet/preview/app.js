@@ -73,6 +73,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera;
 sc.left = -46; sc.right = 46; sc.top = 46; sc.bottom = -46; sc.far = 140;
+sun.shadow.camera.updateProjectionMatrix();
 sun.shadow.bias = -0.0012;
 sun.shadow.normalBias = 0.035;
 scene.add(sun);
@@ -388,7 +389,12 @@ async function boot() {
     toast('盆地几何载入失败 — 先运行 python3 -m tools.build_all --skip-tex --skip-animals --skip-props');
     return;
   }
-  basin = basinGltf.scene.getObjectByName('basin_terrain') || basinGltf.scene;
+  basin = basinGltf.scene.getObjectByName('basin_terrain') ||
+    basinGltf.scene.children.find((c) => c.isMesh) || basinGltf.scene;
+  if (!basin.isMesh) {
+    toast('basin_playable.glb 里没有网格');
+    return;
+  }
   // the GLB already carries the baked splat texture + vertex colours; keep them
   // and only normalise the response so it sits under the same sun as the props
   for (const m of (Array.isArray(basin.material) ? basin.material : [basin.material])) {
@@ -401,50 +407,35 @@ async function boot() {
   basin.receiveShadow = true;
   world.add(basin);
 
-  // Height probe. Raycasting 74k triangles per prop would stutter, so we bake
-  // the basin vertices into a regular grid once and bilinear-sample it.
+  // Height probe. The tile is a regular N x N vertex grid (row-major, rows
+  // along +z), so we index straight into the position buffer instead of
+  // raycasting 74k triangles per prop. Falls back to a flat plane if the mesh
+  // is not grid-like.
   {
     const pos = basin.geometry.attributes.position;
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i);
-      if (x < minX) minX = x; if (x > maxX) maxX = x;
-      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    const n = Math.round(Math.sqrt(pos.count));
+    if (n * n === pos.count) {
+      const xs = new Float32Array(n), zs = new Float32Array(n);
+      for (let i = 0; i < n; i++) { xs[i] = pos.getX(i); zs[i] = pos.getZ(i * n); }
+      const x0 = xs[0], x1 = xs[n - 1], z0 = zs[0], z1 = zs[n - 1];
+      basinHeight = (x, z) => {
+        const fx = ((x - x0) / (x1 - x0)) * (n - 1);
+        const fz = ((z - z0) / (z1 - z0)) * (n - 1);
+        const ix = Math.max(0, Math.min(n - 2, Math.floor(fx)));
+        const iz = Math.max(0, Math.min(n - 2, Math.floor(fz)));
+        const tx = Math.min(1, Math.max(0, fx - ix)), tz = Math.min(1, Math.max(0, fz - iz));
+        const h00 = pos.getY(iz * n + ix), h10 = pos.getY(iz * n + ix + 1);
+        const h01 = pos.getY((iz + 1) * n + ix), h11 = pos.getY((iz + 1) * n + ix + 1);
+        return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+      };
+    } else {
+      const ray = new THREE.Raycaster();
+      ray.far = 400;
+      basinHeight = (x, z) => {
+        ray.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+        return ray.intersectObject(basin, false)[0]?.point.y ?? 0;
+      };
     }
-    const N = 256;
-    const grid = new Float32Array((N + 1) * (N + 1)).fill(NaN);
-    const gx = (maxX - minX) / N, gz = (maxZ - minZ) / N;
-    for (let i = 0; i < pos.count; i++) {
-      const ix = Math.round((pos.getX(i) - minX) / gx);
-      const iz = Math.round((pos.getZ(i) - minZ) / gz);
-      grid[iz * (N + 1) + ix] = pos.getY(i);
-    }
-    // fill any holes left by the triangulation with a neighbour average
-    for (let pass = 0; pass < 4; pass++) {
-      for (let z = 0; z <= N; z++) for (let x = 0; x <= N; x++) {
-        const k = z * (N + 1) + x;
-        if (!Number.isNaN(grid[k])) continue;
-        let sum = 0, n = 0;
-        for (const [dx, dz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-          const xx = x + dx, zz = z + dz;
-          if (xx < 0 || zz < 0 || xx > N || zz > N) continue;
-          const v = grid[zz * (N + 1) + xx];
-          if (!Number.isNaN(v)) { sum += v; n++; }
-        }
-        if (n) grid[k] = sum / n;
-      }
-    }
-    basinHeight = (x, z) => {
-      const fx = (x - minX) / gx, fz = (z - minZ) / gz;
-      const x0 = Math.max(0, Math.min(N - 1, Math.floor(fx)));
-      const z0 = Math.max(0, Math.min(N - 1, Math.floor(fz)));
-      const tx = Math.min(1, Math.max(0, fx - x0)), tz = Math.min(1, Math.max(0, fz - z0));
-      const h00 = grid[z0 * (N + 1) + x0] || 0;
-      const h10 = grid[z0 * (N + 1) + x0 + 1] || 0;
-      const h01 = grid[(z0 + 1) * (N + 1) + x0] || 0;
-      const h11 = grid[(z0 + 1) * (N + 1) + x0 + 1] || 0;
-      return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
-    };
   }
 
   // props
