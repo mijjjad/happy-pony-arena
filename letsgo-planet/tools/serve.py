@@ -31,6 +31,31 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
+    def do_GET(self):
+        # Anyone who opens the bare host lands on "/" and used to get a bare
+        # directory listing (a white page full of folder links) instead of the
+        # preview. Send them to the app; also make /preview work without the
+        # trailing slash, which otherwise 404s and silently breaks the
+        # relative ../assets/ URLs.
+        path = self.path.split("?", 1)[0].split("#", 1)[0]
+        if path in ("/", "/index.html"):
+            self.send_response(302)
+            self.send_header("Location", "/preview/")
+            self.end_headers()
+            return
+        if path == "/preview":
+            self.send_response(301)
+            self.send_header("Location", "/preview/")
+            self.end_headers()
+            return
+        super().do_GET()
+
+    def list_directory(self, path):
+        # no directory browsing: a bare listing is what made the preview look
+        # "broken/white" in the first place
+        self.send_error(404, "Not found")
+        return None
+
     def guess_type(self, path):
         ext = os.path.splitext(path)[1].lower()
         return EXTRA_TYPES.get(ext) or super().guess_type(path)

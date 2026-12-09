@@ -91,8 +91,23 @@ function step() {
   bar.style.width = `${Math.min(100, (done / total) * 100).toFixed(0)}%`;
 }
 function loadGLB(url) {
-  return new Promise((res, rej) => loader.load(url, (g) => { step(); res(g); },
+  return new Promise((res) => loader.load(url, (g) => { step(); res(g); },
     undefined, (e) => { console.warn('load failed', url, e); step(); res(null); }));
+}
+
+// Surface a real failure instead of a spinner that never ends: if the basin
+// cannot be fetched we stop the boot and print what actually went wrong.
+function fatal(title, detail) {
+  const el = document.getElementById('loading');
+  if (!el) return;
+  el.dataset.failed = '1';
+  el.classList.remove('gone');
+  const msg = document.getElementById('load-msg');
+  if (msg) msg.innerHTML = `<b>${title}</b><br><span style="color:#9b968b">${detail}</span>`;
+  const side = document.getElementById('load-side');
+  if (side) side.textContent = '';
+  const bar = document.getElementById('bar');
+  if (bar) bar.style.display = 'none';
 }
 
 function prepMaterials(root) {
@@ -384,15 +399,30 @@ document.getElementById('reset-btn').onclick = () => {
 async function boot() {
   // props: every family, then flatten into a name index
   total = 1 + PROP_FAMILIES.length + ANIMALS.length;
-  const basinGltf = await loadGLB(`${ASSETS}/planet/basin_playable.glb`);
+  const basinUrl = `${ASSETS}/planet/basin_playable.glb`;
+  let basinOk = true;
+  try {
+    const head = await fetch(basinUrl, { method: 'HEAD' });
+    basinOk = head.ok;
+  } catch (err) {
+    basinOk = false;
+  }
+  if (!basinOk) {
+    fatal('找不到盆地几何',
+      `${basinUrl} 取不到。先在 letsgo-planet/ 里运行<br>` +
+      '<code>python3 -m tools.build_all --skip-tex --skip-animals --skip-props</code><br>' +
+      '（约 1 分钟，会写出 assets/planet/basin_playable.glb）');
+    return;
+  }
+  const basinGltf = await loadGLB(basinUrl);
   if (!basinGltf) {
-    toast('盆地几何载入失败 — 先运行 python3 -m tools.build_all --skip-tex --skip-animals --skip-props');
+    fatal('盆地几何解析失败', '文件存在但 three.js 读不了，看浏览器控制台的红色错误。');
     return;
   }
   basin = basinGltf.scene.getObjectByName('basin_terrain') ||
     basinGltf.scene.children.find((c) => c.isMesh) || basinGltf.scene;
   if (!basin.isMesh) {
-    toast('basin_playable.glb 里没有网格');
+    fatal('basin_playable.glb 里没有网格', '可能是导出中断，重新跑一次 build_all。');
     return;
   }
   // the GLB already carries the baked splat texture + vertex colours; keep them
