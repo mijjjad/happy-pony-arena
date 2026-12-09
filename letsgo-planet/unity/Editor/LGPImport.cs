@@ -55,7 +55,38 @@ namespace LetsGo.EditorTools
                 if (ApplyMaterialRules(mat)) touched++;
             }
             AssetDatabase.SaveAssets();
+            FixDataTextures();
             Debug.Log($"[LET GO] material pass: {touched} material(s) updated");
+        }
+
+        /// <summary>
+        /// Data textures must not be sRGB, compressed or non-readable: the
+        /// terrain builder reads their pixels, and gamma/palettisation turns a
+        /// smooth basin into stair-steps. Runs with the material pass.
+        /// </summary>
+        static void FixDataTextures()
+        {
+            var paths = new[]
+            {
+                Root + "/planet/basin_heightmap_r16.png",
+                Root + "/planet/basin_splat.png",
+                Root + "/planet/heightmap_r16.png",
+                Root + "/planet/biomes_raw.png",
+            };
+            foreach (var path in paths)
+            {
+                var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                if (imp == null) continue;
+                bool dirty = false;
+                if (imp.sRGBTexture) { imp.sRGBTexture = false; dirty = true; }
+                if (!imp.isReadable) { imp.isReadable = true; dirty = true; }
+                if (imp.textureCompression != TextureImporterCompression.Uncompressed)
+                { imp.textureCompression = TextureImporterCompression.Uncompressed; dirty = true; }
+                if (imp.mipmapEnabled) { imp.mipmapEnabled = false; dirty = true; }
+                if (imp.wrapMode != TextureWrapMode.Clamp)
+                { imp.wrapMode = TextureWrapMode.Clamp; dirty = true; }
+                if (dirty) imp.SaveAndReimport();
+            }
         }
 
         static bool ApplyMaterialRules(Material mat)
