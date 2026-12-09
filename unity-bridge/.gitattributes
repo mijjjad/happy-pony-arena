@@ -1,0 +1,29 @@
+# 放进 Unity 工程根目录。Unity 的 YAML 资产不能被 git 重写换行，
+# 否则 unity 会认为整个场景/预制体都变了（diff 变成几千行）。
+*.unity    -text
+*.prefab   -text
+*.asset    -text
+*.mat      -text
+*.controller -text
+*.anim     -text
+*.meta     -text
+
+# 文本类正常处理
+*.cs       text eol=lf
+*.shader   text eol=lf
+*.hlsl     text eol=lf
+*.json     text eol=lf
+*.md       text eol=lf
+*.asmdef   text eol=lf
+
+# 二进制
+*.png      binary
+*.jpg      binary
+*.tga      binary
+*.psd      binary
+*.fbx      binary
+*.blend    binary
+*.glb      binary
+*.wav      binary
+*.mp3      binary
+*.exe      binary
