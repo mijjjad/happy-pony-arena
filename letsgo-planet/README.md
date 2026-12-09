@@ -112,6 +112,8 @@ python3 -m tools.serve            # → http://localhost:8080/preview/
 - 左侧切换世界状态、按族浏览道具（显示尺寸级、可用状态、占地、变体），选中后
   点地面就能放置；拖动旋转、滚轮推近，`1`–`6` 跳到某只动物。
 - 布局刻意和 `tools/render_scene.py` 对齐，所以浏览器里看到的和评审图是一回事。
+- 道具是族 GLB 里节点的 `clone(true)`，共享几何体；切换世界状态只销毁克隆，
+  不要 `geometry.dispose()`（会把缓存一起弄没，之后放的全是空的）。
 - `preview/vendor/` 里是 three.js r169 的 `three.module.min.js`、
   `GLTFLoader.js`、`OrbitControls.js`、`BufferGeometryUtils.js`（MIT），
   用 importmap 直接引用，不需要 npm。

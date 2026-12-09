@@ -127,13 +127,10 @@ let playing = true;
 let currentState = 'dry';
 
 function clearGroup(g) {
-  while (g.children.length) {
-    const c = g.children.pop();
-    c.traverse?.((o) => {
-      if (o.geometry) o.geometry.dispose();
-    });
-    g.remove(c);
-  }
+  // NB: no geometry.dispose() here. Placed props are clone(true) of the cached
+  // family nodes and therefore share their BufferGeometries; disposing would
+  // blank out every prop placed afterwards.
+  for (const c of [...g.children]) g.remove(c);
 }
 
 // ---------------------------------------------------------------- states
@@ -269,6 +266,7 @@ function setState(id) {
 
 function buildState(id) {
   clearGroup(stateGroup);
+  world.remove(stateGroup);
   stateGroup = new THREE.Group();
   world.add(stateGroup);
   // tint the terrain per state (multiplies the baked albedo)
