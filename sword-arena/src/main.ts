@@ -8560,8 +8560,43 @@ class ThreeKingdomsGame {
     }
   }
 
+  // V10.6 「卡死」防线: one thrown exception inside a frame used to abort the rest of that frame — including
+  // the render — and because the offending state never changed, it threw again on the very next frame, forever.
+  // The player saw a frozen picture plus an endless console flood. Now a frame error is contained: the loop
+  // keeps running, the render still happens, and the fault is reported once per state instead of per frame.
+  private frameFaultCount = 0;
+  private frameFaultKey = '';
+  private frameFaultAt = 0;
+
+  private noteFrameFault(stage: string, err: unknown): void {
+    this.frameFaultCount++;
+    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    const key = `${stage}|${msg}`;
+    const now = performance.now();
+    if (key !== this.frameFaultKey || now - this.frameFaultAt > 4000) {
+      this.frameFaultKey = key;
+      this.frameFaultAt = now;
+      // One readable report instead of thousands of identical stack traces.
+      console.error(`[frame-fault] ${stage} #${this.frameFaultCount} ${msg}`);
+      this.hud.pushCallout('【已拦截异常】游戏继续运行 · 按 F12 可看详情', '#ffb27a', 1.6);
+    }
+  }
+
   private loop = (): void => {
     requestAnimationFrame(this.loop);
+    if (this.contextLost) return;
+    try {
+      this.stepFrame();
+    } catch (err) {
+      // Contain the fault, then still draw whatever state we have so the picture never hard-freezes.
+      this.noteFrameFault('stepFrame', err);
+      if (!this.qaFreezeRaf) {
+        try { this.postfx.render(1 / 60); } catch { /* keep the loop alive no matter what */ }
+      }
+    }
+  };
+
+  private stepFrame(): void {
     if (this.contextLost) return;
     const now = performance.now();
     const rawDt = Math.min(0.05, (now - this.lastNow) / 1000);
@@ -8663,7 +8698,7 @@ class ThreeKingdomsGame {
       this.statsAccum = 0;
       if (this.hud.gfxOpen) this.refreshGfxLiveStats();
     }
-  };
+  }
 
   // ═══════════════════════════════════════════════════════════════════════
   // V10.0 · 划锋搓招 (Arcade 9-Dot Blade-Gesture Secret Arts) RUNTIME WIRING
@@ -9625,6 +9660,15 @@ class ThreeKingdomsGame {
           allyHeroes: this.allyHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: Math.round(h.hp), mounted: h.isMounted, horse: h.mountRig?.nameZh ?? null })),
           foeHeroes: this.foeHeroes.map((h) => ({ id: h.profile.id, name: h.profile.nameZh, hp: Math.round(h.hp), mounted: h.isMounted, horse: h.mountRig?.nameZh ?? null, dais: h.daisHoldY !== null })),
         };
+      },
+      // QA: temporarily set one squad's volley timer so archers fire on the next tick (regression guard
+      // for the V10.6 null-target freeze: enemy archers with no living squad target used to throw every frame)
+      forceVolley: (side: 'ally' | 'foe' = 'foe') => {
+        let n = 0;
+        for (const sq of this.army?.squads ?? []) {
+          if (sq.side === side && sq.aliveCount > 0) { sq.volleyTimer = -1; n++; }
+        }
+        return n;
       },
       getMeleeDebug: () => ({ ...this.meleeDbg }),
       getGateInfo: () => ({

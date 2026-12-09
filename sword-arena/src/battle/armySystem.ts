@@ -1281,6 +1281,7 @@ export class ArmySystem {
     s.hp = 0;
     s.fall = 0.01;
     const sq = this.squads[s.squadId];
+    if (!sq) return;
     sq.aliveCount = Math.max(0, sq.aliveCount - 1);
     // V10.0 Scale morale loss by actual fraction of squad lost (~55–70% casualties to break under discipline!)
     const propLoss = (92 / Math.max(20, sq.initialCount)) * (byPlayer ? 0.92 : 0.72);
@@ -1590,9 +1591,27 @@ export class ArmySystem {
             sq.side === 'foe' &&
             pDist > 10.5 &&
             pDist < tDef.rangeMax + 6 &&
-            (this.soloMode || !volleyTarget || (pDist < Math.hypot(volleyTarget.cx - sq.cx, volleyTarget.cz - sq.cz) + 4 && Math.random() < 0.42));
-          const aimX = snipePlayer ? playerPos.x : volleyTarget!.cx;
-          const aimZ = snipePlayer ? playerPos.z : volleyTarget!.cz;
+            (this.soloMode ||
+              !volleyTarget ||
+              (pDist < Math.hypot((volleyTarget as Squad).cx - sq.cx, (volleyTarget as Squad).cz - sq.cz) + 4 &&
+                Math.random() < 0.42));
+          // V10.6 HARD FIX 「卡死」: `volleyTarget` can be null here — enemy archers are allowed to volley with no
+          // living target (`sq.side === 'foe'` opens the outer gate above), and when sniping is ruled out by range
+          // the old `volleyTarget!.cx` threw a TypeError EVERY FRAME. The exception aborted the whole rest of
+          // stepGameplay (movement, combat, render prep) — the browser log filled with thousands of identical
+          // errors while the battle simply froze. Resolve a non-null aim point before touching cx/cz.
+          let aimTarget: Squad | null = volleyTarget;
+          if (!aimTarget && sq.side === 'foe') {
+            for (const other of this.squads) {
+              if (other.side !== sq.side && other.aliveCount > 0) { aimTarget = other; break; }
+            }
+          }
+          if (!aimTarget && !snipePlayer) {
+            sq.volleyTimer = 0.6;
+            continue;
+          }
+          const aimX = snipePlayer ? playerPos.x : (aimTarget as Squad).cx;
+          const aimZ = snipePlayer ? playerPos.z : (aimTarget as Squad).cz;
           const dist = snipePlayer ? pDist : Math.hypot(aimX - sq.cx, aimZ - sq.cz);
           if (dist < tDef.rangeMax + 8 && dist > 6.5) {
             sq.volleyTimer = tDef.attackCd * (snipePlayer ? 1.12 : 0.96) + Math.random() * 0.75;
