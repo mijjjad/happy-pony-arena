@@ -6,8 +6,7 @@ export type WeaponId =
   | 'huanshou_dao'
   | 'han_jian'
   | 'war_axe'
-  | 'yanling_dao'
-  | 'crossbow';
+  | 'yanling_dao';
 
 export type WeaponAudioClass =
   | 'heavy_polearm'
@@ -23,7 +22,7 @@ export interface WeaponSpec {
   id: WeaponId;
   /** Matching weapon id inside the 53-weapon swordsmith library, or null for bespoke Three Kingdoms forge */
   swordsmithId: string | null;
-  /** If true, weapon is primarily a repeating crossbow with bolt firing (RMB/LMB) + melee bash */
+  /** Reserved for future ranged weapons (the Han repeating crossbow was removed in V10.5). */
   isRanged?: boolean;
   /** If true, pair with a left-hand Han lacquered war shield */
   withShield?: boolean;
@@ -328,37 +327,6 @@ export const WEAPON_SPECS: Record<WeaponId, WeaponSpec> = {
     displayScale: 1.0,
     signatureHeroZh: '夏侯惇 / 甘宁 / 张辽',
   },
-  crossbow: {
-    id: 'crossbow',
-    swordsmithId: null, // Bespoke bronze-trigger Han repeating crossbow
-    isRanged: true,
-    category: 'ranged',
-    audioClass: 'ranged',
-    swingBoost: 1.15,
-    cleaveKnockback: 3.0,
-    nameZh: '汉制诸葛连弩',
-    nameEn: 'HAN REPEATING CROSSBOW',
-    subtitleZh: '2.15 kg · 十矢连发破甲 · 按 [G] 切环首刀',
-    subtitleEn: '2.15 kg · Magazine bolt launcher · [G] sidearm blade',
-    massKg: 2.15,
-    bladeLength: 0.76,
-    gripLength: 0.22,
-    inertia: 0.42,
-    maxTorque: 38,
-    brakeMultiplier: 1.72,
-    followThroughCarry: 0.08,
-    maxDurability: 150,
-    breakPower: 0.85,
-    cleaveMultiplier: 0.88,
-    armorPiercing: 0.78,
-    sweetSpot: 0.8,
-    hitstopBase: 0.055,
-    ringFreqHz: 820,
-    trailColor: 0xf4dca0,
-    powerTrailColor: 0xff8c3a,
-    displayScale: 1.0,
-    signatureHeroZh: '黄忠 / 太史慈',
-  },
 };
 
 export const WEAPON_ORDER: WeaponId[] = [
@@ -370,5 +338,4 @@ export const WEAPON_ORDER: WeaponId[] = [
   'han_jian',
   'war_axe',
   'yanling_dao',
-  'crossbow',
 ];

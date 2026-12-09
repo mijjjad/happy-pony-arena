@@ -92,7 +92,10 @@ export const GFX_PRESETS: Record<Exclude<GfxPreset, 'custom'>, GraphicsSettings>
   },
   mobile: {
     preset: 'mobile',
-    dprCap: 1.0,
+    // Was 1.0 — on a DPR-3 phone that rendered 1/9 of the panel and stretched it, which is exactly
+    // why mobile looked soft. A real per-device value is applied from DeviceProfile.recommendedDprCap
+    // at boot; this default keeps the preset sane for unknown hardware.
+    dprCap: 1.5,
     shadowMode: 'off',
     shadowRes: 512,
     ao: false,
@@ -149,12 +152,18 @@ export function presetLabelZh(p: GfxPreset): string {
             : '自定';
 }
 
-export function loadGraphicsSettings(defaultPreset: Exclude<GfxPreset, 'custom'>): GraphicsSettings {
+export function loadGraphicsSettings(
+  defaultPreset: Exclude<GfxPreset, 'custom'>,
+  recommendedDprCap?: number
+): GraphicsSettings {
   try {
     const raw = localStorage.getItem(GFX_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<GraphicsSettings>;
       const base = { ...GFX_PRESETS[defaultPreset] };
+      if (typeof recommendedDprCap === 'number' && recommendedDprCap > 0) {
+        base.dprCap = Math.round(recommendedDprCap * 100) / 100;
+      }
       if (typeof parsed.dprCap === 'number' && parsed.dprCap >= 0.7 && parsed.dprCap <= 2.0) base.dprCap = parsed.dprCap;
       if (parsed.shadowMode === 'full' || parsed.shadowMode === 'static_hero' || parsed.shadowMode === 'off') base.shadowMode = parsed.shadowMode;
       if (parsed.shadowRes === 2048 || parsed.shadowRes === 1024 || parsed.shadowRes === 512) base.shadowRes = parsed.shadowRes;
@@ -176,7 +185,11 @@ export function loadGraphicsSettings(defaultPreset: Exclude<GfxPreset, 'custom'>
   } catch {
     // Ignore private mode / storage errors
   }
-  return { ...GFX_PRESETS[defaultPreset] };
+  const fallback = { ...GFX_PRESETS[defaultPreset] };
+  if (typeof recommendedDprCap === 'number' && recommendedDprCap > 0) {
+    fallback.dprCap = Math.round(recommendedDprCap * 100) / 100;
+  }
+  return fallback;
 }
 
 export function saveGraphicsSettings(s: GraphicsSettings): void {

@@ -280,6 +280,9 @@ export class ArmySystem {
   // Flat zero-GC Spatial Hash buffers
   private gridHead = new Int32Array(GRID_TOTAL);
   private gridNext = new Int32Array(MAX_SOLDIERS);
+  private readonly tmpArrowLook = new THREE.Vector3();
+  private readonly tmpArrowDir = new THREE.Vector3();
+  private prevArrowHighWater = 0;
 
   clampPos: ((p: { x: number; z: number }, margin?: number) => void) | null = null;
   onGateSiegeHit: ((dmg: number, pos: THREE.Vector3) => void) | null = null;
@@ -378,10 +381,29 @@ export class ArmySystem {
   private initInstancedMeshes(): void {
     const cuirassMat = this.mats.ironLamellar.clone();
     cuirassMat.color.set('#d2d4d8'); // allows per-instance faction tinting without muddying!
+    // 小兵盔甲性能取舍：1,800 名士兵共用同一套 PBR 材质，反光（metalness + envMapIntensity）
+    // 是软渲染与集显上最贵的一项逐像素计算。压低反光、提高粗糙度，再把法线强度提一点，
+    // 让札甲细节靠“锐”而不是靠“亮”撑住 —— 观感不掉，逐像素成本明显下降。
+    cuirassMat.metalness = Math.min(cuirassMat.metalness ?? 0.5, 0.34);
+    cuirassMat.roughness = Math.max(cuirassMat.roughness ?? 0.5, 0.62);
+    cuirassMat.envMapIntensity = Math.min(cuirassMat.envMapIntensity ?? 1, 0.55);
+    if (cuirassMat.normalMap) {
+      cuirassMat.normalScale = cuirassMat.normalScale
+        ? cuirassMat.normalScale.clone().multiplyScalar(1.25)
+        : new THREE.Vector2(1.25, 1.25);
+    }
     const skirtMat = this.mats.makeBrocade('#d8d4c8', '#b89452', 202).clone();
     const skinMat = new THREE.MeshStandardMaterial({ color: 0xc29372, roughness: 0.72 });
     const helmMat = this.mats.darkBronzeLamellar.clone();
     helmMat.color.set('#c4c0b8');
+    helmMat.metalness = Math.min(helmMat.metalness ?? 0.5, 0.38);
+    helmMat.roughness = Math.max(helmMat.roughness ?? 0.5, 0.58);
+    helmMat.envMapIntensity = Math.min(helmMat.envMapIntensity ?? 1, 0.6);
+    if (helmMat.normalMap) {
+      helmMat.normalScale = helmMat.normalScale
+        ? helmMat.normalScale.clone().multiplyScalar(1.3)
+        : new THREE.Vector2(1.3, 1.3);
+    }
     const shieldMat = this.mats.makeBrocade('#c8c4b8', '#c8a052', 303).clone();
     shieldMat.roughness = 0.56;
     shieldMat.metalness = 0.25;
@@ -446,6 +468,7 @@ export class ArmySystem {
     const aGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.88, 4);
     aGeo.rotateX(Math.PI * 0.5);
     this.imArrow = this.mkIM(aGeo, this.mats.hanTimber, MAX_ARROWS, false);
+    this.imArrow.count = 0;
     this.imFireTip = this.mkIM(
       new THREE.SphereGeometry(0.068, 5, 4),
       new THREE.MeshBasicMaterial({
@@ -456,6 +479,19 @@ export class ArmySystem {
       MAX_ARROWS,
       false
     );
+    this.imFireTip.count = 0;
+
+    // Micro soldier limbs & projectiles cast negligible screen-space AO while inflating GTAO vertex pass!
+    // Keep torso, skirt, head, helm & shield active so formations retain rich grounded AO creases.
+    this.imLPaul.userData.skipAO = true;
+    this.imRPaul.userData.skipAO = true;
+    this.imLLeg.userData.skipAO = true;
+    this.imRLeg.userData.skipAO = true;
+    this.imBlade.userData.skipAO = true;
+    this.imPole.userData.skipAO = true;
+    this.imShadow.userData.skipAO = true;
+    this.imArrow.userData.skipAO = true;
+    this.imFireTip.userData.skipAO = true;
   }
 
   private initArrowPool(): void {
@@ -618,6 +654,7 @@ export class ArmySystem {
       this.imShield,
       this.imBlade,
       this.imPole,
+      this.imShadow,
     ].forEach((im) => {
       im.count = activeCap;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
@@ -940,14 +977,18 @@ export class ArmySystem {
       const def = TROOP_DEFS[s.type];
       const flank = computeFlankFactor(playerPos.x, playerPos.z, s.x, s.z, s.facing);
 
-      // Heavy polearms / axes / hammers smash right through frontal infantry shields!
-      const rawBlockChance = sq.formation === 'shieldwall' ? 0.52 : 0.25;
-      const effBlockChance = Math.max(0.04, rawBlockChance * (1 - shieldCrush));
+      // V10.0 Authentic `先登伏楯` frontal shield brace discipline: shields braced in formation resist light frontal wiggles;
+      // heavy polearms/axes, flanking rear strikes, and gesture arts shatter straight through!
+      const rawBlockChance = sq.formation === 'shieldwall' ? 0.62 : 0.34;
+      const effBlockChance = Math.max(0.05, rawBlockChance * (1 - shieldCrush));
       const blocked = def.hasShield && !flank.isFlank && Math.random() < effBlockChance;
       const effArmor = def.armor * (1 - armorPiercing * 0.74);
-      let dmg = baseDamage * (1 - effArmor) * flank.dmgMult * (flank.isFlank ? flankBonusMult : 1.0);
-      if (sq.formation === 'shieldwall' && !flank.isFlank) dmg *= Math.min(0.95, 0.72 + shieldCrush * 0.25);
-      if (blocked) dmg *= 0.38;
+      // V10.4 「打小兵像打棉花」: rank-and-file infantry must actually die to a committed cleave.
+      // A 1.45x cut multiplier means light troops fall to one solid swing, braced shieldwall troops to two,
+      // and the heavy vanguard to three — decisive without inflating the per-soldier HP pool.
+      let dmg = baseDamage * 1.45 * (1 - effArmor) * flank.dmgMult * (flank.isFlank ? flankBonusMult : 1.0);
+      if (sq.formation === 'shieldwall' && !flank.isFlank) dmg *= Math.min(0.95, 0.66 + shieldCrush * 0.28);
+      if (blocked) dmg *= 0.32;
       if (sq.markedTimer > 0) dmg *= 1.30;
 
       s.hp -= dmg;
@@ -971,9 +1012,13 @@ export class ArmySystem {
         s.vz += swZ * 3.8 * launchMult + pushDir.z * 1.4 * launchMult;
         s.airVy = Math.max(s.airVy, 1.5 + Math.min(4.2, dmg * 0.026 + (launchMult - 1) * 1.9));
         this.killSoldier(s, true, swingDirWorld);
-        sq.morale = Math.max(0, sq.morale - (flank.isFlank ? 7.8 : 4.5) * Math.min(1.4, launchMult));
-        // Living battlefield morale recoil: neighboring soldiers flinch & step back in fear!
-        this.fearNearbyFoes(s.x, s.z, playerPos.x, playerPos.z, 4.4 + (launchMult - 1) * 2.2);
+        // V10.0 Proportion-scaled morale shock (fixes double-dipping that routed entire squads after ~10 kills!)
+        const flankExtra = (flank.isFlank ? 1.15 : 0.42) * (28 / Math.max(24, sq.initialCount)) * Math.min(1.25, launchMult);
+        sq.morale = Math.max(0, sq.morale - Math.min(1.6, flankExtra));
+        // Disciplined neighboring soldiers only flinch briefly (shieldwall troops brace steadfastly!)
+        if (sq.formation !== 'shieldwall') {
+          this.fearNearbyFoes(s.x, s.z, playerPos.x, playerPos.z, 3.2 + (launchMult - 1) * 1.4);
+        }
       } else if (blocked) {
         this.onSpark?.(closest.clone(), 14);
       } else {
@@ -1067,6 +1112,58 @@ export class ArmySystem {
       }
     }
     return hitCount;
+  }
+
+  /** V10.0 Directional capsule/corridor multi-hit for rapid thrust barrages (`七探盘蛇`) & rift slices! */
+  strikeSoldiersInCorridor(
+    origin: THREE.Vector3,
+    dirX: number,
+    dirZ: number,
+    reach: number,
+    halfWidth: number,
+    damage: number,
+    bloodScale = 1.8,
+    knockback = 1.8,
+    maxBloodEvents = 4
+  ): { hits: number; kills: number } {
+    const dl = Math.hypot(dirX, dirZ) || 1;
+    const fx = dirX / dl;
+    const fz = dirZ / dl;
+    let hits = 0;
+    let kills = 0;
+    let bloodSent = 0;
+    const rMax = reach + halfWidth;
+    for (const s of this.soldiers) {
+      if (!s.alive || s.side === 'ally') continue;
+      const dx = s.x - origin.x;
+      const dz = s.z - origin.z;
+      if (Math.abs(dx) > rMax || Math.abs(dz) > rMax) continue;
+      const proj = dx * fx + dz * fz;
+      if (proj < -0.35 || proj > reach) continue;
+      const perp = Math.abs(dx * -fz + dz * fx);
+      if (perp > halfWidth) continue;
+
+      s.hp -= damage;
+      this.applySoldierStain(s, damage * 1.15);
+      s.stagger = Math.max(s.stagger, 0.34);
+      s.atkCd = Math.max(s.atkCd, 0.45);
+      s.vx += fx * knockback;
+      s.vz += fz * knockback;
+      hits++;
+      if (s.hp <= 0) {
+        kills++;
+        s.airVy = Math.max(s.airVy, 1.4 + Math.random() * 1.6);
+        this.killSoldier(s, true, new THREE.Vector3(fx, 0.38, fz));
+      } else if (bloodSent < maxBloodEvents) {
+        bloodSent++;
+        this.onBlood?.(
+          new THREE.Vector3(s.x, s.y + 1.02 + (Math.random() - 0.5) * 0.28, s.z),
+          new THREE.Vector3(fx + (Math.random() - 0.5) * 0.45, 0.28 + Math.random() * 0.3, fz + (Math.random() - 0.5) * 0.45),
+          bloodScale
+        );
+      }
+    }
+    return { hits, kills };
   }
 
   private grassStampCursor = 0;
@@ -1184,8 +1281,11 @@ export class ArmySystem {
     s.hp = 0;
     s.fall = 0.01;
     const sq = this.squads[s.squadId];
+    if (!sq) return;
     sq.aliveCount = Math.max(0, sq.aliveCount - 1);
-    sq.morale = Math.max(0, sq.morale - 2.6);
+    // V10.0 Scale morale loss by actual fraction of squad lost (~55–70% casualties to break under discipline!)
+    const propLoss = (92 / Math.max(20, sq.initialCount)) * (byPlayer ? 0.92 : 0.72);
+    sq.morale = Math.max(0, sq.morale - THREE.MathUtils.clamp(propLoss, 0.45, 2.15));
     const p = new THREE.Vector3(s.x, s.y + 0.95, s.z);
     this.onBlood?.(p, dir, 1.45);
     this.onSoldierKilled?.(s.side, byPlayer, p);
@@ -1283,24 +1383,48 @@ export class ArmySystem {
         }
         if (this.ironWallBuffTimer > 0) sq.morale = Math.min(100, sq.morale + dt * 3.0);
       } else {
-        if (Math.hypot(sq.cx - bossPos.x, sq.cz - bossPos.z) < 16) {
-          sq.morale = Math.min(100, sq.morale + dt * 1.3);
+        // V10.0 曹操《步战令》督战定军: commander proximity stiffens veteran Three Kingdoms morale!
+        const bossDist = Math.hypot(sq.cx - bossPos.x, sq.cz - bossPos.z);
+        if (bossDist < 38) {
+          sq.morale = Math.min(100, sq.morale + dt * (bossDist < 18 ? 2.4 : 1.55));
+        }
+        // Routing squads that put safe distance between themselves & the player regroup to re-enter combat!
+        if (sq.routing) {
+          const dp = Math.hypot(sq.cx - playerPos.x, sq.cz - playerPos.z);
+          if (dp > 15 && cnt >= 5) {
+            sq.morale = Math.min(100, sq.morale + dt * 5.2);
+          }
         }
       }
 
-      // Heavy casualties pull down morale
+      // Heavy casualties pull down morale ONLY once the squad is truly mauled (<26% left)
       const aliveRatio = cnt / Math.max(1, sq.initialCount);
-      if (aliveRatio < 0.35) sq.morale = Math.max(0, sq.morale - dt * 1.4);
+      if (aliveRatio < 0.26) sq.morale = Math.max(0, sq.morale - dt * 1.15);
 
-      if (!sq.routing && sq.morale < 18) {
+      // Provost spine (`伍中有不进者，伍长杀之`): intact enemy squads (>32% alive) refuse to collapse early!
+      const canRout =
+        sq.side === 'ally'
+          ? sq.morale < 16
+          : (sq.morale < 14 && aliveRatio <= 0.34) || (sq.morale < 6 && aliveRatio <= 0.52);
+
+      if (!sq.routing && canRout) {
         sq.routing = true;
         this.onAlert?.(
-          sq.side === 'foe' ? `捷报：敌军【${sq.nameZh}】士气崩溃，开始溃逃！` : `告急：我军【${sq.nameZh}】动摇溃散，速鸣鼓重整！`,
-          sq.side === 'foe' ? `ROUT: Enemy ${sq.nameEn} broke and fled!` : `ALERT: Allied ${sq.nameEn} is routing!`,
+          sq.side === 'foe' ? `捷报：敌军【${sq.nameZh}】伤亡惨重，动摇后撤！` : `告急：我军【${sq.nameZh}】动摇溃散，速鸣鼓重整！`,
+          sq.side === 'foe' ? `ROUT: Enemy ${sq.nameEn} broke and fell back!` : `ALERT: Allied ${sq.nameEn} is routing!`,
           sq.side === 'foe' ? 'good' : 'warn'
         );
-      } else if (sq.routing && sq.morale > 46) {
+      } else if (sq.routing && sq.morale >= 38 && cnt >= 5) {
         sq.routing = false;
+        sq.formation = sq.type === 'archer' ? 'loose' : 'shieldwall';
+        sq.order = 'advance';
+        if (sq.side === 'foe') {
+          this.onAlert?.(
+            `敌军【${sq.nameZh}】督战鸣鼓，复结方阵反扑！`,
+            `RALLY: Enemy ${sq.nameEn} reformed ranks!`,
+            'warn'
+          );
+        }
       }
 
       if (sq.side === 'ally') {
@@ -1460,28 +1584,55 @@ export class ArmySystem {
           (sq.focusEnemySquadId !== null && this.squads[sq.focusEnemySquadId]?.aliveCount > 0
             ? this.squads[sq.focusEnemySquadId]
             : nearestFoeSq);
-        if (sq.volleyTimer <= 0 && volleyTarget) {
-          const dist = Math.hypot(volleyTarget.cx - sq.cx, volleyTarget.cz - sq.cz);
+        if (sq.volleyTimer <= 0 && (volleyTarget || sq.side === 'foe')) {
+          // V10.0 `麴义强弩齐射`: if player charges exposed ahead of friendly troops, enemy crossbowmen focus a disciplined volley!
+          const pDist = sq.side === 'foe' ? Math.hypot(playerPos.x - sq.cx, playerPos.z - sq.cz) : 999;
+          const snipePlayer =
+            sq.side === 'foe' &&
+            pDist > 10.5 &&
+            pDist < tDef.rangeMax + 6 &&
+            (this.soloMode ||
+              !volleyTarget ||
+              (pDist < Math.hypot((volleyTarget as Squad).cx - sq.cx, (volleyTarget as Squad).cz - sq.cz) + 4 &&
+                Math.random() < 0.42));
+          // V10.6 HARD FIX 「卡死」: `volleyTarget` can be null here — enemy archers are allowed to volley with no
+          // living target (`sq.side === 'foe'` opens the outer gate above), and when sniping is ruled out by range
+          // the old `volleyTarget!.cx` threw a TypeError EVERY FRAME. The exception aborted the whole rest of
+          // stepGameplay (movement, combat, render prep) — the browser log filled with thousands of identical
+          // errors while the battle simply froze. Resolve a non-null aim point before touching cx/cz.
+          let aimTarget: Squad | null = volleyTarget;
+          if (!aimTarget && sq.side === 'foe') {
+            for (const other of this.squads) {
+              if (other.side !== sq.side && other.aliveCount > 0) { aimTarget = other; break; }
+            }
+          }
+          if (!aimTarget && !snipePlayer) {
+            sq.volleyTimer = 0.6;
+            continue;
+          }
+          const aimX = snipePlayer ? playerPos.x : (aimTarget as Squad).cx;
+          const aimZ = snipePlayer ? playerPos.z : (aimTarget as Squad).cz;
+          const dist = snipePlayer ? pDist : Math.hypot(aimX - sq.cx, aimZ - sq.cz);
           if (dist < tDef.rangeMax + 8 && dist > 6.5) {
-            sq.volleyTimer = tDef.attackCd + Math.random() * 0.9;
+            sq.volleyTimer = tDef.attackCd * (snipePlayer ? 1.12 : 0.96) + Math.random() * 0.75;
             const elevBonus =
-              this.heightAt(sq.cx, sq.cz) - this.heightAt(volleyTarget.cx, volleyTarget.cz) > 1.2
+              this.heightAt(sq.cx, sq.cz) - this.heightAt(aimX, aimZ) > 1.2
                 ? 1.28
                 : 1.0;
-            const shots = Math.min(living.length, 14);
-            const isFire = this.battle.id === 'guandu' && Math.random() < 0.35;
+            const shots = Math.min(living.length, snipePlayer ? 10 : 15);
+            const isFire = (this.battle.id === 'guandu' && Math.random() < 0.35) || (snipePlayer && Math.random() < 0.22);
             const stride = Math.max(1, Math.floor(living.length / Math.max(1, shots)));
             for (let k = 0; k < shots; k++) {
               const shooter = living[(k * stride + this.frameTick) % living.length];
               shooter.atkAnim = 0.35;
               const start = new THREE.Vector3(shooter.x, shooter.y + 1.48, shooter.z);
-              const scatter = 3.2 + dist * 0.06;
+              const scatter = snipePlayer ? 2.4 + dist * 0.045 : 3.1 + dist * 0.058;
               const end = new THREE.Vector3(
-                volleyTarget.cx + (Math.random() - 0.5) * scatter * 2,
-                this.heightAt(volleyTarget.cx, volleyTarget.cz) + 0.9,
-                volleyTarget.cz + (Math.random() - 0.5) * scatter * 2
+                aimX + (Math.random() - 0.5) * scatter * 2,
+                this.heightAt(aimX, aimZ) + (snipePlayer ? 1.15 : 0.9),
+                aimZ + (Math.random() - 0.5) * scatter * 2
               );
-              this.spawnArrow(start, end, sq.side, tDef.damage * elevBonus, isFire, 34);
+              this.spawnArrow(start, end, sq.side, tDef.damage * elevBonus, isFire, snipePlayer ? 32 : 35);
             }
           } else {
             sq.volleyTimer = 0.6;
@@ -1541,17 +1692,24 @@ export class ArmySystem {
         continue;
       }
 
-      // Routing soldiers flee toward rear edge of grand valley!
+      // V10.0 Authentic `溃而不散 · 退回主将重整` (routing soldiers regroup toward boss/rear rally instead of edge suicide!)
       if (sq.routing) {
-        const fleeZ = s.side === 'ally' ? this.southLimit - 2 : this.gateZ + 4;
-        const dx = (s.x > 0 ? 1 : -1) * 4 - s.x * 0.1;
-        const dz = fleeZ - s.z;
+        const rallyX = s.side === 'foe' ? bossPos.x + Math.sin(s.id * 1.9) * 8.5 : Math.sin(s.id * 1.9) * 10;
+        const rallyZ = s.side === 'ally' ? this.southLimit - 6 : Math.min(bossPos.z - 6, this.gateZ + 12);
+        const dx = rallyX - s.x;
+        const dz = rallyZ - s.z;
         const fl = Math.hypot(dx, dz) || 1;
-        const spd = def.speed * 1.25;
-        s.x += (dx / fl) * spd * dt;
-        s.z += (dz / fl) * spd * dt;
-        s.facing = Math.atan2(dx, dz);
-        s.walkPhase += dt * spd * 3.2;
+        if (fl > 2.5) {
+          const spd = def.speed * 1.18;
+          s.x += (dx / fl) * spd * dt;
+          s.z += (dz / fl) * spd * dt;
+          s.facing = Math.atan2(dx, dz);
+          s.walkPhase += dt * spd * 3.0;
+        } else {
+          // Turn back to face player once rallied at rear line!
+          s.facing = Math.atan2(playerPos.x - s.x, playerPos.z - s.z);
+        }
+        if (this.clampPos) this.clampPos(s, 0.45);
         s.y = this.heightAt(s.x, s.z);
         continue;
       }
@@ -1659,10 +1817,18 @@ export class ArmySystem {
         if (target) td = Math.sqrt(tdSq);
       }
 
-      // Enemy melee presses the player aggressively if you plunge unguarded into their ranks!
+      // V10.0 `一部受敌，余部进救` (Cao Cao 《步战令》): nearby melee squads actively coordinate to pinch an exposed player!
       const playerDist = s.side === 'foe' && !duelLocked ? Math.hypot(playerPos.x - s.x, playerPos.z - s.z) : 999;
+      const pinchRange =
+        def.isRanged
+          ? 0
+          : sq.order === 'charge'
+            ? 20.5
+            : s.type === 'vanguard'
+              ? 16.5
+              : 12.2;
       const chasePlayer =
-        s.side === 'foe' && playerDist < (sq.order === 'charge' ? 14 : 7.8) && (!target || playerDist < td * 0.92);
+        s.side === 'foe' && !def.isRanged && playerDist < pinchRange && (!target || playerDist < td * 1.08);
 
       const allyBoost = s.side === 'ally' && this.speedBuffTimer > 0 ? 1.32 : 1.0;
       const moveSpd = def.speed * form.moveMult * allyBoost * (sq.order === 'charge' ? 1.22 : 1.0);
@@ -1674,18 +1840,54 @@ export class ArmySystem {
 
       if (chasePlayer) {
         sq.engagedCount++;
-        goalX = playerPos.x;
-        goalZ = playerPos.z;
+        // V10.0 Combined-Arms Encirclement Ring (`盾矛配合 · 鹤翼合围 · 钩形包抄`, zero GC allocations!):
+        // Base axis points from player toward enemy squad centroid (so player's front faces enemy line)
+        const baseAng = Math.atan2(sq.cx - playerPos.x, sq.cz - playerPos.z);
+        const slotHash = ((s.id * 2654435761) >>> 0) / 4294967296; // deterministic [0, 1)
+        const sideSign = (s.id & 1) === 0 ? 1 : -1;
+        let ringAng = baseAng;
+        let ringRad = def.reach * 0.92;
+
+        if (s.type === 'shield') {
+          // `先登伏楯`: lock a tight frontal shield wall (±58° arc) pinning the player!
+          ringAng = baseAng + (slotHash - 0.5) * 1.98;
+          ringRad = 1.92 + (s.id % 3) * 0.22;
+        } else if (s.type === 'spear') {
+          // `盾矛配合`: 2nd-rank halberds/spears stand behind shields and thrust past with superior reach!
+          ringAng = baseAng + (slotHash - 0.5) * 2.45;
+          ringRad = 2.68 + (s.id % 3) * 0.26;
+        } else {
+          // `钩形包抄`: vanguards curve wide onto player's FLANKS & BACK (±102°..175°) to break guard!
+          ringAng = baseAng + sideSign * (1.76 + slotHash * 1.24);
+          ringRad = 2.05 + (s.id % 2) * 0.35;
+        }
+
+        const slotGoalX = playerPos.x + Math.sin(ringAng) * ringRad;
+        const slotGoalZ = playerPos.z + Math.cos(ringAng) * ringRad;
+        // Blend into wide flanking detour when vanguard is still on player's frontal side
+        if (s.type === 'vanguard' && playerDist > 3.2 && playerDist < 9.5) {
+          const wideAng = baseAng + sideSign * 1.48;
+          goalX = playerPos.x + Math.sin(wideAng) * Math.max(3.6, playerDist * 0.68);
+          goalZ = playerPos.z + Math.cos(wideAng) * Math.max(3.6, playerDist * 0.68);
+        } else {
+          goalX = slotGoalX;
+          goalZ = slotGoalZ;
+        }
+
         wantFace = Math.atan2(playerPos.x - s.x, playerPos.z - s.z);
-        if (playerDist <= def.reach + 0.42) {
+        const effReach = s.type === 'spear' ? def.reach + 0.82 : def.reach + 0.44;
+        if (playerDist <= effReach) {
           attacking = true;
+          // Coordinated staggered strikes: flanks & rear punish faster so players MUST use footwork!
           const canSwing = !this.outnumberedMode || this.playerMeleeSlotCd <= 0;
           if (s.atkCd <= 0 && canSwing) {
-            s.atkCd = def.attackCd * (1.02 + Math.random() * 0.38);
+            // Subtle synchronized rhythm wave every 2.8s (coordinated spear-wall surge!)
+            const surgePhase = Math.sin(this.elapsed * 2.25) > 0.72 ? 0.84 : 1.0;
+            s.atkCd = def.attackCd * surgePhase * (0.94 + Math.random() * 0.34);
             s.atkAnim = 0.42;
-            if (this.outnumberedMode) this.playerMeleeSlotCd = 0.24; // concentric ring — brutal if pinned, no 30-spear clip-stack!
-            // Meaningful soldier threat! Spear/vanguard hits actually chunk HP if player ignores blocking/footwork
-            const roleMult = s.type === 'vanguard' ? 1.12 : s.type === 'spear' ? 1.04 : 0.92;
+            if (this.outnumberedMode) this.playerMeleeSlotCd = 0.20;
+            // Meaningful soldier threat! Flank vanguards & 2nd-rank spears chunk HP if ignored
+            const roleMult = s.type === 'vanguard' ? 1.22 : s.type === 'spear' ? 1.12 : 0.96;
             this.onPlayerStruck?.(def.damage * roleMult, new THREE.Vector3(s.x, s.y + 1.2, s.z), false);
           }
         }
@@ -1859,11 +2061,16 @@ export class ArmySystem {
 
   private updateArrows(dt: number, playerPos: THREE.Vector3): void {
     const g = 16.5;
+    let highWater = 0;
+    let dirty = false;
     for (let i = 0; i < this.arrows.length; i++) {
       const a = this.arrows[i];
       if (!a.alive && !a.stuck) {
-        this.imArrow.setMatrixAt(i, this.zeroMat);
-        this.imFireTip.setMatrixAt(i, this.zeroMat);
+        if (i < this.prevArrowHighWater) {
+          this.imArrow.setMatrixAt(i, this.zeroMat);
+          this.imFireTip.setMatrixAt(i, this.zeroMat);
+          dirty = true;
+        }
         continue;
       }
       if (a.stuck) {
@@ -1872,12 +2079,16 @@ export class ArmySystem {
           a.stuck = false;
           this.imArrow.setMatrixAt(i, this.zeroMat);
           this.imFireTip.setMatrixAt(i, this.zeroMat);
+          dirty = true;
+        } else {
+          highWater = i + 1;
         }
         continue;
       }
 
       a.vel.y -= g * dt;
       a.pos.addScaledVector(a.vel, dt);
+      dirty = true;
 
       // Check ground impact
       const gy = this.heightAt(a.pos.x, a.pos.z);
@@ -1887,11 +2098,13 @@ export class ArmySystem {
         a.stuck = true;
         a.stuckAge = 0;
         this.dummy.position.copy(a.pos);
-        this.dummy.lookAt(a.pos.clone().add(a.vel));
+        this.tmpArrowLook.copy(a.pos).add(a.vel);
+        this.dummy.lookAt(this.tmpArrowLook);
         this.dummy.scale.set(1, 1, 1);
         this.dummy.updateMatrix();
         this.imArrow.setMatrixAt(i, this.dummy.matrix);
         this.imFireTip.setMatrixAt(i, this.zeroMat);
+        highWater = i + 1;
         continue;
       }
 
@@ -1951,7 +2164,7 @@ export class ArmySystem {
                   this.onSpark?.(a.pos.clone(), 3);
                 }
                 if (s.hp <= 0) {
-                  this.killSoldier(s, a.isPlayerBolt, a.vel.clone().normalize());
+                  this.killSoldier(s, a.isPlayerBolt, this.tmpArrowDir.copy(a.vel).normalize());
                 }
                 a.alive = false;
                 hit = true;
@@ -1967,8 +2180,10 @@ export class ArmySystem {
         this.imArrow.setMatrixAt(i, this.zeroMat);
         this.imFireTip.setMatrixAt(i, this.zeroMat);
       } else {
+        highWater = i + 1;
         this.dummy.position.copy(a.pos);
-        this.dummy.lookAt(a.pos.clone().add(a.vel));
+        this.tmpArrowLook.copy(a.pos).add(a.vel);
+        this.dummy.lookAt(this.tmpArrowLook);
         this.dummy.scale.set(1, 1, 1);
         this.dummy.updateMatrix();
         this.imArrow.setMatrixAt(i, this.dummy.matrix);
@@ -1981,8 +2196,19 @@ export class ArmySystem {
         }
       }
     }
-    this.imArrow.instanceMatrix.needsUpdate = true;
-    this.imFireTip.instanceMatrix.needsUpdate = true;
+    const uploadCount = Math.max(highWater, this.prevArrowHighWater);
+    this.imArrow.count = highWater;
+    this.imFireTip.count = highWater;
+    this.prevArrowHighWater = highWater;
+    if (dirty && uploadCount > 0) {
+      const floats = uploadCount * 16;
+      this.imArrow.instanceMatrix.clearUpdateRanges();
+      this.imArrow.instanceMatrix.addUpdateRange(0, floats);
+      this.imArrow.instanceMatrix.needsUpdate = true;
+      this.imFireTip.instanceMatrix.clearUpdateRanges();
+      this.imFireTip.instanceMatrix.addUpdateRange(0, floats);
+      this.imFireTip.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /** 3-tier distance LOD instanced sync (<38m full 11-part, 38-95m 6-part staggered /2, >95m 3-part phalanx /4!) */
@@ -2232,22 +2458,29 @@ export class ArmySystem {
       }
     }
 
-    [
-      this.imTorso,
-      this.imSkirt,
-      this.imHead,
-      this.imHelm,
-      this.imLPaul,
-      this.imRPaul,
-      this.imLLeg,
-      this.imRLeg,
-      this.imShield,
-      this.imBlade,
-      this.imPole,
-      this.imShadow,
-    ].forEach((im) => {
-      im.instanceMatrix.needsUpdate = true;
-    });
+    const activeFloats = this.soldiers.length * 16;
+    if (activeFloats > 0) {
+      const soldierMeshes = [
+        this.imTorso,
+        this.imSkirt,
+        this.imHead,
+        this.imHelm,
+        this.imLPaul,
+        this.imRPaul,
+        this.imLLeg,
+        this.imRLeg,
+        this.imShield,
+        this.imBlade,
+        this.imPole,
+        this.imShadow,
+      ];
+      for (let m = 0; m < soldierMeshes.length; m++) {
+        const attr = soldierMeshes[m].instanceMatrix;
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(0, activeFloats);
+        attr.needsUpdate = true;
+      }
+    }
     this.flushStainColors();
   }
 

@@ -4,6 +4,31 @@ import type { GfxPreset } from './graphicsSettings.ts';
 export type ControlMode = 'desktop' | 'mobile';
 export type GpuTier = 'ultra' | 'high' | 'mid' | 'low' | 'mobile_high' | 'mobile_low' | 'software';
 
+/**
+ * Sharpness budget for the ACTIVE screen.
+ *
+ * Why mobile looked soft: phones report devicePixelRatio 2.6–3.5 while the old mobile preset hard
+ * capped rendering at 1.0×, i.e. the game drew 390×844 and the compositor stretched it across a
+ * 1170×2532 panel — a 3× magnification, which reads as "blurry with pixelated distance".
+ * A cap of 1.0 can only ever be crisp on a 1× monitor. These helpers pick a cap that is
+ * (a) high enough that the CSS-pixel → device-pixel scale stays ≥ ~1.5×, and
+ * (b) low enough that the raster budget stays bounded on real phone GPUs.
+ */
+export function recommendedMobileDprCap(nativeDpr: number, gpuTier: GpuTier): number {
+  const native = Math.min(4, Math.max(1, nativeDpr || 1));
+  // Flagship phones can hold ~2× on an 800×360-ish CSS viewport; mid/low stay a notch lower.
+  const ceiling = gpuTier === 'mobile_high' ? 2.0 : 1.5;
+  const cap = Math.min(native, ceiling);
+  // Never land below 1.25× CSS scaling — that is the point where distant silhouettes start to crawl.
+  return Math.max(Math.min(native, 1.25), cap);
+}
+
+/** Texture-anisotropy level: free sharpness on distant, steeply-angled ground/walls. */
+export function recommendedAnisotropy(maxAniso: number, isMobile: boolean): number {
+  const cap = isMobile ? 4 : 8;
+  return Math.max(1, Math.min(cap, Math.floor(maxAniso) || 1));
+}
+
 export interface DeviceProfile {
   /** Auto-detected physical platform class */
   isTouchHardware: boolean;
@@ -25,6 +50,10 @@ export interface DeviceProfile {
   lazyVoicePreload: boolean;
   /** Friendly short Chinese tag shown in Graphics Settings */
   summaryZh: string;
+  /** Recommended `dprCap` for this exact screen + GPU (keeps phones sharp without over-drawing). */
+  recommendedDprCap: number;
+  /** Recommended texture anisotropy (distant ground/wall sharpness at grazing angles). */
+  recommendedAnisotropy: number;
 }
 
 export const CONTROL_MODE_STORAGE_KEY = 'tk_control_mode_v1';
@@ -271,6 +300,9 @@ export function buildDeviceProfile(gl: WebGLRenderingContext | WebGL2RenderingCo
     }
   }
 
+  const nativeDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const recommendedDpr = controlMode === 'mobile' ? recommendedMobileDprCap(nativeDpr, tier) : Math.min(nativeDpr, 1.5);
+
   return {
     isTouchHardware: hw.isTouch,
     isMobileViewport: hw.isSmallScreen,
@@ -283,5 +315,7 @@ export function buildDeviceProfile(gl: WebGLRenderingContext | WebGL2RenderingCo
     cameraFar,
     lazyVoicePreload,
     summaryZh,
+    recommendedDprCap: Math.round(recommendedDpr * 100) / 100,
+    recommendedAnisotropy: recommendedAnisotropy(8, controlMode === 'mobile'),
   };
 }

@@ -2287,6 +2287,8 @@ export interface TKMaterialBank {
   makeBrocade(hex: string, trimHex: string, seed?: number): THREE.MeshStandardMaterial;
   makeHeroArmor(kind: 'iron_lamellar' | 'silver_scale' | 'dark_bronze' | 'steel_mail', tint: string): THREE.MeshStandardMaterial;
   makeBronze(hex: string): THREE.MeshStandardMaterial;
+  /** Clamp every bank-owned texture to a real GPU anisotropy level (sharpness on distant geometry). */
+  setMaxAnisotropy(level: number): void;
   setMood(renderer: THREE.WebGLRenderer, mood: BattleMood): void;
 }
 
@@ -2294,6 +2296,21 @@ export function createTKMaterialBank(
   renderer: THREE.WebGLRenderer,
   initialMood: BattleMood = 'dusk_pass'
 ): TKMaterialBank {
+  // Sharpness fix: every hand-authored texture above hard-codes anisotropy 8/16, but a phone GPU may
+  // only support 4 (or 2). Asking for more than the device allows makes the driver fall back to
+  // plain trilinear, which is exactly what smears distant ground/wall detail into mush. Clamp all
+  // bank-owned textures to what this GPU actually supports — free sharpness, zero extra cost.
+  let maxAniso = 1;
+  try {
+    maxAniso = Math.max(1, Math.floor(renderer.capabilities.getMaxAnisotropy() || 1));
+  } catch {
+    maxAniso = 1;
+  }
+  const clampAniso = (t: THREE.Texture | null | undefined): void => {
+    if (!t) return;
+    t.anisotropy = Math.max(t.anisotropy > 0 ? Math.min(t.anisotropy, maxAniso) : maxAniso, 1);
+  };
+
   const envMap = createTKBattleEnvironment(renderer, initialMood);
 
   const ironTex = buildLamellarTextures({ plateRgb: [86, 90, 96], laceRgb: [132, 36, 30], scale: 'rect', seed: 11 });
@@ -2804,6 +2821,28 @@ export function createTKMaterialBank(
     grassMat,
     reedMat,
     flowerMat,
+    setMaxAnisotropy(level: number) {
+      // One-shot clamp pass (called once at boot): ask for the highest level the GPU advertises,
+      // never more. A device that only supports 4x then renders 4x instead of falling back to plain
+      // trilinear, which is what used to smear distant ground / walls into mush on phones.
+      const lvl = Math.max(1, Math.min(Math.floor(level) || 1, maxAniso));
+      const seen = new Set<THREE.Texture>();
+      const collect = (mat: THREE.Material) => {
+        const m = mat as THREE.MeshStandardMaterial;
+        for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap, m.emissiveMap, m.alphaMap]) {
+          if (t) seen.add(t);
+        }
+      };
+      for (const key of Object.keys(bank)) {
+        const v = (bank as unknown as Record<string, unknown>)[key];
+        const mat = v as THREE.MeshStandardMaterial;
+        if (mat && (mat as THREE.Material).isMaterial) collect(mat);
+      }
+      for (const tex of seen) {
+        if (tex.anisotropy !== lvl) tex.anisotropy = lvl;
+        tex.needsUpdate = true;
+      }
+    },
     makeBrocade(hex, trimHex, seed = 404) {
       const key = `${hex}_${trimHex}`;
       const hit = brocadeCache.get(key);

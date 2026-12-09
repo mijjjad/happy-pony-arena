@@ -5,6 +5,7 @@ import type { TKMaterialBank } from '../scene/tkMaterials.ts';
 import { createTKWeaponRig } from '../weapons/threeKingdomsWeapons.ts';
 import type { TKWeaponRig } from '../weapons/threeKingdomsWeapons.ts';
 import { dedupeMaterials, mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   HeroDamageController,
   getQuiltedLeatherLinerTextures,
@@ -25,6 +26,55 @@ import type { HeroDamageStats } from '../fx/characterDamageSystem.ts';
  */
 
 export type ArmorZoneId = 'helm' | 'cuirass' | 'rPauldron' | 'lPauldron';
+
+/**
+ * Material for the far-field silhouette proxy (one draw call per general). Deliberately cheap and
+ * UNLIT-ish: at the distance the proxy kicks in a whole general is 8–12 px tall, so the only thing
+ * that survives is the colour blocking, which is baked into vertex colours. Plain Lambert keeps the
+ * sun/shadow response of the surrounding scene without a PBR lobe nobody can see.
+ */
+export const PROXY_MATERIAL = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  // Matches the hero-material average: polished iron with cloth. Keeps the proxy's response to the
+  // scene's sun/env identical in *tone* to the real rig, so a general does not change brightness or
+  // colour when it crosses the tier-2 threshold.
+  roughness: 0.62,
+  metalness: 0.35,
+});
+
+/**
+ * Average colour of a texture, cached per texture. Almost every hero material carries its albedo in
+ * the map and leaves `material.color` white, so baking the base colour alone would paint a general
+ * light grey at distance instead of iron-black. Averaging an 8×8 downsample is far cheaper than it
+ * sounds and only ever runs once per texture.
+ */
+const avgMapColorCache = new Map<string, THREE.Color>();
+function averageMapColor(map: THREE.Texture | null | undefined): THREE.Color | null {
+  const img = map?.image as (CanvasImageSource & { width?: number; height?: number }) | undefined;
+  if (!map || !img) return null;
+  const cached = avgMapColorCache.get(map.uuid);
+  if (cached) return cached;
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 8;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0, 8, 8);
+    const px = ctx.getImageData(0, 0, 8, 8).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      r += px[i];
+      g += px[i + 1];
+      b += px[i + 2];
+    }
+    const n = px.length / 4;
+    // Sampled texels are sRGB-encoded; three stores vertex colours in linear space.
+    const col = new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace);
+    avgMapColorCache.set(map.uuid, col);
+    return col;
+  } catch {
+    return null;
+  }
+}
 
 export interface HeroCharacterRig {
   root: THREE.Group;
@@ -52,6 +102,12 @@ export interface HeroCharacterRig {
   setEyeGlow(amount: number, colorHex?: number): void;
   /** Update cloth cape, beard, feathers, subtle breathing */
   animateSecondary(t: number, moveSpeed: number, swingVel: number): void;
+  /**
+   * Screen-space LOD. 0 = full detail (default), 1 = drop sub-pixel micro-pieces (plumes,
+   * beard flutter, break-reveal liners), 2 = silhouette only (also drops the cape).
+   * Only ever hides things that are smaller than a pixel at the distance that triggers the tier.
+   */
+  setLodTier(tier: number): void;
   /** Visibly shatter an armor piece & reveal layered under-armor lining */
   breakArmorZone(zone: ArmorZoneId): THREE.Vector3;
   /** V9.0 Apply progressive, event-driven localized battle stain (face + body/armor/lining) */
@@ -2689,6 +2745,10 @@ export function buildHeroGeneral(
   // Lossless per-bone static mesh batching: cuts ~110 draw calls per hero down to ~18–26
   // while keeping EVERY articulated joint, armor-break zone, weapon, eye-glow, cape & plume 100% intact!
   const stopGroups = new Set<THREE.Object3D>([
+    // bodyScale is the LOD switch: the far-field proxy replaces the whole body, so the batcher must
+    // keep every body mesh *inside* it (a root-level merge would hoist them out and make
+    // bodyScale.visible a no-op).
+    bodyScale,
     torsoPivot,
     headPivot,
     rShoulder,
@@ -2721,6 +2781,111 @@ export function buildHeroGeneral(
   // ~30% fewer draw calls per general.
   dedupeMaterials(root);
   mergeRigidPivotByMaterial(root, { stopGroups, skipMeshes, skipMats, keepGeos });
+
+  // ── Far-field silhouette proxy ───────────────────────────────────────────────────────────
+  // At 8–11 px tall a general is a smudge: all 21 articulated pivots and each of its ~8 live
+  // materials still cost a draw call, ~80 in total. Baking that same rig state ONCE into a
+  // plain mesh list collapsed per material gives the identical silhouette for ~8 calls. It is only
+  // ever shown at tier 2 (below ~12 px of screen height), where limb motion displaces the outline by
+  // less than a pixel; close and mid range keep rendering the real, fully animated rig.
+  const proxyMeshes: THREE.Mesh[] = [];
+  {
+    root.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const rel = new THREE.Matrix4();
+    const parts: THREE.BufferGeometry[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || m.userData.__proxyPart) return;
+      if (skipMeshes?.has(m) || skipMats?.has(m.material as THREE.Material)) return;
+      // Micro-pieces (plumes, beard, break liners, cape) are already dropped by tiers 1–3; keep the
+      // proxy to the exact same silhouette instead of silently restoring them at distance.
+      for (let anc: THREE.Object3D | null = m; anc; anc = anc.parent) {
+        if (!anc.visible || anc.userData?.lodTier != null) return;
+      }
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (!mat || Array.isArray(mat) || (mat as unknown as THREE.ShaderMaterial).isShaderMaterial) return;
+      if (!m.geometry?.attributes.position) return;
+      rel.multiplyMatrices(invRoot, m.matrixWorld);
+      const det = rel.determinant();
+      if (Math.abs(det) <= 1e-10) return;
+      const src = m.geometry;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      geo.applyMatrix4(rel);
+      if (det < 0) {
+        // Left/right pairs are authored as mirrored copies. Baking a negative-determinant transform
+        // inverts the winding, so the piece would be backface-culled; swap two vertices per tri.
+        for (const name of Object.keys(geo.attributes)) {
+          const attr = geo.attributes[name] as THREE.BufferAttribute;
+          const size = attr.itemSize;
+          const arr = attr.array as unknown as number[];
+          const tmp = new Array<number>(size);
+          for (let v = 0; v + 2 < attr.count; v += 3) {
+            for (let c = 0; c < size; c++) tmp[c] = arr[(v + 1) * size + c];
+            for (let c = 0; c < size; c++) arr[(v + 1) * size + c] = arr[(v + 2) * size + c];
+            for (let c = 0; c < size; c++) arr[(v + 2) * size + c] = tmp[c];
+          }
+          attr.needsUpdate = true;
+        }
+      }
+      for (const name of Object.keys(geo.attributes)) {
+        if (name === 'position' || name === 'normal') continue;
+        geo.deleteAttribute(name);
+      }
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      // Bake the albedo into vertex colour: at tier 2 the general is <12 px tall, where the texture
+      // detail is long gone but the colour blocking (armour vs robe vs skin) still reads.
+      const c = (mat.color ?? new THREE.Color(0xffffff)).clone();
+      const avg = averageMapColor(mat.map);
+      if (avg) c.multiply(avg);
+      // Albedo averages are biased bright: polished iron samples mostly its lit texels, while the
+      // eye reads the shadowed mid-tone of a 10 px figure. Match the levels measured on the real rig.
+      c.multiplyScalar(0.3);
+      const n = geo.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        col[i * 3] = c.r;
+        col[i * 3 + 1] = c.g;
+        col[i * 3 + 2] = c.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      parts.push(geo);
+    });
+    if (parts.length) {
+      const merged = mergeGeometries(parts, false);
+      for (const g of parts) g.dispose();
+      if (merged) {
+        merged.computeBoundingSphere();
+        const proxy = new THREE.Mesh(merged, PROXY_MATERIAL);
+        proxy.userData.__proxyPart = true;
+        proxy.userData.lodTier = 2;
+        proxy.visible = false;
+        proxy.castShadow = true;
+        proxy.receiveShadow = false;
+        proxyMeshes.push(proxy);
+        root.add(proxy);
+      }
+    }
+  }
+
+  // ── Screen-space LOD layers ───────────────────────────────────────────────────────────────
+  // A general is ~80 draw calls. When one is 150 m away it covers ~10 px on screen, yet the
+  // renderer still draws every laced plate, plume strand and belt trinket inside it. These layers
+  // let the runtime keep the *silhouette* (body, cuirass, helm, weapon, cape, plume) at full
+  // fidelity up close and fall back to that same silhouette at distance — nothing on-screen
+  // changes, because the dropped pieces are sub-pixel at those distances.
+  const lod2Parts: THREE.Object3D[] = [...featherPivots];
+  if (beardPivot) lod2Parts.push(beardPivot);
+  const breakRevealMap0: Record<ArmorZoneId, THREE.Group> = {
+    helm: underHelmGroup,
+    cuirass: cuirassBreakReveal,
+    rPauldron: rPaulBreakReveal,
+    lPauldron: lPaulBreakReveal,
+  };
+  for (const g of Object.values(breakRevealMap0)) g.userData.lodTier = 2;
+  for (const p of lod2Parts) p.userData.lodTier = 2;
+  // Tier 3: flat secondary cloth that reads as a single silhouette shape even when tiny.
+  capePivot.userData.lodTier = 3;
 
   const breakRevealMap: Record<ArmorZoneId, THREE.Group> = {
     helm: underHelmGroup,
@@ -2766,6 +2931,30 @@ export function buildHeroGeneral(
         fp.rotation.x = Math.sin(t * 4.2 + i) * 0.07 + Math.min(0.28, moveSpeed * 0.04);
         fp.rotation.z = Math.cos(t * 3.6 + i * 1.4) * 0.06;
       });
+    },
+    /** Screen-space LOD: 0 = full detail, 1 = dropped micro-pieces, 2 = silhouette only. */
+    setLodTier(tier: number): void {
+      if (root.userData.__lodTier === tier) return;
+      root.userData.__lodTier = tier;
+      // Tier 2 swaps the whole articulated body for the pre-baked silhouette proxy. Same outline,
+      // ~8 draw calls instead of ~78.
+      if (tier >= 2) {
+        bodyScale.visible = false;
+        for (const m of proxyMeshes) m.visible = true;
+      } else {
+        bodyScale.visible = true;
+        for (const m of proxyMeshes) m.visible = false;
+      }
+      // Feathers/beard (2) and cape (3) are the only things we ever hide; everything at tier 0/1
+      // stays exactly as authored, so close-range combat is bit-identical.
+      if (tier >= 2) {
+        // The proxy already contains the baked cloak, so the live cape pivot stays hidden too.
+        for (const p of lod2Parts) p.visible = false;
+      } else {
+        for (const p of lod2Parts) p.visible = tier < 1;
+        capePivot.visible = true;
+      }
+      shadowDisc.visible = tier < 2;
     },
     setEyeGlow(amount: number, colorHex = 0xff2b10): void {
       const a = THREE.MathUtils.clamp(amount, 0, 1);

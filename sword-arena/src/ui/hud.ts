@@ -549,6 +549,7 @@ export class ThreeKingdomsHUD {
       'lubu',
       'zhangfei',
       'zhangliao',
+      'machao',
       'xiahoudun',
       'xuchu',
     ];
@@ -564,7 +565,7 @@ export class ThreeKingdomsHUD {
     if (cap) {
       cap.textContent = selCount > 0
         ? `当前：${selProfile.nameZh}（推荐 ${selWep} · ${selCount} 句专属配音）`
-        : `当前：${selProfile.nameZh}（无专属配音 · 保持静默）`;
+        : `当前：${selProfile.nameZh}（${selWep}）`;
     }
     const prevBtn = document.getElementById('btn-title-voice-preview') as HTMLButtonElement | null;
     if (prevBtn) prevBtn.disabled = selCount === 0;
@@ -615,7 +616,7 @@ export class ThreeKingdomsHUD {
         row.tabIndex = 0;
         row.innerHTML = `
           <div class="hv-meta">
-            <span class="hv-name">${zh ? hp.nameZh : hp.nameEn}<em class="hv-badge${isVoiced ? '' : ' silent'}">${isVoiced ? `${cnt}句` : '无配音'}</em></span>
+            <span class="hv-name">${zh ? hp.nameZh : hp.nameEn}${isVoiced ? `<em class="hv-badge">${cnt}句</em>` : ''}</span>
             <span class="hv-sub">${hp.titleZh} · ${wepName}</span>
           </div>
           ${isVoiced ? '<button type="button" class="hv-play">试听</button>' : ''}
@@ -717,7 +718,7 @@ export class ThreeKingdomsHUD {
       ? `${bDef.nameZh} · ${bDef.yearZh}`
       : `${bDef.nameEn} · ${bDef.yearZh}`;
     el('stage-hero-caption').textContent = zh
-      ? `我方出战：${pHero.nameZh}（${pVoCnt > 0 ? `${pVoCnt}句专属配音` : '无配音'}）  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
+      ? `我方出战：${pHero.nameZh}  VS  敌军主帅：${foeBoss.nameZh}（${foeBoss.titleZh}）`
       : `Player: ${pHero.nameEn}  VS  Enemy: ${foeBoss.nameEn}`;
 
     // 4. Role dossier
@@ -1232,6 +1233,7 @@ export class ThreeKingdomsHUD {
     box.classList.toggle('spk-lubu', speaker === '吕布' || opts?.speakerHeroId === 'lubu');
     box.classList.toggle('spk-zhangfei', speaker === '张飞' || opts?.speakerHeroId === 'zhangfei');
     box.classList.toggle('spk-zhangliao', speaker === '张辽' || opts?.speakerHeroId === 'zhangliao');
+    box.classList.toggle('spk-machao', speaker === '马超' || opts?.speakerHeroId === 'machao');
     box.textContent = '';
     const roleTag = document.createElement('span');
     roleTag.className = `vs-role ${isPlayer ? 'role-self' : isFoe ? 'role-foe' : 'role-ally'}`;
@@ -1339,6 +1341,8 @@ export class ThreeKingdomsHUD {
       measureLabel: string;
       measureColor: string;
       parryStreak: number;
+      hitChain: number;
+      hitChainTimer: number;
       riposteActive: boolean;
       bucklerActive: boolean;
       powerGrip: boolean;
@@ -1744,12 +1748,22 @@ export class ThreeKingdomsHUD {
     if (data.crouched) tags.push(zh ? '潜身' : 'DUCK');
     el('hud-mode-tags').textContent = tags.join(' · ');
 
+    // 连段 (hit chain) takes the badge while it is live; a perfect-parry streak outranks it.
     const streakEl = el('hud-streak-badge');
     if (data.parryStreak >= 2) {
       streakEl.textContent = zh ? `【连环真弹反 ×${data.parryStreak}】` : `PARRY STREAK ×${data.parryStreak}`;
       streakEl.classList.remove('hidden');
+      streakEl.classList.toggle('chain', false);
+    } else if (data.hitChain >= 2 && data.hitChainTimer > 0) {
+      const mult = 1 + Math.min(0.6, (data.hitChain - 1) * 0.06);
+      streakEl.textContent = zh
+        ? `【连段 ×${data.hitChain}】伤害 ×${mult.toFixed(2)}`
+        : `CHAIN ×${data.hitChain} · DMG ×${mult.toFixed(2)}`;
+      streakEl.classList.remove('hidden');
+      streakEl.classList.add('chain');
     } else {
       streakEl.classList.add('hidden');
+      streakEl.classList.remove('chain');
     }
 
     el('mm-cam-label').textContent = data.camLabel;

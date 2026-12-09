@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getHorseCoatTextures, type TKMaterialBank } from '../scene/tkMaterials.ts';
 import { WARHORSE_SPECS, type HorseId } from './tkWarhorse.ts';
 import { mergeRigidPivotByMaterial } from '../render/staticBatch.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Full-body articulated 3rd-person Han-armored Warhorse Rig for enemy & allied generals
@@ -19,6 +20,12 @@ export interface NpcWarhorseRig {
   /** Child group seated cleanly between pommel and cantle (attach hero rig position offset y=0) */
   saddleMount: THREE.Group;
   update(t: number, dt: number, speed: number, turnRate: number, rearing: number, hitFlash?: number): void;
+  /**
+   * Screen-space LOD, mirroring the general's: 0 = full articulated horse, 1 = silhouette proxy.
+   * The proxy is a single merged mesh (baked vertex colours) and is only used when the mount is
+   * ~10 px tall on screen, where the leg animation cannot move the outline by a full pixel.
+   */
+  setLodTier(tier: number): void;
   dispose(): void;
 }
 
@@ -333,6 +340,73 @@ export function buildNpcWarhorseRig(horseId: HorseId, mats: TKMaterialBank): Npc
   mergeRigidPivotByMaterial(neckPivot, { stopGroups: new Set([headPivot]), keepGeos: keepHorse });
   mergeRigidPivotByMaterial(headPivot, { keepGeos: keepHorse });
 
+  // ── Far-field proxy (one draw call per material) ──────────────────────────────────────────
+  // A mounted general spends ~32 draw calls on the horse alone, and four mounts are on the field at
+  // once. Merging the whole rest pose per material reuses the *live* material instances, so the
+  // proxy is pixel-identical in shading and only loses the articulated joint splits; it is swapped
+  // in when the mount is under ~12 px tall.
+  const proxyMeshes: THREE.Mesh[] = [];
+  {
+    bodyPivot.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(bodyPivot.matrixWorld).invert();
+    const rel = new THREE.Matrix4();
+    interface HBucket { mat: THREE.Material; castShadow: boolean; receiveShadow: boolean; geos: THREE.BufferGeometry[] }
+    const buckets = new Map<THREE.Material, HBucket>();
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.Material;
+      if (!mat || Array.isArray(mat) || (mat as unknown as THREE.ShaderMaterial).isShaderMaterial) return;
+      if (!m.geometry?.attributes.position) return;
+      rel.multiplyMatrices(invRoot, m.matrixWorld);
+      const det = rel.determinant();
+      if (Math.abs(det) <= 1e-10) return;
+      const src = m.geometry;
+      const geo = src.index ? src.toNonIndexed() : src.clone();
+      geo.applyMatrix4(rel);
+      if (det < 0) {
+        for (const name of Object.keys(geo.attributes)) {
+          const attr = geo.attributes[name] as THREE.BufferAttribute;
+          const size = attr.itemSize;
+          const arr = attr.array as unknown as number[];
+          const tmp = new Array<number>(size);
+          for (let v = 0; v + 2 < attr.count; v += 3) {
+            for (let c = 0; c < size; c++) tmp[c] = arr[(v + 1) * size + c];
+            for (let c = 0; c < size; c++) arr[(v + 1) * size + c] = arr[(v + 2) * size + c];
+            for (let c = 0; c < size; c++) arr[(v + 2) * size + c] = tmp[c];
+          }
+          attr.needsUpdate = true;
+        }
+      }
+      for (const name of Object.keys(geo.attributes)) {
+        if (name === 'position' || name === 'normal') continue;
+        geo.deleteAttribute(name);
+      }
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      let b = buckets.get(mat);
+      if (!b) {
+        b = { mat, castShadow: m.castShadow, receiveShadow: m.receiveShadow, geos: [] };
+        buckets.set(mat, b);
+      }
+      b.geos.push(geo);
+    });
+    for (const b of buckets.values()) {
+      if (!b.geos.length) continue;
+      const merged = b.geos.length === 1 ? b.geos[0] : mergeGeometries(b.geos, false);
+      if (b.geos.length > 1) for (const g of b.geos) g.dispose();
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const proxy = new THREE.Mesh(merged, b.mat);
+      proxy.userData.__proxyPart = true;
+      proxy.castShadow = b.castShadow;
+      proxy.receiveShadow = b.receiveShadow;
+      proxy.visible = false;
+      proxyMeshes.push(proxy);
+      // Parented to the body pivot, so the proxy inherits the exact gallop bob/pitch it was baked in.
+      bodyPivot.add(proxy);
+    }
+  }
+
   return {
     horseId,
     nameZh: spec.nameZh,
@@ -391,7 +465,22 @@ export function buildNpcWarhorseRig(horseId: HorseId, mats: TKMaterialBank): Npc
         coatMat.color.copy(baseCoatCol);
       }
     },
+    setLodTier(tier: number): void {
+      if (root.userData.__lodTier === tier) return;
+      root.userData.__lodTier = tier;
+      // The proxies live inside bodyPivot, so only the articulated children are toggled here and the
+      // proxy automatically follows the same bob/rear/pitch transform.
+      for (const m of proxyMeshes) m.visible = tier >= 1;
+      for (const ch of bodyPivot.children) {
+        if ((ch as THREE.Mesh).userData?.__proxyPart) continue;
+        ch.visible = tier < 1;
+      }
+    },
     dispose() {
+      for (const m of proxyMeshes) {
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      }
       for (const g of ownedGeos) g.dispose();
       for (const m of ownedMats) m.dispose();
     },
