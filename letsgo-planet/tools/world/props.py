@@ -571,24 +571,49 @@ def _box(center, size, mat):
 
 
 def water_trough(rng):
+    """Galvanised stock trough: four walls, water inside, a float valve.
+
+    It has to read as *water* from above — a solid block with a lid on it is
+    the one thing a player will never recognise as a water source.
+    """
     mb = MeshBuilder()
-    # trough body: rectangle with a hollow top
-    P, N, U, F = _box((0, 0.30, 0), (1.60, 0.60, 0.52), "trough")
+    L, W, H, t = 1.60, 0.52, 0.46, 0.05          # length, width, height, wall
+    y0 = 0.30                                     # rim height above the legs
+    # floor
+    P, N, U, F = _box((0, y0 + t * 0.5, 0), (L, t, W), "trough")
     _place(mb, "trough", P, N, U, F)
-    # water surface
-    P, N, U, F = _box((0, 0.555, 0), (1.46, 0.02, 0.40), "water")
-    P = [(p[0], 0.555 + 0.004 * math.sin(p[0] * 12), p[2]) for p in P]
-    _place(mb, "water", P, N, U, F, [(1, 1, 1, 0.85)] * len(P))
-    # rim highlight
-    P, N, U, F = _box((0, 0.60, 0), (1.62, 0.04, 0.54), "trough")
-    _place(mb, "trough", P, N, U, F)
-    # legs
+    # four walls
+    for (x, z, sx, sz) in ((0, -(W / 2 - t / 2), L, t), (0, W / 2 - t / 2, L, t),
+                           (-(L / 2 - t / 2), 0, t, W), (L / 2 - t / 2, 0, t, W)):
+        P, N, U, F = _box((x, y0 + H * 0.5, z), (sx, H, sz), "trough")
+        _place(mb, "trough", P, N, U, F)
+    # water surface, a touch below the rim, with a lazy ripple
+    P, N, U, F = _box((0, y0 + H - 0.07, 0), (L - t * 2.2, 0.012, W - t * 2.2), "water")
+    P = [(p[0], p[1] + 0.010 * math.sin(p[0] * 9.0) * math.cos(p[2] * 7.0), p[2]) for p in P]
+    _place(mb, "water", P, N, U, F, [(1, 1, 1, 0.9)] * len(P))
+    # rim lip
+    for (x, z, sx, sz) in ((0, -(W / 2 - t / 2), L + 0.02, t * 1.3),
+                           (0, W / 2 - t / 2, L + 0.02, t * 1.3),
+                           (-(L / 2 - t / 2), 0, t * 1.3, W + 0.02),
+                           (L / 2 - t / 2, 0, t * 1.3, W + 0.02)):
+        P, N, U, F = _box((x, y0 + H + 0.008, z), (sx, 0.035, sz), "trough")
+        _place(mb, "trough", P, N, U, F)
+    # legs: two trestles, so it reads as furniture rather than a kerb
     for sx in (-1, 1):
         for sz in (-1, 1):
-            P, N, U, F = _box((sx * 0.66, 0.14, sz * 0.20), (0.10, 0.28, 0.10), "trough")
-            _place(mb, "trough", P, N, U, F)
-    # tap / float valve
-    P, N, U, F = _box((0.72, 0.66, 0.0), (0.10, 0.18, 0.10), "metal")
+            P, N, U, F = _box((sx * (L / 2 - 0.16), y0 * 0.5, sz * (W / 2 - 0.08)),
+                              (0.07, y0, 0.07), "metal")
+            _place(mb, "metal", P, N, U, F)
+        P, N, U, F = _box((sx * (L / 2 - 0.16), y0 - 0.03, 0), (0.06, 0.05, W - 0.1), "metal")
+        _place(mb, "metal", P, N, U, F)
+    # float valve on one end, with a short spout over the water
+    P, N, U, F = _box((L / 2 - 0.05, y0 + H + 0.10, 0), (0.10, 0.26, 0.10), "metal")
+    _place(mb, "metal", P, N, U, F)
+    P, N, U, F = Loft([(L / 2 - 0.05, y0 + H + 0.20, 0),
+                       (L / 2 - 0.14, y0 + H + 0.20, 0),
+                       (L / 2 - 0.20, y0 + H + 0.12, 0)],
+                      [(0.0, 0.030, 0.030), (0.6, 0.026, 0.026), (1.0, 0.022, 0.022)],
+                      10, 6).build()
     _place(mb, "metal", P, N, U, F)
     return mb
 
