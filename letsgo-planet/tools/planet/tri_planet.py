@@ -392,8 +392,11 @@ class Planet:
         i2 = g[1:, 1:].ravel(); i3 = g[1:, :-1].ravel()
         tri = np.concatenate([np.stack([i0, i3, i2], 1), np.stack([i0, i2, i1], 1)], 0)
         glb = GLB(generator="LETSGO planet forge")
-        mat = Material("basin_terrain", roughness=0.93,
-                       extras={"lgp_surface": "planet_terrain"})   # vertex coloured
+        # vertex coloured only: base_color_tex=-1, otherwise the material points
+        # at texture 0 in a file that has no textures at all (invalid glTF, and
+        # glTFast/three both refuse to load the mesh)
+        mat = Material("basin_terrain", roughness=0.93, base_color_tex=-1,
+                       extras={"lgp_surface": "planet_terrain"})
         uvs = np.stack([(X.ravel() / (2 * half) + 0.5), (Y.ravel() / (2 * half) + 0.5)], 1)
         mi = glb.add_mesh(Mesh("basin_terrain", positions=Vloc.reshape(-1, 3).tolist(),
                               normals=Nn.reshape(-1, 3).tolist(), uvs=uvs.tolist(),
