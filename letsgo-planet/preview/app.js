@@ -144,7 +144,7 @@ const LAYOUT = {
       ['hide_shelter', -9, 7], ['feed_pile', -4.5, 5.5], ['observe_post', 12, -4],
     ],
     scatter: [['tree_dead_a', 10, 0.5], ['bush_dead_a', 22, 0.45],
-      ['grass_dry', 60, 0.35], ['rock_a', 14, 0.5]],
+      ['grass_dry', 120, 0.35], ['rock_a', 14, 0.5]],
   },
   restored: {
     ground: 0x43552f,
@@ -153,7 +153,7 @@ const LAYOUT = {
       ['hide_shelter', -12, 8], ['fence', -2, 9.5], ['fence', 0.4, 9.5], ['fence', 2.8, 9.5],
     ],
     scatter: [['tree_living_a', 22, 0.5], ['shrub_a', 26, 0.45],
-      ['grass_lush', 90, 0.35], ['fern_a', 18, 0.4], ['rock_a', 14, 0.5]],
+      ['grass_lush', 140, 0.35], ['fern_a', 22, 0.4], ['rock_a', 14, 0.5]],
   },
   anomaly: {
     ground: 0x2a2926,
