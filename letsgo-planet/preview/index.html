@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LET GO — 盆地预览</title>
+<style>
+  :root{
+    --ink:#e9e6de; --dim:#9b968b; --panel:rgba(18,19,21,.82);
+    --line:rgba(233,230,222,.14); --hot:#d9a24a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0d0f12;color:var(--ink);
+    font:13px/1.45 ui-sans-serif,-apple-system,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;
+    overflow:hidden;-webkit-font-smoothing:antialiased}
+  #view{position:fixed;inset:0}
+  canvas{display:block}
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;backdrop-filter:blur(10px);}
+  #hud{top:14px;left:14px;width:274px;padding:12px 13px 13px}
+  #hud h1{margin:0 0 2px;font-size:14px;letter-spacing:.14em;font-weight:600}
+  #hud .sub{color:var(--dim);font-size:11px;letter-spacing:.05em;margin-bottom:11px}
+  .lbl{color:var(--dim);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;margin:11px 0 5px}
+  .row{display:flex;gap:5px;flex-wrap:wrap}
+  button{font:inherit;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);
+    border-radius:7px;padding:5px 9px;cursor:pointer;transition:.13s}
+  button:hover{background:rgba(255,255,255,.12)}
+  button.on{background:rgba(217,162,74,.2);border-color:var(--hot);color:#ffe6bd}
+  #props{left:14px;bottom:14px;width:274px;padding:11px 13px 12px;max-height:46vh;overflow:auto}
+  #props .fam{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+  #plist{display:flex;flex-direction:column;gap:3px}
+  #plist button{text-align:left;display:flex;justify-content:space-between;gap:8px}
+  #plist .meta{color:var(--dim);font-size:11px}
+  #info{right:14px;top:14px;width:246px;padding:11px 13px;font-size:12px;color:var(--dim)}
+  #info b{color:var(--ink);font-weight:600;display:block;margin-bottom:3px;font-size:13px}
+  #info .kv{display:flex;justify-content:space-between;gap:8px;margin-top:3px}
+  #info .kv span:last-child{color:#cfc9bd}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 14px;
+    font-size:12px;opacity:0;transition:.25s;pointer-events:none}
+  #toast.on{opacity:1}
+  #loading{position:fixed;inset:0;display:grid;place-content:center;gap:10px;justify-items:center;
+    background:#0d0f12;z-index:9;transition:opacity .4s}
+  #loading.gone{opacity:0;pointer-events:none}
+  #bar{width:190px;height:2px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:var(--hot);transition:width .2s}
+  kbd{border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px;color:var(--dim)}
+  @media (max-width:780px){#props{display:none}#info{display:none}}
+</style>
+</head>
+<body>
+<div id="view"></div>
+
+<div id="hud" class="panel">
+  <h1>LET GO</h1>
+  <div class="sub">盆地 · 实时预览（three.js）</div>
+  <div class="lbl">世界状态</div>
+  <div class="row" id="states"></div>
+  <div class="lbl">动物</div>
+  <div class="row" id="animals"></div>
+  <div class="row" style="margin-top:6px"><button id="anim-btn">暂停动画</button><button id="reset-btn">回到原位</button></div>
+  <div class="lbl">操作</div>
+  <div style="color:var(--dim);font-size:11.5px">拖动旋转 · 滚轮推近 · 左键点地面放置所选道具 · <kbd>1</kbd>–<kbd>6</kbd> 选动物</div>
+</div>
+
+<div id="props" class="panel">
+  <div class="lbl" style="margin-top:0">道具族</div>
+  <div class="fam" id="fams"></div>
+  <div id="plist"></div>
+</div>
+
+<div id="info" class="panel">
+  <b>未选中</b>
+  <div>点击动物或道具查看信息</div>
+</div>
+
+<div id="toast"></div>
+<div id="loading"><div>正在载入盆地…</div><div id="bar"><i></i></div></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.min.js",
+  "three/addons/": "./vendor/"
+} }
+</script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
