@@ -496,6 +496,8 @@ async function boot() {
     animals.set(meta.id, { root, mixer, clips, action, clipNames: clips.map((c) => c.name), meta });
   });
 
+  // the family list was rendered before the GLBs arrived; refill it now
+  famRow.children[0]?.click();
   setState('dry');
   renderer.setAnimationLoop(tick);
   document.getElementById('loading').classList.add('gone');
