@@ -136,3 +136,13 @@ These are product decisions, not temporary limitations. Do not "improve" past th
 - No LLM acting as a referee over results
 
 See [`docs/TRAPS.md`](docs/TRAPS.md) and the boundaries section of [`AGENTS.md`](AGENTS.md) before proposing changes in these areas.
+---
+
+## Sub-projects
+
+- `sword-arena/` — **Three Kingdoms: Iron Vow (三国 · 铁血誓)**, a first-person melee arena built on Three.js: physics-based parrying, formation tactics, 62 melee weapons, and 6 Three Kingdoms battlefields.
+- `swordsmith/` — a standalone GLB weapon library: 53 melee weapons with models and effects, usable in any project.
+
+## License
+
+[MIT](LICENSE) © 2026 mijjjad
