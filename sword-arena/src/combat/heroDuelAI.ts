@@ -53,7 +53,14 @@ export type HeroSkillId =
   | 'lubu_wushuang_flurry'
   | 'lubu_apocalypse_rings'
   | 'xuchu_shoulder_ram'
-  | 'xiahoudun_vengeance';
+  | 'xiahoudun_vengeance'
+  // V10.3 BOSS 大招扩展 —— 吕布三式 & 华雄三式（均复用既有特效管线，0 新着色器/0 新纹理）
+  | 'lubu_heaven_split'
+  | 'lubu_soul_rend'
+  | 'lubu_crimson_eclipse'
+  | 'huaxiong_axe_wall'
+  | 'huaxiong_ember_cleave'
+  | 'huaxiong_tiger_slaughter';
 
 export interface HeroSkillEvent {
   hero: HeroController;
@@ -100,6 +107,8 @@ export type HeroAIState =
   | 'broken'
   | 'dead';
 
+export type GuardDir = 'left' | 'right' | 'high' | 'low';
+
 export interface PlayerBladeObservation {
   pos: THREE.Vector3;
   stanceX: number;
@@ -108,6 +117,14 @@ export interface PlayerBladeObservation {
   isThrusting: boolean;
   isSwingingHorizontal: boolean;
   isMounted?: boolean;
+  /** V10.0 Player swing incoming direction relative to defender (for deterministic 4-dir guard!). */
+  attackDir?: GuardDir;
+  /** V10.0 Continuous committed arc length in stance-units (<0.28 = micro-wiggle scrape). */
+  committedArc?: number;
+  /** V10.0 Rapid reversal wiggle heat (>1.8 = mindless mouse shaking). */
+  reversalHeat?: number;
+  /** V10.0 True when player executed a clean feint switch or whiff-evade counter (bypasses directional guard!). */
+  isFeintOrEvade?: boolean;
 }
 
 export interface HeroStrikeEvent {
@@ -271,6 +288,11 @@ export class HeroController {
   windupDuration = 0.58;
   strikeDir: StrikeDir = 'high_right';
   unblockable = false;
+  /** V10.0 Visible deterministic 4-direction guard sector during `guard_probe` / `recover`. */
+  guardDir: GuardDir = 'high';
+  private guardShiftTimer = 1.1;
+  private lastStruckDir: GuardDir | null = null;
+  private repeatedDirCount = 0;
   comboLeft = 0;
   hasStruckThisSwing = false;
   closeDodgeTriggeredThisSwing = false;
@@ -779,24 +801,28 @@ export class HeroController {
           if (!this.apocalypseUsed && this.hp <= this.maxHp * 0.24) {
             this.apocalypseUsed = true;
             skill = 'lubu_apocalypse_rings';
-          } else if (r < 0.22) skill = 'lubu_wushuang_flurry';
-          else if (r < 0.38) skill = 'lubu_flame_impale';
-          else if (r < 0.54) skill = 'lubu_gold_trifan';
-          else if (r < 0.68) skill = 'lubu_halberd_triad';
-          else if (r < 0.80) skill = 'sky_breaker';
-          else if (r < 0.90) skill = 'cyclone';
+          } else if (r < 0.14) skill = 'lubu_wushuang_flurry';
+          else if (r < 0.26) skill = 'lubu_flame_impale';
+          else if (r < 0.38) skill = 'lubu_gold_trifan';
+          else if (r < 0.50) skill = 'lubu_halberd_triad';
+          else if (r < 0.60) skill = 'lubu_heaven_split';
+          else if (r < 0.70) skill = 'lubu_soul_rend';
+          else if (r < 0.78) skill = 'sky_breaker';
+          else if (r < 0.88) skill = 'cyclone';
           else skill = 'leap_slam';
         } else {
           // Phase 2 · 鬼神步战 (3-beat快慢刀, flame-buff impale, gold interruptible trifan, whistle Red Hare, bow!)
           if (!this.hareWhistleUsed && this.hp <= this.maxHp * 0.54) {
             this.hareWhistleUsed = true;
             skill = 'lubu_whistle_hare';
-          } else if (distToTarget > 10.0 && r < 0.36) skill = 'lubu_bow_volley';
-          else if (r < 0.22) skill = 'lubu_halberd_triad';
-          else if (r < 0.40 && this.flameBuffTimer <= 2) skill = 'lubu_flame_impale';
-          else if (r < 0.56) skill = 'lubu_gold_trifan';
-          else if (r < 0.70) skill = 'cyclone';
-          else if (r < 0.84) skill = 'leap_slam';
+          } else if (distToTarget > 10.0 && r < 0.30) skill = 'lubu_bow_volley';
+          else if (r < 0.20) skill = 'lubu_halberd_triad';
+          else if (r < 0.34 && this.flameBuffTimer <= 2) skill = 'lubu_flame_impale';
+          else if (r < 0.46) skill = 'lubu_gold_trifan';
+          else if (r < 0.58) skill = 'lubu_heaven_split';
+          else if (r < 0.70) skill = 'lubu_soul_rend';
+          else if (r < 0.80) skill = 'cyclone';
+          else if (r < 0.90) skill = 'leap_slam';
           else skill = 'flurry_thrust';
         }
       } else if (this.isMounted && r < 0.56) {
@@ -812,32 +838,78 @@ export class HeroController {
         if (r < 0.56) skill = 'flash_blink';
         else if (r < 0.80) skill = 'cyclone';
         else skill = 'crescent_wave';
-      } else if (id === 'zhaoyun' || id === 'machao' || id === 'wenchou' || style === 'dragon_lancer') {
-        if (r < 0.46) skill = 'flurry_thrust';
-        else if (r < 0.80) skill = 'dragon_dash';
-        else skill = 'cyclone';
+      } else if (id === 'zhaoyun' || id === 'machao' || style === 'dragon_lancer') {
+        // 龙骑将（赵云/马超）：疾刺 + 游龙突刺 + 旋斩 + 破阵波
+        if (r < 0.32) skill = 'flurry_thrust';
+        else if (r < 0.58) skill = 'dragon_dash';
+        else if (r < 0.80) skill = 'cyclone';
+        else skill = 'crescent_wave';
       } else if (id === 'xuchu') {
         if (r < 0.42) skill = 'earth_triple';
         else if (r < 0.72) skill = 'xuchu_shoulder_ram';
         else skill = 'leap_slam';
-      } else if (id === 'huaxiong' || id === 'zhangfei' || style === 'juggernaut') {
-        if (r < 0.44) skill = 'earth_triple';
-        else if (r < 0.78) skill = id === 'zhangfei' ? 'thunder_roar' : 'leap_slam';
+      } else if (id === 'huaxiong') {
+        // 华雄 · 西凉斧霸：斧墙压阵、焦土横劈、回旋屠阵，叠 earth_triple / leap_slam
+        if (r < 0.26) skill = 'huaxiong_axe_wall';
+        else if (r < 0.46) skill = 'huaxiong_ember_cleave';
+        else if (r < 0.64) skill = 'huaxiong_tiger_slaughter';
+        else if (r < 0.82) skill = 'earth_triple';
+        else skill = 'leap_slam';
+      } else if (id === 'zhangfei' || style === 'juggernaut') {
+        // 张飞 · 燕人咆哮：三连震地 + 当阳怒吼 + 裂地天坠 + 旋斩 + 破阵波
+        if (r < 0.26) skill = 'earth_triple';
+        else if (r < 0.48) skill = id === 'zhangfei' ? 'thunder_roar' : 'leap_slam';
+        else if (r < 0.66) skill = 'leap_slam';
+        else if (r < 0.82) skill = 'cyclone';
         else skill = 'thunder_roar';
       } else if (id === 'guanyu') {
-        if (r < 0.44) skill = 'drag_slash';
-        else if (r < 0.76) skill = 'crescent_wave';
-        else skill = 'sky_breaker';
-      } else if (id === 'xiahoudun') {
-        if (r < 0.38) skill = 'xiahoudun_vengeance';
+        // 关羽 · 武圣：拖刀墨斩 + 偃月破阵波 + 裂岳斩 + 旋斩 + 天坠
+        if (r < 0.28) skill = 'drag_slash';
+        else if (r < 0.50) skill = 'crescent_wave';
         else if (r < 0.68) skill = 'sky_breaker';
-        else skill = 'crescent_wave';
-      } else if (id === 'yanliang') {
-        if (r < 0.38) skill = 'sky_breaker';
-        else if (r < 0.72) skill = 'crescent_wave';
+        else if (r < 0.84) skill = 'cyclone';
+        else skill = 'leap_slam';
+      } else if (id === 'xiahoudun') {
+        // 夏侯惇 · 独目修罗：拔矢反斩 + 裂地 + 旋斩 + 破阵波
+        if (r < 0.26) skill = 'xiahoudun_vengeance';
+        else if (r < 0.46) skill = 'sky_breaker';
+        else if (r < 0.64) skill = 'crescent_wave';
+        else if (r < 0.82) skill = 'cyclone';
         else skill = 'drag_slash';
+      } else if (id === 'yanliang') {
+        // 颜良 · 河北名将：裂岳 + 破阵波 + 回身斩 + 天坠
+        if (r < 0.28) skill = 'sky_breaker';
+        else if (r < 0.52) skill = 'crescent_wave';
+        else if (r < 0.74) skill = 'drag_slash';
+        else if (r < 0.88) skill = 'leap_slam';
+        else skill = 'cyclone';
+      } else if (id === 'wenchou') {
+        // 文丑 · 盘蛇穿阵：突刺 + 裂岳 + 破阵波 + 回身斩
+        if (r < 0.28) skill = 'dragon_dash';
+        else if (r < 0.50) skill = 'sky_breaker';
+        else if (r < 0.70) skill = 'crescent_wave';
+        else if (r < 0.86) skill = 'drag_slash';
+        else skill = 'cyclone';
+      } else if (id === 'taishici') {
+        // 太史慈 · 神射戟将：游龙刺 + 破阵波 + 裂岳 + 突进
+        if (r < 0.26) skill = 'dragon_dash';
+        else if (r < 0.46) skill = 'crescent_wave';
+        else if (r < 0.64) skill = 'sky_breaker';
+        else if (r < 0.80) skill = 'flurry_thrust';
+        else skill = 'cyclone';
+      } else if (id === 'ganning') {
+        // 甘宁 · 锦帆百骑：闪袭 + 旋斩 + 突刺 + 破阵波
+        if (r < 0.26) skill = 'flash_blink';
+        else if (r < 0.48) skill = 'cyclone';
+        else if (r < 0.68) skill = 'crescent_wave';
+        else if (r < 0.84) skill = 'flurry_thrust';
+        else skill = 'dragon_dash';
       } else {
-        skill = 'thunder_roar';
+        // 诸葛 & 其余谋将/杂将：仍保留震雷与破阵波，但不再是唯一选项
+        if (r < 0.40) skill = 'thunder_roar';
+        else if (r < 0.66) skill = 'crescent_wave';
+        else if (r < 0.86) skill = 'cyclone';
+        else skill = 'leap_slam';
       }
     }
 
@@ -905,6 +977,12 @@ export class HeroController {
       lubu_apocalypse_rings: '灭世赤环 · 焚城',
       xuchu_shoulder_ram: '虎痴 · 铁山靠',
       xiahoudun_vengeance: '刚烈 · 拔矢反斩',
+      lubu_heaven_split: '力劈华山 · 一戟断天',
+      lubu_soul_rend: '鬼神裂魂 · 三道追命',
+      lubu_crimson_eclipse: '赤日蚀天 · 焚尽八荒',
+      huaxiong_axe_wall: '西凉斧墙 · 三段碾压',
+      huaxiong_ember_cleave: '烈焰横劈 · 焦土开山',
+      huaxiong_tiger_slaughter: '熊虎屠阵 · 回旋连环斩',
     };
 
     this.activeSkill = skill;
@@ -920,11 +998,16 @@ export class HeroController {
       skill === 'cavalry_charge' ||
       skill === 'lubu_halberd_triad' ||
       skill === 'lubu_bow_volley' ||
-      skill === 'lubu_wushuang_flurry';
+      skill === 'lubu_wushuang_flurry' ||
+      skill === 'lubu_heaven_split' ||
+      skill === 'huaxiong_axe_wall' ||
+      skill === 'huaxiong_tiger_slaughter';
     const isGold =
       skill === 'lubu_gold_trifan' ||
       skill === 'lubu_apocalypse_rings' ||
-      skill === 'lubu_whistle_hare';
+      skill === 'lubu_whistle_hare' ||
+      skill === 'lubu_crimson_eclipse' ||
+      skill === 'huaxiong_ember_cleave';
     this.activeFlashKind = isGold ? 'gold' : isWhite ? 'white' : 'red';
     this.unblockable = !isWhite;
     this.hasStruckThisSwing = false;
@@ -998,6 +1081,48 @@ export class HeroController {
       this.activeSkillRadius = 5.5;
       this.intentZh = `【金光终技 · ${this.activeSkillNameZh}】跃/闪过三道赤环 · 贴脸 [Z] 破之！`;
       this.intentEn = 'APOCALYPSE RINGS — JUMP/DODGE OR [Z] BREAK!';
+    } else if (skill === 'lubu_heaven_split') {
+      // 力劈华山: rooted overhead cleave that carves a fissure down the lane.
+      this.windupDuration = 0.62;
+      this.skillDuration = 0.72;
+      this.activeSkillRadius = 6.4;
+      this.intentZh = `【白光重劈 · ${this.activeSkillNameZh}】[E] 迎刃弹反 · 别从正面硬顶！`;
+      this.intentEn = 'HEAVEN-SPLIT CLEAVE — PARRY ON THE RISE!';
+    } else if (skill === 'lubu_soul_rend') {
+      // 鬼神裂魂: three chasing crescents that curve after the player.
+      this.windupDuration = 0.50;
+      this.skillDuration = 1.14;
+      this.activeSkillRadius = 4.8;
+      this.intentZh = `【红光追斩 · ${this.activeSkillNameZh}】三道追踪裂波 · 连续侧闪！`;
+      this.intentEn = 'SOUL-REND CRESCENTS — CHAIN YOUR SIDESTEPS!';
+    } else if (skill === 'lubu_crimson_eclipse') {
+      // 赤日蚀天: phase-3 only, a black-red sun that detonates the whole arena floor in rings.
+      this.windupDuration = 1.30;
+      this.skillDuration = 2.30;
+      this.activeSkillRadius = 8.6;
+      this.intentZh = `【金光终技 · ${this.activeSkillNameZh}】赤日悬空 · 三圈焚地 · 贴脸 [Z] 可破！`;
+      this.intentEn = 'CRIMSON ECLIPSE — [Z] THE WINDUP OR DODGE EVERY RING!';
+    } else if (skill === 'huaxiong_axe_wall') {
+      // 西凉斧墙: three rooted axe chops in a widening wedge.
+      this.windupDuration = 0.48;
+      this.skillDuration = 1.22;
+      this.activeSkillRadius = 4.6;
+      this.intentZh = `【白光三连 · ${this.activeSkillNameZh}】三段横斧 · 步步弹反！`;
+      this.intentEn = 'AXE WALL — PARRY ALL THREE CHOPS!';
+    } else if (skill === 'huaxiong_ember_cleave') {
+      // 烈焰横劈: gold charge into a fan of burning ground.
+      this.windupDuration = 0.88;
+      this.skillDuration = 0.62;
+      this.activeSkillRadius = 5.2;
+      this.intentZh = `【金光蓄力 · ${this.activeSkillNameZh}】贴脸 [Z] 发劲破招！`;
+      this.intentEn = 'EMBER CLEAVE CHARGE — [Z] TO BREAK!';
+    } else if (skill === 'huaxiong_tiger_slaughter') {
+      // 熊虎屠阵: whirlwind reaping slashes on a chained orbit.
+      this.windupDuration = 0.44;
+      this.skillDuration = 1.36;
+      this.activeSkillRadius = 5.6;
+      this.intentZh = `【白光旋斩 · ${this.activeSkillNameZh}】环身回旋四刀 · [Shift] 下蹲可避！`;
+      this.intentEn = 'TIGER SLAUGHTER WHIRL — CROUCH OR PARRY!';
     } else if (skill === 'xuchu_shoulder_ram') {
       this.windupDuration = 0.46;
       this.skillDuration = 0.52;
@@ -1088,6 +1213,13 @@ export class HeroController {
     this.windupDuration = Math.max(0.24, this.windupDuration * this.diffWindupMult);
     this.state = 'skill_windup';
     this.stateTimer = this.windupDuration;
+    // V10.4 「精英与BOSS都要更难」: every named officer now keeps a real skill cadence
+    // (bosses 2.5–4.0 s, swift raiders 3.0–4.0 s, standard officers 3.4–4.8 s) instead of a
+    // long dead window where they only poked with basics.
+    // V10.6 「帧率掉得厉害」的真正原因就在这里：V10.4 把每位名将的绝学间隔整体压短了约 35%
+    // （精英 4.35s → 3.5s，其他 5.4s → 4.1s），又叠上难度系数 0.72，实战里变成每 2.5-3 秒就有一发大特效。
+    // 单帧成本没变（sim 与 draw call 实测完全一致），是「大特效同时在场的数量」翻了近一倍 —— 透明叠层
+    // 的 overdraw 才是掉帧的来源。这里把节奏改回 V10.4 之前的水准（难度靠血量/护体/连段，不靠刷技能）。
     const baseCd =
       id === 'lubu'
         ? (this.bossPhase === 3 ? 2.5 : this.bossPhase === 2 ? 3.2 : 4.2)
@@ -1117,6 +1249,8 @@ export class HeroController {
     }
     this.bashPoiseCd = this.isBoss ? 3.8 : 2.8;
     this.hasStruckThisSwing = true;
+    this.hitRecoilX = THREE.MathUtils.clamp(this.hitRecoilX - 0.28, -0.45, 0.40);
+    this.hitRecoilZ = THREE.MathUtils.clamp(this.hitRecoilZ - 0.16, -0.38, 0.38);
     this.pos.x += pushDir.x * 0.36;
     this.pos.z += pushDir.z * 0.36;
     if (this.clampPos) this.clampPos(this.pos, 0.75);
@@ -1167,6 +1301,9 @@ export class HeroController {
     this.mountRearAmt = 0;
     this.unblockable = false;
     this.hasStruckThisSwing = true;
+    const parryJolt = isPerfectActiveParry ? 0.30 : 0.15;
+    this.hitRecoilX = THREE.MathUtils.clamp(this.hitRecoilX - parryJolt, -0.45, 0.40);
+    this.hitRecoilZ = THREE.MathUtils.clamp(this.hitRecoilZ + parryJolt * 0.58, -0.38, 0.38);
     this.bladeIntegrity = Math.max(20, this.bladeIntegrity - breakStress * 0.45);
     // Perfect parry extinguishes Lu Bu's Demon Flame Halberd buff & deals bonus poise shock (Wo Long style!)
     if (isPerfectActiveParry && hadFlame) {
@@ -1211,29 +1348,85 @@ export class HeroController {
     playerObs: PlayerBladeObservation | null,
     isArrow = false,
     swingDirWorld?: THREE.Vector3
-  ): { appliedDamage: number; parriedByHero: boolean; brokeZone: ArmorZoneId | null; killed: boolean; brokeFortitude: boolean } {
+  ): {
+    appliedDamage: number;
+    parriedByHero: boolean;
+    brokeZone: ArmorZoneId | null;
+    killed: boolean;
+    brokeFortitude: boolean;
+    openGate?: boolean;
+    parryReason?: 'guard' | 'wiggle' | 'read';
+  } {
     if (!this.alive || this.hitCooldown > 0) {
       return { appliedDamage: 0, parriedByHero: false, brokeZone: null, killed: false, brokeFortitude: false };
     }
 
-    // High-IQ active blade parry: if hero is in guard_probe/recover & not staggered/broken,
-    // reads spam heat & parry skill to physically chamber/deflect predictable swings!
+    // V10.0 Deterministic 4-direction visible guard + anti-wiggle deflection!
+    // (No more backwards AI-fortitude loss when the AI cleanly parries player spam!)
+    let isOpenGateHit = false;
     if (
       !isArrow &&
       playerObs &&
       (this.state === 'guard_probe' || this.state === 'recover')
     ) {
-      const spamBonus = Math.min(0.42, this.horizontalSpamHeat * 0.14);
-      const parryProb = Math.min(0.88, Math.max(0.08, this.profile.parrySkill * 0.44 + this.diffParryBonus + spamBonus));
-      if (Math.random() < parryProb) {
+      const atkDir = playerObs.attackDir;
+      const committedArc = playerObs.committedArc ?? 0.6;
+      const reversalHeat = playerObs.reversalHeat ?? 0;
+      const feintBypass = !!playerObs.isFeintOrEvade;
+
+      // Track whether player keeps spamming the same direction
+      if (atkDir) {
+        if (atkDir === this.lastStruckDir) this.repeatedDirCount = Math.min(5, this.repeatedDirCount + 1);
+        else {
+          this.lastStruckDir = atkDir;
+          this.repeatedDirCount = 1;
+        }
+      }
+
+      const isWiggleSpam = !playerObs.isThrusting && (reversalHeat >= 2.0 || (committedArc < 0.24 && this.horizontalSpamHeat >= 1.2));
+      const hitGuardedSide = !!atkDir && atkDir === this.guardDir && !feintBypass;
+      const isMusouCasual = this.diffParryBonus <= -0.15;
+
+      // 1) Mindless mouse wiggle gets decisively deflected during neutral guard!
+      if (isWiggleSpam && (!isMusouCasual || Math.random() < 0.55)) {
+        this.hitCooldown = 0.24;
+        this.state = 'parry_riposte';
+        this.stateTimer = 0.34;
+        this.fortitude = Math.min(this.maxFortitude, this.fortitude + 8);
+        this.intentZh = '看穿乱挥 · 震刃反刺！';
+        this.intentEn = 'WIGGLE DEFLECTED — RIPOSTE!';
+        return { appliedDamage: 0, parriedByHero: true, brokeZone: null, killed: false, brokeFortitude: false, parryReason: 'wiggle' };
+      }
+
+      // 2) Striking into the officer's visible guarded quadrant is parried — but no longer for free forever:
+      //    a fully committed heavy blow (long committed arc) smashes through the brace, and even a normal
+      //    guard only deflects part of the time, so the fight can actually be pushed forward.
+      const smashThrough = committedArc >= 0.85 && (playerObs?.speed ?? 0) >= 11.5;
+      const guardRoll = smashThrough ? Math.random() < 0.30 : Math.random() < 0.62;
+      if (hitGuardedSide && !isMusouCasual && !guardRoll) {
+        // partially braced: eat a share of the damage instead of a clean parry
+        isOpenGateHit = true;
+      } else if (hitGuardedSide && (!isMusouCasual || Math.random() < 0.52)) {
         this.hitCooldown = 0.25;
         this.state = 'parry_riposte';
         this.stateTimer = 0.38;
-        this.horizontalSpamHeat = Math.max(0, this.horizontalSpamHeat - 1.2);
-        this.intentZh = '看破挥砍 · 格挡反刺！';
-        this.intentEn = 'READ YOUR SWING — RIPOSTING!';
-        this.fortitude = Math.max(0, this.fortitude - rawDamage * 0.22);
-        return { appliedDamage: 0, parriedByHero: true, brokeZone: null, killed: false, brokeFortitude: false };
+        this.horizontalSpamHeat = Math.max(0, this.horizontalSpamHeat - 0.8);
+        // Parrying rewards the DEFENDER (recovers small posture instead of draining AI fortitude!)
+        this.fortitude = Math.min(this.maxFortitude, this.fortitude + 6);
+        const dirZh = this.guardDir === 'left' ? '左' : this.guardDir === 'right' ? '右' : this.guardDir === 'high' ? '上' : '下';
+        this.intentZh = `${dirZh}路铁壁架开 · 反刺！`;
+        this.intentEn = `GUARDED ${this.guardDir.toUpperCase()} — RIPOSTING!`;
+        return { appliedDamage: 0, parriedByHero: true, brokeZone: null, killed: false, brokeFortitude: false, parryReason: 'guard' };
+      }
+
+      // 3) Striking an UNGUARDED direction (or clean feint / whiff-evade) breaks the open gate (`破空门`) — ZERO RNG parry!
+      if (atkDir && (atkDir !== this.guardDir || feintBypass) && (committedArc >= 0.30 || playerObs.isThrusting || feintBypass)) {
+        isOpenGateHit = true;
+        // Smart veteran officers shift their guard toward the side they just got hit on next!
+        if (this.repeatedDirCount >= 2 || Math.random() < this.profile.parrySkill * 0.72) {
+          this.guardDir = atkDir;
+          this.guardShiftTimer = 0.85 + Math.random() * 0.65;
+        }
       }
     }
 
@@ -1282,7 +1475,8 @@ export class HeroController {
       : 1.0;
     const executeBonus =
       this.state === 'broken' ? 2.55 : this.state === 'staggered' ? 1.48 : 1.0;
-    const dmg = Math.max(3, clampedRaw * mitigation * fortGuardMult * executeBonus);
+    const openGateMult = isOpenGateHit ? 1.22 : 1.0;
+    const dmg = Math.max(3, clampedRaw * mitigation * fortGuardMult * executeBonus * openGateMult);
     this.hp = Math.max(0, this.hp - dmg);
 
     // V9.0 Event-driven progressive battle stains mapped to exact hero-local impact position
@@ -1424,7 +1618,7 @@ export class HeroController {
       this.onDefeated?.(this);
     }
 
-    return { appliedDamage: dmg, parriedByHero: false, brokeZone, killed, brokeFortitude };
+    return { appliedDamage: dmg, parriedByHero: false, brokeZone, killed, brokeFortitude, openGate: isOpenGateHit };
   }
 
   update(
@@ -1787,6 +1981,39 @@ export class HeroController {
           x: this.pos.x + Math.sin(this.facing) * 2.2,
           z: this.pos.z + Math.cos(this.facing) * 2.2,
           radius: this.activeSkillRadius,
+          progress: ratio,
+          colorHex: teleCol,
+          nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
+        });
+      } else if (sk === 'lubu_crimson_eclipse') {
+        this.turnToward(liveTarget.x, liveTarget.z, dt, 5);
+        this.onSkillTelegraph?.({
+          key: `hero-${this.profile.id}-eclipse`,
+          x: this.pos.x,
+          z: this.pos.z,
+          radius: this.activeSkillRadius,
+          progress: ratio,
+          colorHex: teleCol,
+          nameZh: this.activeSkillNameZh,
+          flashKind: this.activeFlashKind,
+          overheadY: this.pos.y + 1.6,
+        });
+      } else if (
+        sk === 'lubu_heaven_split' ||
+        sk === 'huaxiong_ember_cleave' ||
+        sk === 'lubu_soul_rend' ||
+        sk === 'huaxiong_axe_wall' ||
+        sk === 'huaxiong_tiger_slaughter'
+      ) {
+        // Lane-cleaves lock the lane early (so the sidestep is the answer), whirls track a touch longer.
+        const trackRate = sk === 'huaxiong_tiger_slaughter' ? 6 : sk === 'lubu_heaven_split' ? 7 : 9;
+        this.turnToward(liveTarget.x, liveTarget.z, dt, trackRate);
+        this.onSkillTelegraph?.({
+          key: `hero-${this.profile.id}-lane`,
+          x: this.pos.x + Math.sin(this.facing) * 2.6,
+          z: this.pos.z + Math.cos(this.facing) * 2.6,
+          radius: this.activeSkillRadius * 0.8,
           progress: ratio,
           colorHex: teleCol,
           nameZh: this.activeSkillNameZh,
@@ -2262,6 +2489,150 @@ export class HeroController {
           });
         }
       }
+    } else if (sk === 'lubu_heaven_split') {
+      // Two-handed overhead cleave: a short step-in, then the halberd bites the ground.
+      const spd = u < 0.45 ? 7.6 : 0.6;
+      this.pos.x += fx * spd * dt;
+      this.pos.z += fz * spd * dt;
+      this.curSpeed = spd;
+      if (this.skillTickCount === 0 && u >= 0.34) {
+        this.skillTickCount = 1;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'lubu_heaven_split',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(fx * 2.4, 0, fz * 2.4)),
+          dirX: fx,
+          dirZ: fz,
+          radius: this.activeSkillRadius,
+          damage: baseDmg + 14,
+          colorHex: 0xff2a14,
+          unblockable: false,
+        });
+      }
+    } else if (sk === 'lubu_soul_rend') {
+      // Three chasing crescents: lock only the first lane, later waves curve toward the player.
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 3.4);
+      const beats = [0.16, 0.44, 0.72];
+      for (let b = this.skillTickCount; b < beats.length; b++) {
+        if (u >= beats[b]) {
+          this.skillTickCount = b + 1;
+          const chase = b === 0 ? 0 : b === 1 ? 0.22 : -0.2;
+          const ang = Math.atan2(liveTarget.x - this.pos.x, liveTarget.z - this.pos.z) + chase;
+          this.onSkillEffect?.({
+            hero: this,
+            skillId: 'lubu_soul_rend',
+            nameZh: `${this.activeSkillNameZh} · ${b + 1}道`,
+            origin: this.pos.clone().add(new THREE.Vector3(Math.sin(ang) * 1.6, 1.0, Math.cos(ang) * 1.6)),
+            dirX: Math.sin(ang),
+            dirZ: Math.cos(ang),
+            radius: 4.4,
+            damage: Math.round(baseDmg * (b === 2 ? 1.15 : 0.72)),
+            colorHex: 0xff3a12,
+            waveCount: 1,
+            stepIndex: b,
+            unblockable: b === 2,
+          });
+        }
+      }
+    } else if (sk === 'lubu_crimson_eclipse') {
+      // Black-red sun: hovers, then five staged ground detonations sweep outward from the caster.
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 4.5);
+      this.jumpY = Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.55;
+      const beats = [0.18, 0.34, 0.50, 0.66, 0.84];
+      for (let b = this.skillTickCount; b < beats.length; b++) {
+        if (u >= beats[b]) {
+          this.skillTickCount = b + 1;
+          const ang = (b / beats.length) * Math.PI * 2 + this.facing;
+          const ringR = 1.8 + b * 1.15;
+          this.onSkillEffect?.({
+            hero: this,
+            skillId: 'lubu_crimson_eclipse',
+            nameZh: `${this.activeSkillNameZh} · ${b + 1}爆`,
+            origin: this.pos.clone().add(new THREE.Vector3(Math.sin(ang) * ringR, 0.1, Math.cos(ang) * ringR)),
+            dirX: Math.sin(ang),
+            dirZ: Math.cos(ang),
+            radius: 3.9,
+            damage: Math.round(baseDmg * 0.82),
+            colorHex: 0xff3b0e,
+            stepIndex: b,
+            unblockable: true,
+          });
+        }
+      }
+    } else if (sk === 'huaxiong_axe_wall') {
+      // Three rooted chops, each one wider than the last: 斧墙 presses forward.
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 8.5);
+      const spd = u < 0.9 ? 3.4 : 0.4;
+      this.pos.x += fx * spd * dt;
+      this.pos.z += fz * spd * dt;
+      const beats = [0.16, 0.44, 0.74];
+      for (let b = this.skillTickCount; b < beats.length; b++) {
+        if (u >= beats[b]) {
+          this.skillTickCount = b + 1;
+          this.onSkillEffect?.({
+            hero: this,
+            skillId: 'huaxiong_axe_wall',
+            nameZh: `${this.activeSkillNameZh} · ${b + 1}劈`,
+            origin: this.pos.clone().add(new THREE.Vector3(fx * (1.6 + b * 0.5), 1.0, fz * (1.6 + b * 0.5))),
+            dirX: fx,
+            dirZ: fz,
+            radius: 3.8 + b * 0.7,
+            damage: Math.round(baseDmg * (b === 2 ? 1.2 : 0.7)),
+            colorHex: 0xff6a24,
+            stepIndex: b,
+            unblockable: false,
+          });
+        }
+      }
+    } else if (sk === 'huaxiong_ember_cleave') {
+      // Ember charge then a fan of burning ground in front of the axe.
+      this.turnToward(liveTarget.x, liveTarget.z, dt, 7);
+      if (this.skillTickCount === 0 && u >= 0.26) {
+        this.skillTickCount = 1;
+        this.onSkillEffect?.({
+          hero: this,
+          skillId: 'huaxiong_ember_cleave',
+          nameZh: this.activeSkillNameZh,
+          origin: this.pos.clone().add(new THREE.Vector3(fx * 1.8, 0, fz * 1.8)),
+          dirX: fx,
+          dirZ: fz,
+          radius: 5.2,
+          damage: baseDmg + 10,
+          colorHex: 0xff4a18,
+          waveCount: 3,
+          unblockable: true,
+          igniteTrail: true,
+        });
+      }
+    } else if (sk === 'huaxiong_tiger_slaughter') {
+      // Whirlwind reaper: 4 orbiting slashes while the body spins, then a final wide reap.
+      const totalRot = Math.PI * 5;
+      this.spinYaw = u * totalRot;
+      const ang = Math.atan2(liveTarget.x - this.pos.x, liveTarget.z - this.pos.z);
+      this.pos.x += Math.sin(ang) * 2.6 * dt;
+      this.pos.z += Math.cos(ang) * 2.6 * dt;
+      const beats = [0.14, 0.34, 0.54, 0.74, 0.9];
+      for (let b = this.skillTickCount; b < beats.length; b++) {
+        if (u >= beats[b]) {
+          this.skillTickCount = b + 1;
+          const sAng = ang + b * 1.25;
+          this.onSkillEffect?.({
+            hero: this,
+            skillId: 'huaxiong_tiger_slaughter',
+            nameZh: b === beats.length - 1 ? `${this.activeSkillNameZh} · 终式` : `${this.activeSkillNameZh} · ${b + 1}旋`,
+            origin: this.pos.clone(),
+            dirX: Math.sin(sAng),
+            dirZ: Math.cos(sAng),
+            radius: b === beats.length - 1 ? this.activeSkillRadius : 4.2,
+            damage: Math.round(baseDmg * (b === beats.length - 1 ? 1.3 : 0.6)),
+            colorHex: 0xff7a2e,
+            stepIndex: b,
+            unblockable: false,
+            isHigh: b !== beats.length - 1,
+          });
+        }
+      }
     } else if (sk === 'lubu_flame_impale') {
       // Blazing spiral crimson thrust — completing it ignites Lu Bu's Demon Flame Halberd for 18s!
       const spd = u < 0.62 ? 21.5 : 2.5;
@@ -2501,6 +2872,21 @@ export class HeroController {
     }
 
     if (this.state === 'guard_probe') {
+      // V10.0 Readable 4-direction guard cadence (holds steady long enough to read & punish!)
+      this.guardShiftTimer -= dt;
+      if (this.guardShiftTimer <= 0) {
+        const dirs: GuardDir[] = ['left', 'right', 'high', 'low'];
+        if (this.lastStruckDir && Math.random() < 0.48 + this.profile.parrySkill * 0.22) {
+          this.guardDir = this.lastStruckDir;
+        } else {
+          const mirrorDir: GuardDir =
+            Math.abs(p.stanceX) > Math.abs(p.stanceY) + 0.12
+              ? (p.stanceX < 0 ? 'left' : 'right')
+              : (p.stanceY >= -0.05 ? 'high' : 'low');
+          this.guardDir = Math.random() < 0.55 ? mirrorDir : dirs[Math.floor(Math.random() * dirs.length)];
+        }
+        this.guardShiftTimer = 1.05 + (1 - this.profile.parrySkill) * 0.75 + Math.random() * 0.45;
+      }
       // Slow passive fortitude regen while circling purposefully
       this.fortitude = Math.min(this.maxFortitude, this.fortitude + dt * 5.2 * this.diffFortRegenMult);
       const isSwift = this.profile.id === 'lubu' || this.profile.id === 'zhangliao' || this.profile.id === 'zhaoyun' || this.profile.id === 'machao';
@@ -2533,12 +2919,12 @@ export class HeroController {
             : 'PROBING YOUR GUARD';
       }
 
-      const skillTriggerRange = this.isMounted ? 18.0 : 12.0;
+      const skillTriggerRange = this.isMounted ? 18.0 : 13.5;
       if (this.stateTimer <= 0 && dist < skillTriggerRange && this.skillCooldown <= 0) {
         const wantSkill =
           dist > probeIdeal + 1.5
-            ? Math.random() < (this.profile.id === 'lubu' ? 0.78 : 0.56)
-            : Math.random() < (this.profile.id === 'lubu' ? 0.58 : 0.44);
+            ? Math.random() < (this.profile.id === 'lubu' ? 0.78 : this.isBoss ? 0.62 : 0.56)
+            : Math.random() < (this.profile.id === 'lubu' ? 0.58 : this.isBoss ? 0.50 : 0.44);
         if (wantSkill) {
           const midForced: HeroSkillId | undefined =
             this.isMounted && dist > 6.5
@@ -2562,17 +2948,34 @@ export class HeroController {
         this.strikeDir = this.pickSmartStrikeDir(p);
         const wantUnblockable = Math.random() < (this.isBoss ? 0.28 : 0.18);
         const wantFeint = !wantUnblockable && Math.random() < this.profile.feintChance;
+        const isBossMelee = this.isBoss || this.profile.id === 'lubu' || this.profile.id === 'huaxiong';
         const speedMult = this.profile.id === 'lubu'
-          ? (this.bossPhase >= 3 ? 0.68 : this.bossPhase >= 2 ? 0.76 : 0.82)
-          : isSwift
-            ? 0.76
-            : 0.88;
+          ? (this.bossPhase >= 3 ? 0.66 : this.bossPhase >= 2 ? 0.74 : 0.80)
+          : isBossMelee
+            ? 0.80
+            : isSwift
+              ? 0.76
+              : 0.88;
+        // V10.3 「BOSS 普攻太单薄」: bosses now string 1-3 extra swings together instead of one poke +
+        // a long recovery, so a fight is a conversation rather than a wait. The final swing of a chain
+        // is still the telegraphed heavy (parry it and the whole chain collapses).
+        // V10.4 「所有的精英和Boss都要更多普攻」: named elites/bosses chain 2–4 swings
+        // (Lu Bu reaches 3–4 fully enraged) and ordinary officers still string 2 when aggressive.
+        const isElite = this.isBoss || this.profile.id === 'lubu' || this.profile.id === 'huaxiong' ||
+          this.profile.id === 'xiahoudun' || this.profile.id === 'xuchu' || this.profile.id === 'yanliang' ||
+          this.profile.id === 'zhangliao' || this.profile.id === 'machao' || this.profile.id === 'taishici';
         const baseChain = this.profile.id === 'lubu'
-          ? (this.bossPhase >= 3 ? 3 : 2)
-          : isSwift
-            ? 2
-            : 1;
-        this.comboLeft = Math.random() < this.profile.aggression * 0.78 ? baseChain : 0;
+          ? (this.bossPhase >= 3 ? 4 : this.bossPhase >= 2 ? 3 : 3)
+          : isElite
+            ? 3
+            : isBossMelee
+              ? 2
+              : isSwift
+                ? 2
+                : this.profile.aggression > 0.9
+                  ? 2
+                  : 1;
+        this.comboLeft = Math.random() < Math.min(0.96, this.profile.aggression + (isBossMelee ? 0.08 : 0)) ? baseChain : 0;
 
         if (wantUnblockable) {
           this.unblockable = true;
@@ -2645,7 +3048,7 @@ export class HeroController {
         }
       }
       if (this.stateTimer <= 0) {
-        if (this.comboLeft > 0 && dist < idealDist + (this.isMounted ? 2.8 : 1.8)) {
+        if (this.comboLeft > 0 && dist < idealDist + (this.isMounted ? 2.8 : 1.9)) {
           this.comboLeft--;
           this.strikeDir = this.comboLeft === 0 && this.isBoss ? 'overhead' : oppositeDir(this.strikeDir);
           this.unblockable = this.comboLeft === 0 && this.profile.id === 'lubu' && this.bossPhase >= 2;
@@ -2659,7 +3062,7 @@ export class HeroController {
         } else {
           this.unblockable = false;
           this.state = 'recover';
-          this.stateTimer = this.profile.id === 'lubu' ? 0.36 : 0.44;
+          this.stateTimer = this.profile.id === 'lubu' ? 0.30 : this.profile.id === 'huaxiong' ? 0.34 : 0.44;
           this.intentZh = '收招破绽 · 乘隙反攻！';
           this.intentEn = 'RECOVERY OPENING!';
         }
@@ -2670,15 +3073,17 @@ export class HeroController {
     if (this.state === 'recover') {
       if (this.stateTimer <= 0) {
         this.state = 'guard_probe';
-        this.stateTimer = 0.52 + (1 - this.profile.aggression) * 0.7;
+        this.stateTimer = this.profile.id === 'lubu' ? 0.30 : this.profile.id === 'huaxiong' ? 0.36 : 0.52 + (1 - this.profile.aggression) * 0.7;
       }
     }
   }
 
   private pickSmartStrikeDir(p: PlayerBladeObservation): StrikeDir {
     const r = Math.random();
-    if (r < 0.16) return 'overhead';
-    if (r < 0.30) return 'thrust';
+    const bossMelee = this.isBoss || this.profile.id === 'lubu' || this.profile.id === 'huaxiong';
+    // Bosses mix in more vertical/diagonal lines so the four-direction guard read (支柱 A) actually matters.
+    if (r < (bossMelee ? 0.24 : 0.16)) return 'overhead';
+    if (r < (bossMelee ? 0.44 : 0.30)) return 'thrust';
     // Strike away from where the player currently holds their blade!
     const atkRight = p.stanceX < 0;
     const atkHigh = p.stanceY < 0.1;
@@ -2771,6 +3176,51 @@ export class HeroController {
         lz = 0.35;
         lex = -1.1;
         kneeBend = 0.58;
+      } else if (sk === 'lubu_heaven_split') {
+        // Two-handed overhead coil: both hands stacked high, knees loaded, halberd vertical behind the head.
+        tx = 0.16;
+        ty = 0.0;
+        rx = -2.72;
+        ry = -0.06;
+        rz = -0.12;
+        ex = -1.15;
+        lx = -1.55;
+        ly = 0.12;
+        lz = 0.2;
+        kneeBend = 0.62;
+      } else if (sk === 'lubu_crimson_eclipse' || sk === 'huaxiong_ember_cleave') {
+        // Gold charge: weapon thrust skyward, off-hand raised, weight sunk — reads as "interrupt me now".
+        tx = 0.2;
+        ty = 0.55;
+        rx = -1.05;
+        rz = -0.42;
+        ex = -0.62;
+        lx = -0.95;
+        ly = 0.5;
+        lz = 0.28;
+        kneeBend = 0.5;
+      } else if (sk === 'huaxiong_axe_wall') {
+        // Axe wall: side-on braced stance, blade cocked at the hip for the first chop.
+        tx = -0.1;
+        ty = -0.75;
+        rx = -1.62;
+        ry = -0.66;
+        rz = -0.9;
+        ex = -0.3;
+        lx = -0.55;
+        lz = 0.4;
+        kneeBend = 0.46;
+      } else if (sk === 'huaxiong_tiger_slaughter' || sk === 'lubu_soul_rend') {
+        tx = 0.3;
+        ty = -0.98;
+        rx = -1.35;
+        ry = -1.0;
+        rz = -1.5;
+        ex = -0.2;
+        lx = -0.9;
+        ly = -0.4;
+        lz = 0.6;
+        kneeBend = 0.52;
       } else if (sk === 'dragon_dash') {
         tx = 0.44;
         ty = -0.55;
@@ -2820,6 +3270,68 @@ export class HeroController {
           lz = 0.85;
           kneeBend = 0.92;
         }
+      } else if (sk === 'lubu_heaven_split') {
+        // Descending overhead cleave: the halberd falls from the sky into the ground.
+        const chop = THREE.MathUtils.clamp((u - 0.12) / 0.26, 0, 1);
+        tx = 0.1 + chop * 0.5;
+        rx = THREE.MathUtils.lerp(-2.8, 0.28, chop);
+        rz = -0.1 - chop * 0.2;
+        ex = -0.9 + chop * 0.7;
+        lx = -1.5 + chop * 1.2;
+        lz = 0.3;
+        kneeBend = 0.3 + chop * 0.5;
+      } else if (sk === 'lubu_crimson_eclipse') {
+        // Feet off the ground, halberd held out like a scythe while the black sun builds overhead.
+        tx = -0.2;
+        ty = 0.35 + Math.sin(u * 9) * 0.12;
+        rx = -2.3 + Math.sin(u * 7) * 0.18;
+        rz = -0.9;
+        ex = -0.1;
+        lx = -1.9;
+        lz = 1.2;
+        kneeBend = 0.2;
+      } else if (sk === 'huaxiong_axe_wall') {
+        // A grind of short, brutal side chops — shoulder-led, never a clean duelist swing.
+        const chopIdx = Math.floor(u * 3) % 3;
+        ty = chopIdx === 1 ? -0.9 : 0.5;
+        tx = 0.16;
+        rx = chopIdx === 1 ? -0.9 : -1.7;
+        rz = chopIdx === 1 ? -1.4 : -0.7;
+        ex = -0.22;
+        lx = -0.85;
+        lz = 0.5;
+        kneeBend = 0.42;
+      } else if (sk === 'huaxiong_ember_cleave') {
+        tx = 0.28;
+        ty = 0.3;
+        rx = -1.9;
+        rz = -1.3;
+        ex = -0.3;
+        lx = -1.4;
+        lz = 0.7;
+        kneeBend = 0.4;
+      } else if (sk === 'huaxiong_tiger_slaughter') {
+        tx = 0.2;
+        ty = -0.7 + Math.sin(u * Math.PI * 4) * 0.5;
+        rx = -1.3;
+        ry = Math.sin(u * Math.PI * 4) * 1.1;
+        rz = -1.2;
+        ex = -0.15;
+        lx = -1.2;
+        lz = 0.9;
+        kneeBend = 0.36;
+      } else if (sk === 'lubu_soul_rend') {
+        // Alternating diagonal reaps that chase the player.
+        const side = Math.floor(u * 3) % 2 === 0 ? 1 : -1;
+        tx = 0.24;
+        ty = side * 1.0;
+        rx = -1.4;
+        ry = side * 1.05;
+        rz = -0.85 * side;
+        ex = -0.2;
+        lx = -0.8;
+        lz = 0.6;
+        kneeBend = 0.38;
       } else if (sk === 'cyclone') {
         // Arms wide holding weapon flat in blazing horizontal helicopter arc!
         tx = 0.18;
@@ -2977,12 +3489,14 @@ export class HeroController {
       tx = 0.24;
       glintOp = this.unblockable ? 0.65 : 0.25;
     } else {
-      // Live dynamic blade mirroring during guard_probe!
-      rx = -0.48 - p.stanceY * 0.28;
-      ry = -p.stanceX * 0.32;
-      rz = -0.2 + p.stanceX * 0.25;
-      ex = -0.62;
-      ty = Math.sin(t * 1.9) * 0.08;
+      // V10.0 Visible 4-direction martial guard posture during guard_probe!
+      const gx = this.guardDir === 'left' ? -0.44 : this.guardDir === 'right' ? 0.44 : 0;
+      const gy = this.guardDir === 'high' ? 0.42 : this.guardDir === 'low' ? -0.44 : 0.04;
+      rx = -0.52 - gy * 0.55 - p.stanceY * 0.12;
+      ry = -gx * 0.62 - p.stanceX * 0.12;
+      rz = -0.18 + gx * 0.48 + p.stanceX * 0.10;
+      ex = this.guardDir === 'high' ? -0.82 : this.guardDir === 'low' ? -0.34 : -0.62;
+      ty = gx * 0.22 + Math.sin(t * 1.9) * 0.06;
     }
 
     const lerpRate = this.state === 'strike' || this.state === 'skill_active' ? 24 : 11;

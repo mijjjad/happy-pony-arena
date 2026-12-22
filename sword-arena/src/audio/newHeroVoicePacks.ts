@@ -1,13 +1,13 @@
 /**
- * Curated v8.5 Spatial Voice Packs: Lu Bu (吕布 79), Zhang Fei (张飞 58), Zhang Liao (张辽 79) = 216 clips!
+ * Curated v8.5 Spatial Voice Packs: Lu Bu (吕布 79), Zhang Fei (张飞 58), Zhang Liao (张辽 79), Ma Chao (马超 50) = 266 clips!
  * Transcribed via SenseVoiceSmall (sherpa-ncnn), cleaned (highpass 65Hz + afftdn + loudnorm -14.5 LUFS),
  * zero section headings / meta prompts, strict lore & hero-presence filters.
  */
 
 export interface NewHeroClipEntry {
   id: string;
-  speaker: '吕布' | '张飞' | '张辽';
-  pack: 'lubu' | 'zhangfei' | 'zhangliao';
+  speaker: '吕布' | '张飞' | '张辽' | '马超';
+  pack: 'lubu' | 'zhangfei' | 'zhangliao' | 'machao';
   zh: string;
   dur: number;
   requiresHero?: string;
@@ -29,8 +29,8 @@ export interface HeroPackBuckets {
 
 const mk = (
   id: string,
-  speaker: '吕布' | '张飞' | '张辽',
-  pack: 'lubu' | 'zhangfei' | 'zhangliao',
+  speaker: '吕布' | '张飞' | '张辽' | '马超',
+  pack: 'lubu' | 'zhangfei' | 'zhangliao' | 'machao',
   zh: string,
   dur: number,
   requiresHero?: string,
@@ -322,12 +322,86 @@ export const ZHANGLIAO_PACK: HeroPackBuckets = {
   ],
 };
 
-export const NEW_HERO_PACKS: Record<'lubu' | 'zhangfei' | 'zhangliao', HeroPackBuckets> = {
+export const MACHAO_PACK: HeroPackBuckets = {
+  intro: [
+    mk('mc_intro_01', '马超', 'machao', '西凉锦马超在此，谁敢接我一枪！', 3.26),
+    mk('mc_intro_02', '马超', 'machao', '银枪白马，锦袍玉狮——马孟起，来取你性命！', 4.7),
+    mk('mc_intro_03', '马超', 'machao', '曹贼，你杀我全家，今日可敢出阵？', 3.12),
+    mk('mc_intro_04', '马超', 'machao', '西凉铁骑已至，挡者，死。', 2.59),
+    mk('mc_intro_05', '马超', 'machao', '我这条枪，专破中原名将。', 2.64),
+    mk('mc_intro_06', '马超', 'machao', '让开。我不想杀无名之辈。', 2.61),
+  ],
+  attack: [
+    mk('mc_atk_01', '马超', 'machao', '曹贼，拿命来！', 1.16),
+    mk('mc_atk_02', '马超', 'machao', '破！', 0.34),
+    mk('mc_atk_03', '马超', 'machao', '这一枪，够不够快？', 2.0),
+    mk('mc_atk_04', '马超', 'machao', '让开！', 0.4),
+    mk('mc_atk_05', '马超', 'machao', '你还差得远！', 1.05),
+    mk('mc_atk_06', '马超', 'machao', '西凉枪，见血！', 1.27),
+  ],
+  skill: [
+    mk('mc_skill_01', '马超', 'machao', '银狮踏雪，千军辟易！', 1.78),
+    mk('mc_skill_02', '马超', 'machao', '神威天将军——枪出如龙！', 2.14),
+    mk('mc_skill_03', '马超', 'machao', '这一枪，替我马家二百口讨债！', 3.5),
+    mk('mc_skill_04', '马超', 'machao', '西凉铁骑，随我破阵！', 2.08),
+    mk('mc_skill_05', '马超', 'machao', '曹贼，我看你往哪里逃！', 2.0),
+    mk('mc_skill_06', '马超', 'machao', '枪锋所至，万甲皆破！', 1.6),
+  ],
+  parry: [
+    mk('mc_parry_01', '马超', 'machao', '哼，就这点本事？', 1.39),
+    mk('mc_parry_02', '马超', 'machao', '看穿了！', 0.73),
+    mk('mc_parry_03', '马超', 'machao', '太慢！', 0.58),
+    mk('mc_parry_04', '马超', 'machao', '还给你！', 0.65),
+  ],
+  hurt: [
+    mk('mc_hurt_01', '马超', 'machao', '你竟能伤我？', 0.93),
+    mk('mc_hurt_02', '马超', 'machao', '这点伤，还不够！', 1.58),
+    mk('mc_hurt_03', '马超', 'machao', '我西凉男儿，死战不退！', 2.26),
+    mk('mc_hurt_04', '马超', 'machao', '你激怒我了！', 1.02),
+  ],
+  army: [
+    mk('mc_army_01', '马超', 'machao', '西凉铁骑，列阵！', 1.48),
+    mk('mc_army_02', '马超', 'machao', '随我冲阵，踏碎他们！', 1.73),
+    mk('mc_army_03', '马超', 'machao', '不要恋战，直取中军！', 1.99),
+    mk('mc_army_04', '马超', 'machao', '骑射压制，别让他们靠近！', 1.99),
+    mk('mc_army_05', '马超', 'machao', '稳住阵脚，不许乱！', 1.76),
+    mk('mc_army_06', '马超', 'machao', '曹军已乱，追！', 0.79),
+  ],
+  lowhp: [
+    mk('mc_low_01', '马超', 'machao', '我马孟起，绝不会倒在这里！', 2.44),
+    mk('mc_low_02', '马超', 'machao', '还有一口气……就还能战！', 2.55),
+    mk('mc_low_03', '马超', 'machao', '马家……不能断在我手里……', 2.56),
+  ],
+  victory: [
+    mk('mc_win_01', '马超', 'machao', '曹贼，你也有今天！', 1.93),
+    mk('mc_win_02', '马超', 'machao', '割须弃袍，不过如此。', 1.97),
+    mk('mc_win_03', '马超', 'machao', '这一仗，算我替马家收回一点利息。', 3.42),
+  ],
+  defeat: [
+    mk('mc_def_01', '马超', 'machao', '我不甘心……', 1.72),
+    mk('mc_def_02', '马超', 'machao', '马家二百口……我对不起你们……', 4.32),
+    mk('mc_def_03', '马超', 'machao', '西凉……不会亡。', 1.87),
+  ],
+  banter: [
+    mk('mc_vs_xc_01', '马超', 'machao', '许褚，虎痴之名，今日可敢与我决一死战？', 4.69, 'xuchu'),
+    mk('mc_vs_xc_02', '马超', 'machao', '你那双眼睛，倒是有点胆气。', 2.47, 'xuchu'),
+    mk('mc_vs_xc_03', '马超', 'machao', '裸衣战马超——来吧，让我看看你有多大胆！', 4.14, 'xuchu'),
+    mk('mc_vs_lb_01', '马超', 'machao', '温侯，天下第一之名，今日归我。', 2.92, 'lubu'),
+    mk('mc_vs_lb_02', '马超', 'machao', '你的画戟，比我的枪如何？', 2.1, 'lubu'),
+    mk('mc_vs_gy_01', '马超', 'machao', '关云长，你的刀重，我的枪快。', 2.67, 'guanyu'),
+    mk('mc_vs_gy_02', '马超', 'machao', '都说你义薄云天，今日各为其主。', 3.1, 'guanyu'),
+    mk('mc_vs_zf_01', '马超', 'machao', '燕人张飞？来，接我三枪！', 3.07, 'zhangfei'),
+    mk('mc_vs_zy_01', '马超', 'machao', '赵子龙，银枪白马，你我不妨比比快。', 3.13, 'zhaoyun'),
+  ],
+};
+
+export const NEW_HERO_PACKS: Record<'lubu' | 'zhangfei' | 'zhangliao' | 'machao', HeroPackBuckets> = {
   lubu: LUBU_PACK,
   zhangfei: ZHANGFEI_PACK,
   zhangliao: ZHANGLIAO_PACK,
+  machao: MACHAO_PACK,
 };
 
-export function isNewVoicedHero(id: string): id is 'lubu' | 'zhangfei' | 'zhangliao' {
-  return id === 'lubu' || id === 'zhangfei' || id === 'zhangliao';
+export function isNewVoicedHero(id: string): id is 'lubu' | 'zhangfei' | 'zhangliao' | 'machao' {
+  return id === 'lubu' || id === 'zhangfei' || id === 'zhangliao' || id === 'machao';
 }

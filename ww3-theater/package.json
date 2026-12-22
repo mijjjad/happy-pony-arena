@@ -1,0 +1,21 @@
+{
+  "name": "ww3-theater",
+  "private": true,
+  "version": "0.1.0-phase0",
+  "type": "module",
+  "description": "WORLD WAR III: THEATER — pure-web modern warfare FPS (Phase 0 scaffold)",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5174",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5174",
+    "test:shots": "node scripts/verify-screenshots.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

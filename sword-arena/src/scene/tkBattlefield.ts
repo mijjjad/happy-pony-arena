@@ -1210,14 +1210,15 @@ export function buildTKBattlefield(
     river_dawn: 0x3f5d61,
     storm_siege: 0x1b2630,
   };
+  // 远山层次：这 22 座山是整幅画面里最远的物体，逐像素法线贴图几乎看不出细节，却要付满价。
+  // 去掉远山法线贴图、把环境反射再压一档，靠顶点色的明暗分层（山脊亮/山脚雾）来撑层次，
+  // 再用 fog 把它们推远 —— 更干净、更省，也不会干扰近处的景深过渡。
   const distMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    normalMap: mats.cliffRock.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughnessMap: mats.cliffRock.roughnessMap,
-    roughness: 0.96,
+    roughness: 0.98,
     metalness: 0.0,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.12,
+    flatShading: false,
   });
   const cDistBase = new THREE.Color(distBaseHex[battle.mood]);
   const cDistCrest = new THREE.Color(distCrestHex[battle.mood]);

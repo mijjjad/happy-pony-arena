@@ -577,8 +577,6 @@ export function createTKWeaponRig(
     modelGroup = buildSerpentSpear(mats);
     modelGroup.position.y = -0.22;
     actualBladeLen = Math.min(actualBladeLen, 1.58);
-  } else if (weaponId === 'crossbow') {
-    modelGroup = buildHanCrossbow(mats);
   } else {
     modelGroup = buildFangtianHalberd(mats);
   }

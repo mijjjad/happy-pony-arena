@@ -14,6 +14,14 @@ If your work would touch installers, version numbers, `server/downloads/`, scori
 
 ---
 
+## This repo also contains a separate game — read its own docs
+
+`sword-arena/` + `swordsmith/` are a standalone Three.js action game (**三国 · 铁血誓**), unrelated to the
+Tournament product described below. If your task mentions the game, start at `docs/START-HERE.md`, then
+`docs/SWORD-ARENA.md` and `docs/HANDOFF-SWORD-ARENA.md`. The reading order below is for the rating product.
+
+---
+
 ## Reading order
 
 1. `README.md` — what the product is and is not

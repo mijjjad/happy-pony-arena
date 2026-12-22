@@ -336,6 +336,7 @@ export class BattlefieldPhysicsWorld {
       im.frustumCulled = false;
       im.castShadow = false;
       im.receiveShadow = pIdx !== 3;
+      im.userData.skipAO = true;
       this.tmpCol.setHex(pIdx === 0 ? 0x6f4d2e : pIdx === 1 ? 0x9b3624 : pIdx === 2 ? 0x8f887d : 0xff922e);
       for (let i = 0; i < cap; i++) {
         im.setMatrixAt(i, this.dummy.matrix);
@@ -589,15 +590,15 @@ export class BattlefieldPhysicsWorld {
       (battleId === 'xiaoyaojin' && Math.abs(z - (gateZ + 12)) < 14.0) ||
       (battleId === 'tongguan' && Math.abs(z - (gateZ + 10)) < 11.5);
 
-    // 1. Tactical Oil-Jar Chain Clusters right along clash lanes (3–4 jars tight together for juicy chain-booms!)
+    // 1. 火油坛：只保留草坪/侧翼的少量连锁点，门口主通道改用工程冲车（见 buildSiegeAndLadders）。
+    //    原来 7 组 × 2~3 个坛子堆在主战线上，爆炸与破碎特效叠在一起既乱又贵。
     const clusterCoords: Array<[number, number]> = [
-      [-10, 32], [11, 24], [-13, 6], [12, -8], [-11, -28], [10, -44], [0, -60],
+      [-13, 26], [14, 10], [-15, -14],
     ];
     for (const [cx, cz] of clusterCoords) {
       if (inRiver(cz)) continue;
       spawnProp('oil_jar', cx, cz, rnd() * Math.PI * 2);
-      spawnProp('oil_jar', cx + 1.35, cz - 0.8, rnd() * Math.PI * 2);
-      if (rnd() < 0.72) spawnProp('supply_crate', cx - 1.5, cz + 0.9, rnd() * Math.PI);
+      if (rnd() < 0.55) spawnProp('supply_crate', cx - 1.5, cz + 0.9, rnd() * Math.PI);
     }
 
     // 2. Wine Jars (jade heal amphorae tucked near flank checkpoints & duel rings!)
@@ -630,7 +631,8 @@ export class BattlefieldPhysicsWorld {
       for (let i = 0; i < 8; i++) {
         const sx = (i % 2 === 0 ? -24 : 24) + (rnd() - 0.5) * 8;
         const sz = -10 - Math.floor(i / 2) * 16;
-        spawnProp(i % 2 === 0 ? 'oil_jar' : 'supply_crate', sx, sz, rnd() * Math.PI);
+        // 粮仓区改成“军粮箱为主、火油坛为辅”，避免连环爆炸把这一片刷成一团火
+        spawnProp(i % 4 === 0 ? 'oil_jar' : 'supply_crate', sx, sz, rnd() * Math.PI);
       }
     }
 
@@ -710,22 +712,44 @@ export class BattlefieldPhysicsWorld {
       });
     };
 
-    if (this.battleId === 'hulao') {
-      addStratNode('hulao_fire_cart', '推动「猛火冲车」', '碾碎正面敌阵并轰击虎牢关城门', -6.5, -24, 0xff8c2b, 26, false, (g) => {
-        const body = new THREE.Mesh(cartGeo, woodMat);
-        body.position.y = 1.05;
-        g.add(body);
-        for (const [wx, wz] of [[-1.4, -1.1], [1.4, -1.1], [-1.4, 1.1], [1.4, 1.1]]) {
-          const w = new THREE.Mesh(wheelGeo, ironMat);
-          w.position.set(wx, 0.68, wz);
-          g.add(w);
+    /**
+     * 门口工程车 (攻城冲车): previously the gate approach was lined with oil jars that all chained together
+     * into one giant fireball. The gate is now handled by a proper wheeled siege ram you can shove — one solid
+     * object, heavy iron-shod head, a single dust burst on impact, and no cascading explosions.
+     */
+    const buildSiegeCart = (g: THREE.Group, withCanopy: boolean) => {
+      const body = new THREE.Mesh(cartGeo, woodMat);
+      body.position.y = 1.02;
+      g.add(body);
+      for (const [wx, wz] of [[-1.35, -1.15], [1.35, -1.15], [-1.35, 1.15], [1.35, 1.15]]) {
+        const w = new THREE.Mesh(wheelGeo, ironMat);
+        w.position.set(wx, 0.64, wz);
+        g.add(w);
+      }
+      // 铁皮冲头：朝向城门（-Z）
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.5), ironMat);
+      head.position.set(0, 1.25, -1.55);
+      g.add(head);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.5, 10), ironMat);
+      crown.rotation.x = Math.PI * 0.5;
+      crown.position.set(0, 1.28, -1.9);
+      g.add(crown);
+      if (withCanopy) {
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.12, 2.6), woodMat);
+        roof.position.y = 2.15;
+        roof.rotation.x = -0.08;
+        g.add(roof);
+        for (const [px, pz] of [[-1.2, -0.9], [1.2, -0.9], [-1.2, 0.9], [1.2, 0.9]]) {
+          const post = new THREE.Mesh(postGeo, woodMat);
+          post.position.set(px, 1.55, pz);
+          post.scale.y = 0.62;
+          g.add(post);
         }
-        const k = new THREE.Mesh(kegGeo, oilMat);
-        k.position.set(0, 2.0, -0.4);
-        const f = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 6), coalMat);
-        f.position.set(0, 2.9, -0.4);
-        g.add(k, f);
-      });
+      }
+    };
+
+    if (this.battleId === 'hulao') {
+      addStratNode('hulao_fire_cart', '推动「攻城冲车」', '碾碎正面敌阵并重击虎牢关城门', -6.5, -24, 0xff8c2b, 26, false, (g) => buildSiegeCart(g, true));
     } else if (this.battleId === 'changban') {
       addStratNode('changban_bridge_fire', '点燃「长坂断后火障」', '燃起烈焰火墙阻截曹军虎豹骑', 6.5, this.gateZ + 23, 0xff7e2e, 24, false, (g) => {
         for (const ox of [-0.9, 0, 0.9]) {

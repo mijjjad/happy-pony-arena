@@ -275,8 +275,8 @@ export function evaluateCommanderAI(
   for (const sq of mine) {
     if (sq.routing) continue;
 
-    // 1. Tactical retreat & rally if squad morale is dangerously low (not last stand)
-    if (sq.morale < 30 && myTotal > 18 && sq.engagedCount < 4) {
+    // 1. Tactical retreat & rally ONLY if squad morale is critically shaken AND took real losses (preserves healthy battle lines!)
+    if (sq.morale < 26 && sq.alive / Math.max(1, sq.initial) <= 0.55 && myTotal > 18 && sq.engagedCount < 4) {
       decisions.push({
         squadId: sq.id,
         order: 'fallback',
